@@ -11,6 +11,8 @@ pub enum Action {
     Language,
     Expand(usize),
     Resize,
+    Undo,
+    Accept(usize),
 }
 pub struct Board {
     pub draft: Draft,
@@ -20,6 +22,7 @@ pub struct Board {
     pub editing: Option<usize>,
     pub expanded: Option<usize>,
     pub rejected: bool,
+    history: std::collections::VecDeque<Draft>,
 }
 impl Board {
     pub fn new(persian: bool) -> Self {
@@ -31,12 +34,34 @@ impl Board {
             editing: None,
             expanded: Some(0),
             rejected: false,
+            history: Default::default(),
         }
+    }
+    pub fn can_undo(&self) -> bool {
+        !self.history.is_empty()
+    }
+    pub fn next_slot(&self) -> Option<usize> {
+        let start = if self.blue { 0 } else { 5 };
+        (start..start + 5).find(|&slot| self.draft.picks()[slot].is_none())
     }
     pub fn apply(&mut self, action: Action) {
         use Action::*;
         self.rejected = false;
+        let before = self.draft.clone();
         match action {
+            Undo => {
+                let Some(previous) = self.history.pop_back() else {
+                    return;
+                };
+                self.draft = previous;
+            }
+            Accept(id) => {
+                let Some(slot) = self.next_slot() else { return };
+                if !self.choices.iter().any(|r| r.id == id) || !self.draft.set_pick(slot, Some(id))
+                {
+                    return;
+                }
+            }
             Open(i) => {
                 self.editing = Some(i);
                 return;
@@ -66,6 +91,12 @@ impl Board {
             }
         }
         self.editing = None;
+        if before != self.draft && action != Undo {
+            if self.history.len() == 32 {
+                self.history.pop_front();
+            }
+            self.history.push_back(before);
+        }
         self.choices = self.draft.recommend(self.blue, &Bans::default());
         self.expanded = Some(0);
     }
@@ -73,6 +104,27 @@ impl Board {
 #[cfg(test)]
 mod tests {
     use super::{Action::*, *};
+    #[test]
+    fn quick_pick_uses_active_side_and_undo_restores() {
+        let mut b = Board::new(false);
+        b.apply(Side);
+        let id = b.choices[0].id;
+        b.apply(Accept(id));
+        assert_eq!(b.draft.picks()[9], Some(id));
+        assert_eq!(b.draft.picks()[4], None);
+        assert!(b.next_slot().is_none());
+        let full = b.draft.clone();
+        b.apply(Accept(b.choices[0].id));
+        assert_eq!(b.draft, full);
+        b.apply(Undo);
+        assert_eq!(b.draft, FIXTURE);
+        assert!(!b.can_undo());
+        b.apply(Accept(99));
+        assert_eq!(b.draft, FIXTURE);
+        b.apply(Clear);
+        b.apply(Undo);
+        assert_eq!(b.draft, FIXTURE);
+    }
     #[test]
     fn edit_reject_recover_and_reset() {
         let mut board = Board::new(false);

@@ -1,0 +1,66 @@
+{
+  "Ahri": {
+    "key": 103,
+    "sha256": "8e93368d97e3d302463c4e83ac5980d1f0a3a0aaf92ac44435730fecbd55b565"
+  },
+  "Ashe": {
+    "key": 22,
+    "sha256": "423666bdb0685355be4576f78eb6406fd49469b4f6e9f780f1c5eb4349fed91f"
+  },
+  "Braum": {
+    "key": 201,
+    "sha256": "1ada9222fe928d32cca4b91fc374fb41cacb6157f0122a390ca611c3e2c29daa"
+  },
+  "Caitlyn": {
+    "key": 51,
+    "sha256": "f7a515360f30f33dfe5ab4e8886ce59a70c2d333f924252f48f5f9a2fbc6edf4"
+  },
+  "Ezreal": {
+    "key": 81,
+    "sha256": "676467c4362b8745a27db93a44619179820add83be95583d7b2adcfcb4eb7e35"
+  },
+  "Garen": {
+    "key": 86,
+    "sha256": "53018603962e1867b391071f159bb4c60d57919422585c33bfd36551e97f3752"
+  },
+  "Jhin": {
+    "key": 202,
+    "sha256": "dd24ce955ba61995956f1a48cb9b90b9b52936bb23bf05e0cb74cfc9c74a4b0c"
+  },
+  "Jinx": {
+    "key": 222,
+    "sha256": "2777d44345974b93f8af378430811670566d0451b6410b2caff2984e93797357"
+  },
+  "Kaisa": {
+    "key": 145,
+    "sha256": "e0e86ccb7143d20bcbd83f192530f9712bf4b1d6306ec07a06992d4b72676443"
+  },
+  "Leona": {
+    "key": 89,
+    "sha256": "d7e170e1d5c37b243663e03d480a4befe727d86d0733e3e411b90297cb192461"
+  },
+  "Lulu": {
+    "key": 117,
+    "sha256": "ca22c4a042d66085ef7794c8b351b57880739be454aa4128fbdd7506c02d1a50"
+  },
+  "Nautilus": {
+    "key": 111,
+    "sha256": "6e8dfa2e6ba3d4564745fe69ace7c796898aa023a2af2727b0be127316712c2c"
+  },
+  "Ornn": {
+    "key": 516,
+    "sha256": "91374f0919871a6490ac7b8ff9b073efb8b6a797f28302cc3751294c47c58d6e"
+  },
+  "Rakan": {
+    "key": 497,
+    "sha256": "b0252249ed33b226421595e5cf4f7a6b4e4fbe9441140e65cee05f82463f87fd"
+  },
+  "Samira": {
+    "key": 360,
+    "sha256": "0a30028f649d72534fddf5c66e713792511dc79cb4ce882b7b7828eeabe35aa7"
+  },
+  "Vi": {
+    "key": 254,
+    "sha256": "282bd7a3e6a3bdd309f90eebf03b1fb7009a5357e6f53e158dd8c7df8103b4ab"
+  }
+}

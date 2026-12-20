@@ -79,6 +79,23 @@ fn main() {
                                 eprintln!("Keyboard locale toggle failed");
                                 std::process::exit(2);
                             }
+                            w.dispatch_keystroke(Keystroke::parse("5").unwrap(), cx);
+                            if view.read(cx).editing() != Some(4) {
+                                eprintln!("Slot shortcut failed");
+                                std::process::exit(2)
+                            }
+                            w.on_next_frame(move |w, _| {
+                                w.on_next_frame(move |w, cx| {
+                                    w.dispatch_keystroke(Keystroke::parse("escape").unwrap(), cx);
+                                    if view.read(cx).editing().is_some() {
+                                        eprintln!("Picker did not close");
+                                        std::process::exit(2)
+                                    }
+                                    println!("GPUI keyboard and picker checks passed");
+                                    cx.quit()
+                                })
+                            });
+                            return;
                         }
                         println!("GPUI frame complete");
                         cx.quit()

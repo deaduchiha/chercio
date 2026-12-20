@@ -11,12 +11,15 @@ macro_rules! catalog {
     }
 }
 catalog! {
+ Add=>("Add pick","انتخاب"), Revert=>("Undo","واگرد"),
+ BoardTitle=>("Team draft","ترکیب تیم‌ها"), Avail=>("Available","آزاد"),Taken=>("Picked","انتخاب شده"),
+ Current=>("Current","فعلی"), Pool=>("ADC","تیرانداز"),
  Title=>("Draft Lab","آزمایشگاه درفت"),
  Blue=>("Blue team","تیم آبی"), Red=>("Red team","تیم قرمز"),
  PlayBlue=>("Playing Blue","بازی در تیم آبی"),PlayRed=>("Playing Red","بازی در تیم قرمز"),
- Unknown=>("Unknown","نامشخص"),ResetDemo=>("Reset demo","بازنشانی نمونه"),ClearAll=>("Clear","پاک کردن"),
+ Unknown=>("Empty slot","جای خالی"),ResetDemo=>("Reset","بازنشانی"),Unset=>("Remove pick","حذف انتخاب"), ClearAll=>("Clear","پاک کردن"),
  Toggle=>("فارسی","English"), Full=>("Full view","نمای کامل"),Compact=>("Compact","نمای فشرده"),
- Picks=>("Recommendations","انتخاب‌های پیشنهادی"),
+ Picks=>("Suggested picks","انتخاب‌های پیشنهادی"),
  Empty=>("No candidates left in this pool.","قهرمانی در این فهرست باقی نمانده است."),
  Reason=>("Why it fits","دلیل انتخاب"),Risk=>("Watch out","نکتهٔ احتیاط"),
  Protected=>("Your team can protect a ranged pick.","تیمت از یک انتخاب دوربرد حمایت می‌کند."),

@@ -34,11 +34,19 @@ cargo run --locked -p chercio
 
 ## Practice
 
-Select a numbered slot, then choose a champion or Unknown. Escape cancels the picker. The side control changes whose team you are evaluating while Blue stays on the left. Select a recommendation to expand its reason and risk. Switch languages with the header button or Ctrl+Shift+L. Compact mode shares draft state with the full view.
+Select a slot or press 1–5 for the active side. The picker marks occupied champions and lets you remove a pick. Escape cancels. Switch sides to evaluate the other team. Blue stays on the left in the full view and at the top in compact mode.
+
+Expand a suggestion and choose **Add pick** to fill the indicated slot in your practice draft. Undo reverses draft edits, including clear and reset, for up to 32 changes. Use Cmd+Z or Ctrl+Z. Switch language with Ctrl+Shift+L. Set `CHERCIO_REDUCED_MOTION=1` to skip the brief reveal animation.
+
+## Champion portraits
+
+The binary embeds 16 [Riot Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) icons from patch 16.24.1. The patch label identifies artwork, while rankings use synthetic practice data. No player or match data is collected. Runtime requests per draft are zero.
+
+Maintainers can run `python3 tools/cache-champions.py` with curl installed. It verifies cached files against the local manifest. A complete cache needs no network. A cold refresh reads one public catalog and up to 16 PNGs sequentially. The script stops on HTTP errors. For a new patch update the cache directory, embedded paths and displayed patch together. Review asset permissions before distributing the app.
 
 ## Smoke tests
 
-The default smoke check waits for a frame, sends Tab and Enter to the language button, then exits. The optional preview feature adds GPUI scene capture. Screenshots are taken before the language switch.
+The default smoke check waits for a frame, switches languages with Tab and Enter, opens slot 5 and closes the picker with Escape. The optional preview feature adds GPUI scene capture. Screenshots are taken before the language switch.
 
 ```sh
 cargo run --locked -p chercio -- --smoke-test
