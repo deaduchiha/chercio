@@ -12,7 +12,17 @@ The Rust workspace contains the draft-core library and the chercio desktop binar
 
 Start with the [implementation plan](docs/implementation-plan.md), [Rust and GPUI architecture](docs/architecture.md), [agent handoffs](docs/agent-handoffs.md) and [repository instructions](AGENTS.md). Use the [verification matrix](docs/verification.md) to record results.
 
-Use Rust 1.100.0 or newer with Cargo, rustfmt and Clippy. Verify both `rustc -V` and `cargo -V` if multiple toolchains are installed. On macOS use Xcode. GPUI 0.3.0 compiles Metal shaders at runtime. Windows x64 with the Rust MSVC target and Windows SDK remains unverified. The first build needs registry access unless dependencies are already cached.
+Use rustup to select the Rust 1.100.1 toolchain pinned in `rust-toolchain.toml`. The workspace requires Rust 1.100 or newer. When Homebrew and rustup coexist, put rustup first in the current terminal before running Cargo.
+
+```sh
+export PATH="$HOME/.cargo/bin:$PATH"
+rustc -V
+cargo -V
+```
+
+The project tracks tested stable releases. The toolchain pin and Cargo.lock make builds repeatable without promising upstream long-term support. Review stable updates together with the lockfile and run the checks below before adopting them.
+
+On macOS use Xcode. GPUI 0.3.0 compiles Metal shaders at runtime. Windows x64 with the Rust MSVC target and Windows SDK remains unverified. The first build needs registry access unless dependencies are already cached.
 
 ```sh
 cargo test --locked -p draft-core
