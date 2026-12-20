@@ -1,0 +1,14 @@
+[package]
+name = "chercio"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+draft-core = { path = "../draft-core" }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["runtime_shaders", "font-kit"] }
+
+[features]
+preview = ["gpui/test-support", "gpui_platform/test-support"]

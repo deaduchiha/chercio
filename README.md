@@ -1,41 +1,41 @@
 # Chercio
 
-A lightweight Persian/English desktop practice companion for League drafts. Draft Lab is the first workflow: edit a simulated draft and compare up to three champion choices with a reason and a tradeoff.
+Chercio is an offline Persian and English practice app for League of Legends drafts. Edit two five-player teams, choose your side and compare up to three suggestions. Each choice includes a reason and a risk. The practice pool is synthetic and provides no measured win probabilities.
 
-**Current milestone:** Phase 1 starter, not a production build. It uses an authored synthetic ADC practice pool; it is not a predictor of game outcomes. The supplied design board is a visual target, not a screenshot of this starter. The real app has no live League integration, login, overlay or network calls. Artwork and polished components, formal translation catalogs, real data and signed packages are later tasks. No app license is selected yet; bundled Arad has its own included OFL terms.
+**Chercio uses Rust with [GPUI](https://gpui.rs/) for GPU rendering.** Rust ranks candidates on the CPU when a pick changes. GPUI draws the board, manages input and presents the same draft in full and compact layouts. Practice requires no account, game client or network access.
 
-## Start here
-1. Read [Implementation plan](docs/implementation-plan.md) for priority, task dependencies, exact outcomes and release gates.
-2. Read [Architecture](docs/architecture.md) for module boundaries and naming rules.
-3. Use [Agent handoffs](docs/agent-handoffs.md) and [AGENTS.md](AGENTS.md) for Codex, Antigravity and Claude Code.
-4. See the [full and compact design board](docs/reference/draft-lab-desktop-concepts.png).
+## Current status
 
-## Develop on a MacBook
+The Rust workspace contains the draft-core library and the chercio desktop binary. The app supports ten manual picks, duplicate rejection, team switching, reset, clear, and expandable recommendations in two layouts. The [approved concept](docs/reference/draft-lab-desktop-concepts.png) guides the design. [Full English](docs/verification/macos-full-en.png) and [compact Persian](docs/verification/macos-compact-fa.png) screenshots and test results are recorded in [verification](docs/verification.md).
 
-Install Apple Xcode (open it once), CMake 3.22+, Ninja, and an official desktop Qt 6.8+ kit with Qt Quick/Quick Controls. Check the [Qt macOS support matrix](https://doc.qt.io/qt-6/macos.html). In Qt Creator, open CMakeLists.txt, choose the matching desktop Mac kit, then Build and Run. The kit supplies Qt's path.
+## Development
 
-From a terminal, replace the Qt path with your actual kit (its folder contains lib/cmake/Qt6):
+Start with the [implementation plan](docs/implementation-plan.md), [Rust and GPUI architecture](docs/architecture.md), [agent handoffs](docs/agent-handoffs.md) and [repository instructions](AGENTS.md). Use the [verification matrix](docs/verification.md) to record results.
 
-    cmake --preset desktop -DCMAKE_PREFIX_PATH="$HOME/Qt/6.8.3/macos"
-    cmake --build --preset desktop
-    ctest --preset desktop
-    open build/desktop/chercio.app
+Use Rust 1.100.0 or newer with Cargo, rustfmt and Clippy. Verify both `rustc -V` and `cargo -V` if multiple toolchains are installed. On macOS use Xcode. GPUI 0.3.0 compiles Metal shaders at runtime. Windows x64 with the Rust MSVC target and Windows SDK remains unverified. The first build needs registry access unless dependencies are already cached.
 
-If you instead use Windows, run the same presets with the installed MSVC Qt directory from an x64 Visual Studio developer shell. Target binaries and installer behavior need verification on that Windows host.
+```sh
+cargo test --locked -p draft-core
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo run --locked -p chercio
+```
 
-## Test the portable ranking engine without Qt
+## Practice
 
-    cmake --preset core
-    cmake --build --preset core
-    ctest --preset core
+Select a numbered slot, then choose a champion or Unknown. Escape cancels the picker. The side control changes whose team you are evaluating while Blue stays on the left. Select a recommendation to expand its reason and risk. Switch languages with the header button or Ctrl+Shift+L. Compact mode shares draft state with the full view.
 
-The Qt executable also has a --smoke-test argument that opens the GUI, checks that Arad registers, and exits shortly after startup. Running without that flag opens the draft interface. The proof-of-concept switch covers EN/FA display strings. Production translation, focus order, visual parity and native Windows testing are explicitly tracked in the phased plan.
+## Smoke tests
 
-## Import into the empty GitHub repository
+The default smoke check waits for a frame, sends Tab and Enter to the language button, then exits. The optional preview feature adds GPUI scene capture. Screenshots are taken before the language switch.
 
-Clone the repo on the Mac using your normal authorized GitHub session. Copy the contents of the starter folder, **including the hidden .gitignore**, into the checkout. Do not copy or replace the checkout’s .git directory. If the repo is no longer empty, stop and use a feature branch; don't overwrite another baseline. Run the core test and Mac preview before committing and pushing. Do not blindly initialize, overwrite, or force-push a working tree.
+```sh
+cargo run --locked -p chercio -- --smoke-test
+cargo run --locked -p chercio --features preview -- --smoke-test --preview-png target/full.png
+cargo run --locked -p chercio --features preview -- --smoke-test --preview-fa --preview-compact --preview-png target/compact.png
+```
 
-The user-provided repository is https://github.com/deaduchiha/chercio. Nothing in this bundle is already deployed or published there.
+## Distribution
 
-## Credits
-Arad font from https://github.com/MDarvishi5124/Arad, version 1.0.1v. See [font provenance](assets/fonts/arad/source.md) and the [OFL text](assets/fonts/arad/ofl.txt). Riot product registration and required publication notices are release gates. Chercio is independent and is not endorsed by Riot Games or iTero.
+The app license remains undecided. Review the selected GPUI revision and its dependencies before shipping. Arad Regular is embedded. Include its [license](assets/fonts/arad/ofl.txt) and [provenance](assets/fonts/arad/source.md) with distributions. Riot review and notices remain release gates. Chercio is independent of Riot Games and iTero.

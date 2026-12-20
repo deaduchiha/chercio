@@ -1,7 +1,19 @@
 # Chercio architecture and repository layout
 
 ## Target design
-The C++ engine consumes a value-type draft snapshot and a patch-data view, and emits ranked recommendations with stable IDs and reason codes. It knows nothing about Qt, visual strings, files, API keys or the OS. The Qt desktop controller owns draft state, user commands, localized reason presentation and pack readiness. QML handles interaction, layout, focus, palette, and concise explanations; it does not implement ranking.
+The Rust 2024 Cargo workspace has two packages. The desktop binary `chercio` depends on the library `draft-core`. Only the desktop package depends on [GPUI](https://gpui.rs/). Pin a tested toolchain and GPUI release or immutable revision and commit Cargo.lock. Core tests should run without a display, network, filesystem or GPU.
+
+### From a pick to a frame
+
+1. A GPUI action identifies a slot by team and index. Mouse and keyboard dispatch the same command to the draft entity.
+2. The entity asks the engine to validate the proposed change. On rejection keep the previous state and focus, and expose a localized error. On success recompute the shortlist once on the CPU.
+3. Store the snapshot and ranked IDs together. Map the current protection and pressure flags to typed message IDs in the desktop UI. Notify the affected view through `cx.notify()`.
+4. The GPUI `Render` implementation reads state and builds elements. Keep ranking, disk access and network work out of rendering. Reuse the same entity across resize and locale changes. Preserve focus by slot identity.
+5. For future pack loading, perform blocking work off the UI thread. Check the draft revision before applying results. Avoid continuous redraws when idle or minimized.
+
+### Rendering risks
+
+Verify the graphics device on each target. Capture initialization failures with an actionable diagnostic. Test missing Arad explicitly and surface a font error. Check Persian joins, bidirectional runs, caret position, selection and screen reader access on real hosts before committing to reusable input controls. See the [verification matrix](verification.md).
 
 ### Boundaries and lifecycle
 1. Launch with the last verified local pack, falling back to a bundled offline practice fixture with a visible demo/stale state. Startup must not block on a network call.
@@ -10,23 +22,23 @@ The C++ engine consumes a value-type draft snapshot and a patch-data view, and e
 4. In a future backend, generate a static data pack off-client from approved sources. The desktop verifies and atomically activates it outside a draft. Keep a local prior pack and support offline use. Separate pack distribution from executable update/signing.
 5. Measure resource use as a whole: app open, minimized and baseline on the same workload. Avoid resident timers, external analytics and login in the foundation. Strong performance means no repeatable impact on League, not just a fast UI animation.
 
-## Suggested paths
+## Workspace and future paths
 | Path | Owns |
 |---|---|
-| src/draft-core/ | Pure C++20 draft state, fixtures and recommendation engine |
-| src/desktop/ | Qt app entry point and adapter, resources, future persistence |
-| src/desktop/qml/ | Main.qml first; split into DraftBoard.qml, ChampionSlot.qml, RecommendationCard.qml when repeated |
+| src/draft-core/ | draft-core package with src/lib.rs, domain types, rules and synthetic fixtures |
+| src/desktop/ | chercio package with src/main.rs, application state, actions and resources |
+| src/desktop/src/ui/ | GPUI views and reusable Rust components for slots, cards, focus and layout |
 | assets/fonts/arad/ | Unmodified pinned desktop fonts, OFL and provenance |
 | assets/champions/ | Future reviewed static assets; never use mockup portraits as distributable assets |
-| translations/ | Future en and fa translation catalogs with stable IDs |
-| tests/ | Engine tests, deterministic fixtures; future Qt/QML and integration checks |
+| translations/ | Future external catalogs. The built-in catalog currently lives in src/desktop/src/ui/strings.rs |
+| src/draft-core/tests/ and src/desktop/tests/ | Engine integration tests and planned GPUI integration tests. Current command tests live in src/desktop/src/model.rs |
 | tools/patch-pipeline/ | Future off-client data ingestion and validation, isolated from the desktop build |
 | packaging/ | Future release installers, CI smoke and explicit signing interface |
 | docs/ | Plan, handoffs, architecture decisions, references and later verification evidence |
 | .github/workflows/ | Future CI/release owner only; never co-edit with unrelated task |
-| build/ | Local outputs; never tracked |
+| target/ | Local outputs; never tracked |
 
-Keep shared types stable within a phase. Extract modules because responsibilities grew, not because filenames could be imagined. The bootstrap may keep a single core header and QML window; split after tests demonstrate a second concern. No hard-coded absolute paths, hidden global state, random tests, or silent fallback to fabricated stats.
+Keep shared types stable within a phase. Extract modules because responsibilities grew, not because filenames could be imagined. The bootstrap may keep a single library module and GPUI window; split after tests demonstrate a second concern. No hard-coded absolute paths, hidden global state, random tests, or silent fallback to fabricated stats.
 
 ## Deferred production contracts
 - Candidate input: snapshot version, team/picks/bans, requested role, patch, region, confidence and user-entered comfort preference. Ranking output: champion ID, ordered signals, downside, coverage class, input snapshot version for stale/UI safety.
