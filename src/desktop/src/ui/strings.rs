@@ -11,9 +11,14 @@ macro_rules! catalog {
     }
 }
 catalog! {
+ Fighter=>("Fighter","مبارز"), Mage=>("Mage","جادوگر"), Marksman=>("Marksman","تیرانداز"),
+ Tank=>("Tank","تانک"), Assassin=>("Assassin","قاتل"), MatchSample=>("Match sample","نمونهٔ بازی‌ها"),
  Add=>("Add pick","انتخاب"), Revert=>("Undo","واگرد"),
  BoardTitle=>("Team draft","ترکیب تیم‌ها"), Avail=>("Available","آزاد"),Taken=>("Picked","انتخاب شده"),
- Current=>("Current","فعلی"), Pool=>("ADC","تیرانداز"),
+ Current=>("Current","فعلی"), Top=>("Top","بالا"),Jungle=>("Jungle","جنگل"),Mid=>("Mid","وسط"),
+ Bottom=>("Bot","پایین"),Support=>("Support","پشتیبان"),
+ Replace=>("Replace","جایگزینی"),Search=>("Type to filter","برای جستجو تایپ کن"),Previous=>("Prev","قبلی"),Next=>("Next","بعدی"),
+ NoHits=>("No matches","نتیجه‌ای نیست"),
  Title=>("Draft Lab","آزمایشگاه درفت"),
  Blue=>("Blue team","تیم آبی"), Red=>("Red team","تیم قرمز"),
  PlayBlue=>("Playing Blue","بازی در تیم آبی"),PlayRed=>("Playing Red","بازی در تیم قرمز"),
@@ -21,12 +26,11 @@ catalog! {
  Toggle=>("فارسی","English"), Full=>("Full view","نمای کامل"),Compact=>("Compact","نمای فشرده"),
  Picks=>("Suggested picks","انتخاب‌های پیشنهادی"),
  Empty=>("No candidates left in this pool.","قهرمانی در این فهرست باقی نمانده است."),
- Reason=>("Why it fits","دلیل انتخاب"),Risk=>("Watch out","نکتهٔ احتیاط"),
- Protected=>("Your team can protect a ranged pick.","تیمت از یک انتخاب دوربرد حمایت می‌کند."),
- Neutral=>("A possible fit from your practice pool.","گزینه‌ای مناسب برای فهرست تمرینی."),
- Threat=>("Watch for an enemy dive.","مراقب ورود مستقیم تیم حریف باش."),
- Uncertain=>("Unknown picks could change your options.","انتخاب‌های نامشخص ممکن است نتیجه را تغییر دهند."),
- Offline=>("Offline practice  ·  Synthetic data","تمرین آفلاین  ·  دادهٔ ساختگی"),
+ Reason=>("Role play rate","نرخ انتخاب در نقش"),Risk=>("Team fit","ترکیب تیم"),
+ Missing=>("Adds a new class","یک کلاس تازه به تیم اضافه می‌کند"),
+ Overlap=>("Class already on this team","این کلاس در تیم هست"),
+ Games=>("matches","بازی"), Observed=>("role picks","انتخاب در نقش"),
+ Offline=>("Offline  ·  Role play rates","آفلاین  ·  نرخ انتخاب در نقش"),
  Choose=>("Choose a champion","انتخاب قهرمان"),Back=>("Cancel","انصراف"),
  Duplicate=>("Already picked. Choose another champion.","این قهرمان قبلاً انتخاب شده است."),
 }

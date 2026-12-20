@@ -1,1 +1,7 @@
 /target/
+__pycache__/
+.env
+.env.*
+*.sqlite*
+*.pack
+*.previous

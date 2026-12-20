@@ -7,7 +7,7 @@ The Rust 2024 Cargo workspace has two packages. The desktop binary `chercio` dep
 
 1. A GPUI action identifies a slot by team and index. Mouse and keyboard dispatch the same command to the draft entity.
 2. The entity asks the engine to validate the proposed change. On rejection keep the previous state and focus, and expose a localized error. On success recompute the shortlist once on the CPU.
-3. Store the snapshot and ranked IDs together. Map the current protection and pressure flags to typed message IDs in the desktop UI. Notify the affected view through `cx.notify()`.
+3. Store the snapshot and ranked IDs together. Present role evidence and the class-coverage signal using localized messages. See [match data](match-data.md). Notify the affected view through `cx.notify()`.
 4. The GPUI `Render` implementation reads state and builds elements. Keep ranking, disk access and network work out of rendering. Reuse the same entity across resize and locale changes. Preserve focus by slot identity.
 5. For future pack loading, perform blocking work off the UI thread. Check the draft revision before applying results. Avoid continuous redraws when idle or minimized.
 
@@ -16,16 +16,16 @@ The Rust 2024 Cargo workspace has two packages. The desktop binary `chercio` dep
 Verify the graphics device on each target. Capture initialization failures with an actionable diagnostic. Test missing Arad explicitly and surface a font error. Check Persian joins, bidirectional runs, caret position, selection and screen reader access on real hosts before committing to reusable input controls. See the [verification matrix](verification.md).
 
 ### Boundaries and lifecycle
-1. Launch with the last verified local pack, falling back to a bundled offline practice fixture with a visible demo/stale state. Startup must not block on a network call.
+1. Launch with the last verified local pack, falling back to a bundled patch role table with a visible source label. Startup must not block on a network call.
 2. A human manually changes a slot, role or candidate set. Validate and build a snapshot. Rank only when inputs change. Keep unknown slots neutral; clamp/filter duplicate, picked, banned or invalid candidates. Engine output includes candidate ID, evidence coverage and fallback reason.
 3. Localize display content independently of ranking reason IDs; preserve semantic teams, mirror reading direction, and test mixed-script player/champion labels and numeric controls. Compact mode is a layout of the same state, not another app.
-4. In a future backend, generate a static data pack off-client from approved sources. The desktop verifies and atomically activates it outside a draft. Keep a local prior pack and support offline use. Separate pack distribution from executable update/signing.
+4. The optional batch collector generates a local Match-V5 aggregate outside the desktop app. The desktop verifies and atomically activates it outside a draft. Keep a local prior pack and support offline use. Separate pack distribution from executable update/signing.
 5. Measure resource use as a whole: app open, minimized and baseline on the same workload. Avoid resident timers, external analytics and login in the foundation. Strong performance means no repeatable impact on League, not just a fast UI animation.
 
 ## Workspace and future paths
 | Path | Owns |
 |---|---|
-| src/draft-core/ | draft-core package with src/lib.rs, domain types, rules and synthetic fixtures |
+| src/draft-core/ | draft-core package with src/lib.rs, domain types, role ranking and test fixtures |
 | src/desktop/ | chercio package with src/main.rs, application state, actions and resources |
 | src/desktop/src/ui/ | GPUI views and reusable Rust components for slots, cards, focus and layout |
 | assets/fonts/arad/ | Unmodified pinned desktop fonts, OFL and provenance |

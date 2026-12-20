@@ -6,6 +6,7 @@ rust-version = "1.100"
 publish = false
 
 [dependencies]
+sha2 = "=0.11.3"
 draft-core = { path = "../draft-core" }
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["runtime_shaders", "font-kit"] }

@@ -1,0 +1,7744 @@
+{
+  "Aatrox": {
+    "image": {
+      "full": "Aatrox.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 0,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 4,
+      "difficulty": 4,
+      "magic": 3
+    },
+    "key": "266",
+    "name": "Aatrox",
+    "stats": {
+      "armor": 38,
+      "armorperlevel": 4.8,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.651,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 114,
+      "hpregen": 3,
+      "hpregenperlevel": 0.5,
+      "movespeed": 345,
+      "mp": 0,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter"
+    ]
+  },
+  "Ahri": {
+    "image": {
+      "full": "Ahri.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 48,
+      "y": 0
+    },
+    "info": {
+      "attack": 3,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 8
+    },
+    "key": "103",
+    "name": "Ahri",
+    "stats": {
+      "armor": 21,
+      "armorperlevel": 4.2,
+      "attackdamage": 53,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.668,
+      "attackspeedperlevel": 2.2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 590,
+      "hpperlevel": 104,
+      "hpregen": 2.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 330,
+      "mp": 418,
+      "mpperlevel": 25,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Assassin"
+    ]
+  },
+  "Akali": {
+    "image": {
+      "full": "Akali.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 96,
+      "y": 0
+    },
+    "info": {
+      "attack": 5,
+      "defense": 3,
+      "difficulty": 7,
+      "magic": 8
+    },
+    "key": "84",
+    "name": "Akali",
+    "stats": {
+      "armor": 23,
+      "armorperlevel": 4.7,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 119,
+      "hpregen": 9,
+      "hpregenperlevel": 0.9,
+      "movespeed": 345,
+      "mp": 200,
+      "mpperlevel": 0,
+      "mpregen": 50,
+      "mpregenperlevel": 0,
+      "spellblock": 37,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin"
+    ]
+  },
+  "Akshan": {
+    "image": {
+      "full": "Akshan.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 144,
+      "y": 0
+    },
+    "info": {
+      "attack": 0,
+      "defense": 0,
+      "difficulty": 0,
+      "magic": 0
+    },
+    "key": "166",
+    "name": "Akshan",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.7,
+      "attackdamage": 52,
+      "attackdamageperlevel": 0,
+      "attackrange": 500,
+      "attackspeed": 0.638,
+      "attackspeedperlevel": 4,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 107,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.65,
+      "movespeed": 330,
+      "mp": 350,
+      "mpperlevel": 40,
+      "mpregen": 8.2,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Assassin"
+    ]
+  },
+  "Alistar": {
+    "image": {
+      "full": "Alistar.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 192,
+      "y": 0
+    },
+    "info": {
+      "attack": 6,
+      "defense": 9,
+      "difficulty": 7,
+      "magic": 5
+    },
+    "key": "12",
+    "name": "Alistar",
+    "stats": {
+      "armor": 40,
+      "armorperlevel": 4.7,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.125,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 685,
+      "hpperlevel": 120,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.85,
+      "movespeed": 335,
+      "mp": 350,
+      "mpperlevel": 40,
+      "mpregen": 8.5,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Support"
+    ]
+  },
+  "Ambessa": {
+    "image": {
+      "full": "Ambessa.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 240,
+      "y": 0
+    },
+    "info": {
+      "attack": 9,
+      "defense": 2,
+      "difficulty": 10,
+      "magic": 0
+    },
+    "key": "799",
+    "name": "Ambessa",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 4.9,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 110,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 335,
+      "mp": 200,
+      "mpperlevel": 0,
+      "mpregen": 50,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Amumu": {
+    "image": {
+      "full": "Amumu.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 288,
+      "y": 0
+    },
+    "info": {
+      "attack": 2,
+      "defense": 6,
+      "difficulty": 3,
+      "magic": 8
+    },
+    "key": "32",
+    "name": "Amumu",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 4,
+      "attackdamage": 57,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.736,
+      "attackspeedperlevel": 2.18,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 685,
+      "hpperlevel": 94,
+      "hpregen": 9,
+      "hpregenperlevel": 0.85,
+      "movespeed": 335,
+      "mp": 285,
+      "mpperlevel": 40,
+      "mpregen": 7.4,
+      "mpregenperlevel": 0.55,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Support"
+    ]
+  },
+  "Anivia": {
+    "image": {
+      "full": "Anivia.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 336,
+      "y": 0
+    },
+    "info": {
+      "attack": 1,
+      "defense": 4,
+      "difficulty": 10,
+      "magic": 10
+    },
+    "key": "34",
+    "name": "Anivia",
+    "stats": {
+      "armor": 19,
+      "armorperlevel": 4.1,
+      "attackdamage": 51,
+      "attackdamageperlevel": 0,
+      "attackrange": 600,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 1.68,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 550,
+      "hpperlevel": 92,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 495,
+      "mpperlevel": 45,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Annie": {
+    "image": {
+      "full": "Annie.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 384,
+      "y": 0
+    },
+    "info": {
+      "attack": 2,
+      "defense": 3,
+      "difficulty": 6,
+      "magic": 10
+    },
+    "key": "1",
+    "name": "Annie",
+    "stats": {
+      "armor": 23,
+      "armorperlevel": 4,
+      "attackdamage": 50,
+      "attackdamageperlevel": 0,
+      "attackrange": 625,
+      "attackspeed": 0.61,
+      "attackspeedperlevel": 1.36,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 560,
+      "hpperlevel": 96,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 418,
+      "mpperlevel": 25,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Aphelios": {
+    "image": {
+      "full": "Aphelios.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 432,
+      "y": 0
+    },
+    "info": {
+      "attack": 6,
+      "defense": 2,
+      "difficulty": 10,
+      "magic": 1
+    },
+    "key": "523",
+    "name": "Aphelios",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.2,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.665,
+      "attackspeedperlevel": 2.1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 102,
+      "hpregen": 3.25,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 348,
+      "mpperlevel": 42,
+      "mpregen": 6.5,
+      "mpregenperlevel": 0.4,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Ashe": {
+    "image": {
+      "full": "Ashe.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 0,
+      "y": 48
+    },
+    "info": {
+      "attack": 7,
+      "defense": 3,
+      "difficulty": 4,
+      "magic": 2
+    },
+    "key": "22",
+    "name": "Ashe",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.6,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackrange": 600,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 101,
+      "hpregen": 3.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 280,
+      "mpperlevel": 35,
+      "mpregen": 7,
+      "mpregenperlevel": 0.65,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Support"
+    ]
+  },
+  "AurelionSol": {
+    "image": {
+      "full": "AurelionSol.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 48,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 3,
+      "difficulty": 7,
+      "magic": 8
+    },
+    "key": "136",
+    "name": "Aurelion Sol",
+    "stats": {
+      "armor": 22,
+      "armorperlevel": 4,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 90,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 340,
+      "mp": 530,
+      "mpperlevel": 40,
+      "mpregen": 8,
+      "mpregenperlevel": 0.75,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Aurora": {
+    "image": {
+      "full": "Aurora.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 96,
+      "y": 48
+    },
+    "info": {
+      "attack": 3,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 8
+    },
+    "key": "893",
+    "name": "Aurora",
+    "stats": {
+      "armor": 23,
+      "armorperlevel": 4.5,
+      "attackdamage": 53,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.668,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 607,
+      "hpperlevel": 110,
+      "hpregen": 6,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 475,
+      "mpperlevel": 30,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Assassin"
+    ]
+  },
+  "Azir": {
+    "image": {
+      "full": "Azir.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 144,
+      "y": 48
+    },
+    "info": {
+      "attack": 6,
+      "defense": 3,
+      "difficulty": 9,
+      "magic": 8
+    },
+    "key": "268",
+    "name": "Azir",
+    "stats": {
+      "armor": 25,
+      "armorperlevel": 5,
+      "attackdamage": 56,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 575,
+      "hpperlevel": 108,
+      "hpregen": 7,
+      "hpregenperlevel": 0.75,
+      "movespeed": 330,
+      "mp": 320,
+      "mpperlevel": 50,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Marksman"
+    ]
+  },
+  "Bard": {
+    "image": {
+      "full": "Bard.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 192,
+      "y": 48
+    },
+    "info": {
+      "attack": 4,
+      "defense": 4,
+      "difficulty": 9,
+      "magic": 5
+    },
+    "key": "432",
+    "name": "Bard",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 4.7,
+      "attackdamage": 52,
+      "attackdamageperlevel": 0,
+      "attackrange": 500,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 103,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 350,
+      "mpperlevel": 50,
+      "mpregen": 6,
+      "mpregenperlevel": 0.45,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Belveth": {
+    "image": {
+      "full": "Belveth.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 240,
+      "y": 48
+    },
+    "info": {
+      "attack": 4,
+      "defense": 2,
+      "difficulty": 10,
+      "magic": 7
+    },
+    "key": "200",
+    "name": "Bel'Veth",
+    "stats": {
+      "armor": 28,
+      "armorperlevel": 5,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.67,
+      "attackspeedperlevel": 0,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 580,
+      "hpperlevel": 105,
+      "hpregen": 6,
+      "hpregenperlevel": 0.6,
+      "movespeed": 340,
+      "mp": 45,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter"
+    ]
+  },
+  "Blitzcrank": {
+    "image": {
+      "full": "Blitzcrank.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 288,
+      "y": 48
+    },
+    "info": {
+      "attack": 4,
+      "defense": 8,
+      "difficulty": 4,
+      "magic": 5
+    },
+    "key": "53",
+    "name": "Blitzcrank",
+    "stats": {
+      "armor": 37,
+      "armorperlevel": 4.7,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1.13,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 109,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 325,
+      "mp": 267,
+      "mpperlevel": 40,
+      "mpregen": 8.5,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Support"
+    ]
+  },
+  "Brand": {
+    "image": {
+      "full": "Brand.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 336,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 2,
+      "difficulty": 4,
+      "magic": 9
+    },
+    "key": "63",
+    "name": "Brand",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.2,
+      "attackdamage": 57,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.681,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 570,
+      "hpperlevel": 105,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 340,
+      "mp": 469,
+      "mpperlevel": 21,
+      "mpregen": 11,
+      "mpregenperlevel": 0.6,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Braum": {
+    "image": {
+      "full": "Braum.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 384,
+      "y": 48
+    },
+    "info": {
+      "attack": 3,
+      "defense": 9,
+      "difficulty": 3,
+      "magic": 4
+    },
+    "key": "201",
+    "name": "Braum",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 5,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 112,
+      "hpregen": 8.5,
+      "hpregenperlevel": 1,
+      "movespeed": 335,
+      "mp": 311,
+      "mpperlevel": 45,
+      "mpregen": 7,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Support"
+    ]
+  },
+  "Briar": {
+    "image": {
+      "full": "Briar.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 432,
+      "y": 48
+    },
+    "info": {
+      "attack": 9,
+      "defense": 5,
+      "difficulty": 3,
+      "magic": 3
+    },
+    "key": "233",
+    "name": "Briar",
+    "stats": {
+      "armor": 30,
+      "armorperlevel": 4.5,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 625,
+      "hpperlevel": 95,
+      "hpregen": 0,
+      "hpregenperlevel": 0,
+      "movespeed": 340,
+      "mp": 0,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Caitlyn": {
+    "image": {
+      "full": "Caitlyn.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 0,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 2,
+      "difficulty": 6,
+      "magic": 2
+    },
+    "key": "51",
+    "name": "Caitlyn",
+    "stats": {
+      "armor": 27,
+      "armorperlevel": 4.7,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 650,
+      "attackspeed": 0.681,
+      "attackspeedperlevel": 4,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 580,
+      "hpperlevel": 107,
+      "hpregen": 3.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 315,
+      "mpperlevel": 40,
+      "mpregen": 7.4,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Camille": {
+    "image": {
+      "full": "Camille.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 48,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 6,
+      "difficulty": 4,
+      "magic": 3
+    },
+    "key": "164",
+    "name": "Camille",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 4.5,
+      "attackdamage": 68,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 99,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.8,
+      "movespeed": 340,
+      "mp": 375,
+      "mpperlevel": 52,
+      "mpregen": 8.15,
+      "mpregenperlevel": 0.75,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Cassiopeia": {
+    "image": {
+      "full": "Cassiopeia.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 96,
+      "y": 96
+    },
+    "info": {
+      "attack": 2,
+      "defense": 3,
+      "difficulty": 10,
+      "magic": 9
+    },
+    "key": "69",
+    "name": "Cassiopeia",
+    "stats": {
+      "armor": 18,
+      "armorperlevel": 4.7,
+      "attackdamage": 53,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.647,
+      "attackspeedperlevel": 1.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 98,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 335,
+      "mp": 450,
+      "mpperlevel": 40,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Chogath": {
+    "image": {
+      "full": "Chogath.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 144,
+      "y": 96
+    },
+    "info": {
+      "attack": 3,
+      "defense": 7,
+      "difficulty": 5,
+      "magic": 7
+    },
+    "key": "31",
+    "name": "Cho'Gath",
+    "stats": {
+      "armor": 38,
+      "armorperlevel": 4.5,
+      "attackdamage": 69,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 1.44,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 644,
+      "hpperlevel": 94,
+      "hpregen": 9,
+      "hpregenperlevel": 0.85,
+      "movespeed": 345,
+      "mp": 270,
+      "mpperlevel": 60,
+      "mpregen": 7.2,
+      "mpregenperlevel": 0.45,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Mage"
+    ]
+  },
+  "Corki": {
+    "image": {
+      "full": "Corki.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 192,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 3,
+      "difficulty": 6,
+      "magic": 6
+    },
+    "key": "42",
+    "name": "Corki",
+    "stats": {
+      "armor": 27,
+      "armorperlevel": 4.5,
+      "attackdamage": 52,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 2.8,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 100,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 350,
+      "mpperlevel": 40,
+      "mpregen": 7.4,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "Darius": {
+    "image": {
+      "full": "Darius.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 240,
+      "y": 96
+    },
+    "info": {
+      "attack": 9,
+      "defense": 5,
+      "difficulty": 2,
+      "magic": 1
+    },
+    "key": "122",
+    "name": "Darius",
+    "stats": {
+      "armor": 37,
+      "armorperlevel": 5.2,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 652,
+      "hpperlevel": 114,
+      "hpregen": 10,
+      "hpregenperlevel": 0.95,
+      "movespeed": 340,
+      "mp": 263,
+      "mpperlevel": 58,
+      "mpregen": 6.6,
+      "mpregenperlevel": 0.35,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Diana": {
+    "image": {
+      "full": "Diana.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 288,
+      "y": 96
+    },
+    "info": {
+      "attack": 7,
+      "defense": 6,
+      "difficulty": 4,
+      "magic": 8
+    },
+    "key": "131",
+    "name": "Diana",
+    "stats": {
+      "armor": 31,
+      "armorperlevel": 4.3,
+      "attackdamage": 57,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 109,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.85,
+      "movespeed": 345,
+      "mp": 375,
+      "mpperlevel": 25,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "DrMundo": {
+    "image": {
+      "full": "DrMundo.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 384,
+      "y": 96
+    },
+    "info": {
+      "attack": 5,
+      "defense": 7,
+      "difficulty": 5,
+      "magic": 6
+    },
+    "key": "36",
+    "name": "Dr. Mundo",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 4.5,
+      "attackdamage": 61,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.67,
+      "attackspeedperlevel": 3.3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 103,
+      "hpregen": 7,
+      "hpregenperlevel": 0.5,
+      "movespeed": 345,
+      "mp": 0,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 29,
+      "spellblockperlevel": 2.3
+    },
+    "tags": [
+      "Tank",
+      "Fighter"
+    ]
+  },
+  "Draven": {
+    "image": {
+      "full": "Draven.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 336,
+      "y": 96
+    },
+    "info": {
+      "attack": 9,
+      "defense": 3,
+      "difficulty": 8,
+      "magic": 1
+    },
+    "key": "119",
+    "name": "Draven",
+    "stats": {
+      "armor": 29,
+      "armorperlevel": 4.5,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.679,
+      "attackspeedperlevel": 2.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 675,
+      "hpperlevel": 104,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.7,
+      "movespeed": 330,
+      "mp": 361,
+      "mpperlevel": 39,
+      "mpregen": 8.05,
+      "mpregenperlevel": 0.65,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Ekko": {
+    "image": {
+      "full": "Ekko.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion0.png",
+      "w": 48,
+      "x": 432,
+      "y": 96
+    },
+    "info": {
+      "attack": 5,
+      "defense": 3,
+      "difficulty": 8,
+      "magic": 7
+    },
+    "key": "245",
+    "name": "Ekko",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 4.2,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.688,
+      "attackspeedperlevel": 3.3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 655,
+      "hpperlevel": 99,
+      "hpregen": 8,
+      "hpregenperlevel": 0.9,
+      "movespeed": 340,
+      "mp": 280,
+      "mpperlevel": 60,
+      "mpregen": 7,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin",
+      "Mage"
+    ]
+  },
+  "Elise": {
+    "image": {
+      "full": "Elise.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 0,
+      "y": 0
+    },
+    "info": {
+      "attack": 6,
+      "defense": 5,
+      "difficulty": 9,
+      "magic": 7
+    },
+    "key": "60",
+    "name": "Elise",
+    "stats": {
+      "armor": 30,
+      "armorperlevel": 4.5,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1.75,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 109,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 330,
+      "mp": 324,
+      "mpperlevel": 50,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Assassin",
+      "Mage"
+    ]
+  },
+  "Evelynn": {
+    "image": {
+      "full": "Evelynn.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 48,
+      "y": 0
+    },
+    "info": {
+      "attack": 4,
+      "defense": 2,
+      "difficulty": 10,
+      "magic": 7
+    },
+    "key": "28",
+    "name": "Evelynn",
+    "stats": {
+      "armor": 37,
+      "armorperlevel": 4.7,
+      "attackdamage": 61,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.667,
+      "attackspeedperlevel": 2.1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 642,
+      "hpperlevel": 98,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 335,
+      "mp": 315,
+      "mpperlevel": 42,
+      "mpregen": 8.11,
+      "mpregenperlevel": 0.6,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin",
+      "Mage"
+    ]
+  },
+  "Ezreal": {
+    "image": {
+      "full": "Ezreal.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 96,
+      "y": 0
+    },
+    "info": {
+      "attack": 7,
+      "defense": 2,
+      "difficulty": 7,
+      "magic": 6
+    },
+    "key": "81",
+    "name": "Ezreal",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.2,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 102,
+      "hpregen": 4,
+      "hpregenperlevel": 0.65,
+      "movespeed": 325,
+      "mp": 375,
+      "mpperlevel": 70,
+      "mpregen": 8.5,
+      "mpregenperlevel": 1,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "Fiddlesticks": {
+    "image": {
+      "full": "Fiddlesticks.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 144,
+      "y": 0
+    },
+    "info": {
+      "attack": 2,
+      "defense": 3,
+      "difficulty": 9,
+      "magic": 9
+    },
+    "key": "9",
+    "name": "Fiddlesticks",
+    "stats": {
+      "armor": 34,
+      "armorperlevel": 4.7,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 480,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.11,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 106,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 335,
+      "mp": 500,
+      "mpperlevel": 28,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Fiora": {
+    "image": {
+      "full": "Fiora.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 192,
+      "y": 0
+    },
+    "info": {
+      "attack": 10,
+      "defense": 4,
+      "difficulty": 3,
+      "magic": 2
+    },
+    "key": "114",
+    "name": "Fiora",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 4.7,
+      "attackdamage": 66,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.69,
+      "attackspeedperlevel": 3.2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 105,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 345,
+      "mp": 300,
+      "mpperlevel": 60,
+      "mpregen": 8,
+      "mpregenperlevel": 0.7,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Fizz": {
+    "image": {
+      "full": "Fizz.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 240,
+      "y": 0
+    },
+    "info": {
+      "attack": 6,
+      "defense": 4,
+      "difficulty": 6,
+      "magic": 7
+    },
+    "key": "105",
+    "name": "Fizz",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.6,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 3.1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 106,
+      "hpregen": 8,
+      "hpregenperlevel": 0.7,
+      "movespeed": 335,
+      "mp": 317,
+      "mpperlevel": 52,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin",
+      "Fighter"
+    ]
+  },
+  "Galio": {
+    "image": {
+      "full": "Galio.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 288,
+      "y": 0
+    },
+    "info": {
+      "attack": 1,
+      "defense": 10,
+      "difficulty": 5,
+      "magic": 6
+    },
+    "key": "3",
+    "name": "Galio",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.7,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 126,
+      "hpregen": 8,
+      "hpregenperlevel": 0.8,
+      "movespeed": 340,
+      "mp": 410,
+      "mpperlevel": 40,
+      "mpregen": 9.5,
+      "mpregenperlevel": 0.7,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Mage"
+    ]
+  },
+  "Gangplank": {
+    "image": {
+      "full": "Gangplank.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 336,
+      "y": 0
+    },
+    "info": {
+      "attack": 7,
+      "defense": 6,
+      "difficulty": 9,
+      "magic": 4
+    },
+    "key": "41",
+    "name": "Gangplank",
+    "stats": {
+      "armor": 31,
+      "armorperlevel": 4.7,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 3.2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 114,
+      "hpregen": 6,
+      "hpregenperlevel": 0.6,
+      "movespeed": 345,
+      "mp": 280,
+      "mpperlevel": 60,
+      "mpregen": 8,
+      "mpregenperlevel": 0.7,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter"
+    ]
+  },
+  "Garen": {
+    "image": {
+      "full": "Garen.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 384,
+      "y": 0
+    },
+    "info": {
+      "attack": 7,
+      "defense": 7,
+      "difficulty": 5,
+      "magic": 1
+    },
+    "key": "86",
+    "name": "Garen",
+    "stats": {
+      "armor": 38,
+      "armorperlevel": 4.2,
+      "attackdamage": 69,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.65,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 690,
+      "hpperlevel": 98,
+      "hpregen": 8,
+      "hpregenperlevel": 0.5,
+      "movespeed": 340,
+      "mp": 0,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 1.55
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Gnar": {
+    "image": {
+      "full": "Gnar.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 432,
+      "y": 0
+    },
+    "info": {
+      "attack": 6,
+      "defense": 5,
+      "difficulty": 8,
+      "magic": 5
+    },
+    "key": "150",
+    "name": "Gnar",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 3.7,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 6,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 540,
+      "hpperlevel": 79,
+      "hpregen": 4.5,
+      "hpregenperlevel": 1.25,
+      "movespeed": 335,
+      "mp": 100,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Gragas": {
+    "image": {
+      "full": "Gragas.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 0,
+      "y": 48
+    },
+    "info": {
+      "attack": 4,
+      "defense": 7,
+      "difficulty": 5,
+      "magic": 6
+    },
+    "key": "79",
+    "name": "Gragas",
+    "stats": {
+      "armor": 38,
+      "armorperlevel": 5,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.675,
+      "attackspeedperlevel": 2.05,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 115,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 330,
+      "mp": 400,
+      "mpperlevel": 47,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Mage"
+    ]
+  },
+  "Graves": {
+    "image": {
+      "full": "Graves.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 48,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 3,
+      "magic": 3
+    },
+    "key": "104",
+    "name": "Graves",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 4.6,
+      "attackdamage": 66,
+      "attackdamageperlevel": 0,
+      "attackrange": 425,
+      "attackspeed": 0.475,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 625,
+      "hpperlevel": 106,
+      "hpregen": 8,
+      "hpregenperlevel": 0.7,
+      "movespeed": 340,
+      "mp": 325,
+      "mpperlevel": 40,
+      "mpregen": 8,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Gwen": {
+    "image": {
+      "full": "Gwen.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 96,
+      "y": 48
+    },
+    "info": {
+      "attack": 7,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 5
+    },
+    "key": "887",
+    "name": "Gwen",
+    "stats": {
+      "armor": 39,
+      "armorperlevel": 4.9,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.69,
+      "attackspeedperlevel": 2.25,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 115,
+      "hpregen": 9,
+      "hpregenperlevel": 0.9,
+      "movespeed": 340,
+      "mp": 330,
+      "mpperlevel": 40,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.7,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter"
+    ]
+  },
+  "Hecarim": {
+    "image": {
+      "full": "Hecarim.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 144,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 6,
+      "difficulty": 6,
+      "magic": 4
+    },
+    "key": "120",
+    "name": "Hecarim",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 5.45,
+      "attackdamage": 66,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.67,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 625,
+      "hpperlevel": 106,
+      "hpregen": 7,
+      "hpregenperlevel": 0.75,
+      "movespeed": 345,
+      "mp": 280,
+      "mpperlevel": 40,
+      "mpregen": 7,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Heimerdinger": {
+    "image": {
+      "full": "Heimerdinger.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 192,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 6,
+      "difficulty": 8,
+      "magic": 8
+    },
+    "key": "74",
+    "name": "Heimerdinger",
+    "stats": {
+      "armor": 19,
+      "armorperlevel": 4.2,
+      "attackdamage": 56,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 1.36,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 558,
+      "hpperlevel": 105,
+      "hpregen": 7,
+      "hpregenperlevel": 0.55,
+      "movespeed": 340,
+      "mp": 385,
+      "mpperlevel": 20,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Hwei": {
+    "image": {
+      "full": "Hwei.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 240,
+      "y": 48
+    },
+    "info": {
+      "attack": 7,
+      "defense": 1,
+      "difficulty": 9,
+      "magic": 8
+    },
+    "key": "910",
+    "name": "Hwei",
+    "stats": {
+      "armor": 21,
+      "armorperlevel": 4.7,
+      "attackdamage": 54,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.69,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 580,
+      "hpperlevel": 109,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 480,
+      "mpperlevel": 30,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.75,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Illaoi": {
+    "image": {
+      "full": "Illaoi.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 288,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 6,
+      "difficulty": 4,
+      "magic": 3
+    },
+    "key": "420",
+    "name": "Illaoi",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 5,
+      "attackdamage": 65,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 656,
+      "hpperlevel": 115,
+      "hpregen": 9.5,
+      "hpregenperlevel": 0.8,
+      "movespeed": 350,
+      "mp": 350,
+      "mpperlevel": 50,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.75,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Irelia": {
+    "image": {
+      "full": "Irelia.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 336,
+      "y": 48
+    },
+    "info": {
+      "attack": 7,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 5
+    },
+    "key": "39",
+    "name": "Irelia",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 4.7,
+      "attackdamage": 65,
+      "attackdamageperlevel": 0,
+      "attackrange": 200,
+      "attackspeed": 0.656,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 115,
+      "hpregen": 3.5,
+      "hpregenperlevel": 0.85,
+      "movespeed": 335,
+      "mp": 350,
+      "mpperlevel": 50,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Ivern": {
+    "image": {
+      "full": "Ivern.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 384,
+      "y": 48
+    },
+    "info": {
+      "attack": 3,
+      "defense": 5,
+      "difficulty": 7,
+      "magic": 7
+    },
+    "key": "427",
+    "name": "Ivern",
+    "stats": {
+      "armor": 27,
+      "armorperlevel": 4.7,
+      "attackdamage": 50,
+      "attackdamageperlevel": 0,
+      "attackrange": 475,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 3.4,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 99,
+      "hpregen": 7,
+      "hpregenperlevel": 0.85,
+      "movespeed": 330,
+      "mp": 450,
+      "mpperlevel": 60,
+      "mpregen": 6,
+      "mpregenperlevel": 0.75,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Janna": {
+    "image": {
+      "full": "Janna.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 432,
+      "y": 48
+    },
+    "info": {
+      "attack": 3,
+      "defense": 5,
+      "difficulty": 7,
+      "magic": 7
+    },
+    "key": "40",
+    "name": "Janna",
+    "stats": {
+      "armor": 28,
+      "armorperlevel": 4.5,
+      "attackdamage": 47,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 570,
+      "hpperlevel": 90,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 360,
+      "mpperlevel": 50,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.4,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "JarvanIV": {
+    "image": {
+      "full": "JarvanIV.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 0,
+      "y": 96
+    },
+    "info": {
+      "attack": 6,
+      "defense": 8,
+      "difficulty": 5,
+      "magic": 3
+    },
+    "key": "59",
+    "name": "Jarvan IV",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 4.6,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 104,
+      "hpregen": 8,
+      "hpregenperlevel": 0.7,
+      "movespeed": 340,
+      "mp": 300,
+      "mpperlevel": 55,
+      "mpregen": 6.5,
+      "mpregenperlevel": 0.45,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Jax": {
+    "image": {
+      "full": "Jax.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 48,
+      "y": 96
+    },
+    "info": {
+      "attack": 7,
+      "defense": 5,
+      "difficulty": 5,
+      "magic": 7
+    },
+    "key": "24",
+    "name": "Jax",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 4.2,
+      "attackdamage": 68,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.638,
+      "attackspeedperlevel": 3.4,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 103,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 350,
+      "mp": 339,
+      "mpperlevel": 52,
+      "mpregen": 8.2,
+      "mpregenperlevel": 0.7,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter"
+    ]
+  },
+  "Jayce": {
+    "image": {
+      "full": "Jayce.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 96,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 4,
+      "difficulty": 7,
+      "magic": 3
+    },
+    "key": "126",
+    "name": "Jayce",
+    "stats": {
+      "armor": 22,
+      "armorperlevel": 5,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 590,
+      "hpperlevel": 109,
+      "hpregen": 6,
+      "hpregenperlevel": 0.6,
+      "movespeed": 335,
+      "mp": 375,
+      "mpperlevel": 45,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Fighter",
+      "Marksman"
+    ]
+  },
+  "Jhin": {
+    "image": {
+      "full": "Jhin.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 144,
+      "y": 96
+    },
+    "info": {
+      "attack": 10,
+      "defense": 2,
+      "difficulty": 6,
+      "magic": 6
+    },
+    "key": "202",
+    "name": "Jhin",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.7,
+      "attackdamage": 61,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 0,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 655,
+      "hpperlevel": 107,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 300,
+      "mpperlevel": 50,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "Jinx": {
+    "image": {
+      "full": "Jinx.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 192,
+      "y": 96
+    },
+    "info": {
+      "attack": 9,
+      "defense": 2,
+      "difficulty": 6,
+      "magic": 4
+    },
+    "key": "222",
+    "name": "Jinx",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.2,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 105,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.5,
+      "movespeed": 325,
+      "mp": 260,
+      "mpperlevel": 50,
+      "mpregen": 6.7,
+      "mpregenperlevel": 1,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "KSante": {
+    "image": {
+      "full": "KSante.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 384,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 8,
+      "difficulty": 9,
+      "magic": 7
+    },
+    "key": "897",
+    "name": "K'Sante",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 5.2,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.688,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 625,
+      "hpperlevel": 120,
+      "hpregen": 9.5,
+      "hpregenperlevel": 1,
+      "movespeed": 330,
+      "mp": 320,
+      "mpperlevel": 60,
+      "mpregen": 7,
+      "mpregenperlevel": 1,
+      "spellblock": 30,
+      "spellblockperlevel": 2.1
+    },
+    "tags": [
+      "Tank",
+      "Fighter"
+    ]
+  },
+  "Kaisa": {
+    "image": {
+      "full": "Kaisa.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 240,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 6,
+      "magic": 3
+    },
+    "key": "145",
+    "name": "Kai'Sa",
+    "stats": {
+      "armor": 25,
+      "armorperlevel": 4.2,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 1.8,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 102,
+      "hpregen": 4,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 345,
+      "mpperlevel": 40,
+      "mpregen": 8.2,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "Kalista": {
+    "image": {
+      "full": "Kalista.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 288,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 2,
+      "difficulty": 7,
+      "magic": 4
+    },
+    "key": "429",
+    "name": "Kalista",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 5.2,
+      "attackdamage": 57,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.694,
+      "attackspeedperlevel": 4.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 560,
+      "hpperlevel": 114,
+      "hpregen": 4,
+      "hpregenperlevel": 0.75,
+      "movespeed": 330,
+      "mp": 300,
+      "mpperlevel": 45,
+      "mpregen": 6.3,
+      "mpregenperlevel": 0.8,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Karma": {
+    "image": {
+      "full": "Karma.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 336,
+      "y": 96
+    },
+    "info": {
+      "attack": 1,
+      "defense": 7,
+      "difficulty": 5,
+      "magic": 8
+    },
+    "key": "43",
+    "name": "Karma",
+    "stats": {
+      "armor": 28,
+      "armorperlevel": 5,
+      "attackdamage": 49,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 109,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 374,
+      "mpperlevel": 40,
+      "mpregen": 13,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Karthus": {
+    "image": {
+      "full": "Karthus.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 384,
+      "y": 96
+    },
+    "info": {
+      "attack": 2,
+      "defense": 2,
+      "difficulty": 7,
+      "magic": 10
+    },
+    "key": "30",
+    "name": "Karthus",
+    "stats": {
+      "armor": 21,
+      "armorperlevel": 4.7,
+      "attackdamage": 46,
+      "attackdamageperlevel": 0,
+      "attackrange": 450,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.11,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 110,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 467,
+      "mpperlevel": 31,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Kassadin": {
+    "image": {
+      "full": "Kassadin.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion1.png",
+      "w": 48,
+      "x": 432,
+      "y": 96
+    },
+    "info": {
+      "attack": 3,
+      "defense": 5,
+      "difficulty": 8,
+      "magic": 8
+    },
+    "key": "38",
+    "name": "Kassadin",
+    "stats": {
+      "armor": 21,
+      "armorperlevel": 4,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.64,
+      "attackspeedperlevel": 3.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 646,
+      "hpperlevel": 113,
+      "hpregen": 6,
+      "hpregenperlevel": 0.5,
+      "movespeed": 335,
+      "mp": 400,
+      "mpperlevel": 87,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Assassin",
+      "Mage"
+    ]
+  },
+  "Katarina": {
+    "image": {
+      "full": "Katarina.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 0,
+      "y": 0
+    },
+    "info": {
+      "attack": 4,
+      "defense": 3,
+      "difficulty": 8,
+      "magic": 9
+    },
+    "key": "55",
+    "name": "Katarina",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 4.7,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.74,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 672,
+      "hpperlevel": 108,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.7,
+      "movespeed": 335,
+      "mp": 0,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin",
+      "Mage"
+    ]
+  },
+  "Kayle": {
+    "image": {
+      "full": "Kayle.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 48,
+      "y": 0
+    },
+    "info": {
+      "attack": 6,
+      "defense": 6,
+      "difficulty": 7,
+      "magic": 7
+    },
+    "key": "10",
+    "name": "Kayle",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.2,
+      "attackdamage": 50,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 670,
+      "hpperlevel": 92,
+      "hpregen": 5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 335,
+      "mp": 330,
+      "mpperlevel": 50,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 22,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "Kayn": {
+    "image": {
+      "full": "Kayn.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 96,
+      "y": 0
+    },
+    "info": {
+      "attack": 10,
+      "defense": 6,
+      "difficulty": 8,
+      "magic": 1
+    },
+    "key": "141",
+    "name": "Kayn",
+    "stats": {
+      "armor": 38,
+      "armorperlevel": 4.5,
+      "attackdamage": 68,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.669,
+      "attackspeedperlevel": 2.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 655,
+      "hpperlevel": 103,
+      "hpregen": 8,
+      "hpregenperlevel": 0.75,
+      "movespeed": 340,
+      "mp": 410,
+      "mpperlevel": 50,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.95,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Kennen": {
+    "image": {
+      "full": "Kennen.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 144,
+      "y": 0
+    },
+    "info": {
+      "attack": 6,
+      "defense": 4,
+      "difficulty": 4,
+      "magic": 7
+    },
+    "key": "85",
+    "name": "Kennen",
+    "stats": {
+      "armor": 29,
+      "armorperlevel": 4.95,
+      "attackdamage": 48,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.4,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 580,
+      "hpperlevel": 98,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.65,
+      "movespeed": 335,
+      "mp": 200,
+      "mpperlevel": 0,
+      "mpregen": 50,
+      "mpregenperlevel": 0,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Khazix": {
+    "image": {
+      "full": "Khazix.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 192,
+      "y": 0
+    },
+    "info": {
+      "attack": 9,
+      "defense": 4,
+      "difficulty": 6,
+      "magic": 3
+    },
+    "key": "121",
+    "name": "Kha'Zix",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 4.2,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.668,
+      "attackspeedperlevel": 2.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 643,
+      "hpperlevel": 99,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 345,
+      "mp": 327,
+      "mpperlevel": 40,
+      "mpregen": 7.59,
+      "mpregenperlevel": 0.5,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin"
+    ]
+  },
+  "Kindred": {
+    "image": {
+      "full": "Kindred.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 240,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 2,
+      "difficulty": 4,
+      "magic": 2
+    },
+    "key": "203",
+    "name": "Kindred",
+    "stats": {
+      "armor": 29,
+      "armorperlevel": 4.7,
+      "attackdamage": 65,
+      "attackdamageperlevel": 0,
+      "attackrange": 500,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 595,
+      "hpperlevel": 104,
+      "hpregen": 7,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 300,
+      "mpperlevel": 35,
+      "mpregen": 7,
+      "mpregenperlevel": 0.4,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Kled": {
+    "image": {
+      "full": "Kled.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 288,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 2,
+      "difficulty": 7,
+      "magic": 2
+    },
+    "key": "240",
+    "name": "Kled",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 5.2,
+      "attackdamage": 65,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 410,
+      "hpperlevel": 84,
+      "hpregen": 6,
+      "hpregenperlevel": 0.75,
+      "movespeed": 345,
+      "mp": 100,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 28,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter"
+    ]
+  },
+  "KogMaw": {
+    "image": {
+      "full": "KogMaw.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 336,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 2,
+      "difficulty": 6,
+      "magic": 5
+    },
+    "key": "96",
+    "name": "Kog'Maw",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.45,
+      "attackdamage": 61,
+      "attackdamageperlevel": 0,
+      "attackrange": 500,
+      "attackspeed": 0.665,
+      "attackspeedperlevel": 2.65,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 635,
+      "hpperlevel": 99,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 325,
+      "mpperlevel": 40,
+      "mpregen": 8.75,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "Leblanc": {
+    "image": {
+      "full": "Leblanc.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 432,
+      "y": 0
+    },
+    "info": {
+      "attack": 1,
+      "defense": 4,
+      "difficulty": 9,
+      "magic": 10
+    },
+    "key": "7",
+    "name": "LeBlanc",
+    "stats": {
+      "armor": 22,
+      "armorperlevel": 4.2,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 1.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 598,
+      "hpperlevel": 108,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 340,
+      "mp": 400,
+      "mpperlevel": 25,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Assassin",
+      "Mage"
+    ]
+  },
+  "LeeSin": {
+    "image": {
+      "full": "LeeSin.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 0,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 6,
+      "magic": 3
+    },
+    "key": "64",
+    "name": "Lee Sin",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 4.5,
+      "attackdamage": 66,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.651,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 645,
+      "hpperlevel": 108,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.7,
+      "movespeed": 345,
+      "mp": 200,
+      "mpperlevel": 0,
+      "mpregen": 50,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Leona": {
+    "image": {
+      "full": "Leona.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 48,
+      "y": 48
+    },
+    "info": {
+      "attack": 4,
+      "defense": 8,
+      "difficulty": 4,
+      "magic": 3
+    },
+    "key": "89",
+    "name": "Leona",
+    "stats": {
+      "armor": 38,
+      "armorperlevel": 4.8,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.9,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 646,
+      "hpperlevel": 101,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.85,
+      "movespeed": 335,
+      "mp": 302,
+      "mpperlevel": 40,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Support"
+    ]
+  },
+  "Lillia": {
+    "image": {
+      "full": "Lillia.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 96,
+      "y": 48
+    },
+    "info": {
+      "attack": 0,
+      "defense": 2,
+      "difficulty": 8,
+      "magic": 10
+    },
+    "key": "876",
+    "name": "Lillia",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.5,
+      "attackdamage": 61,
+      "attackdamageperlevel": 0,
+      "attackrange": 325,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 605,
+      "hpperlevel": 105,
+      "hpregen": 2.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 410,
+      "mpperlevel": 50,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.95,
+      "spellblock": 32,
+      "spellblockperlevel": 1.55
+    },
+    "tags": [
+      "Fighter",
+      "Mage"
+    ]
+  },
+  "Lissandra": {
+    "image": {
+      "full": "Lissandra.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 144,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 5,
+      "difficulty": 6,
+      "magic": 8
+    },
+    "key": "127",
+    "name": "Lissandra",
+    "stats": {
+      "armor": 22,
+      "armorperlevel": 4.2,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.656,
+      "attackspeedperlevel": 1.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 110,
+      "hpregen": 7,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 475,
+      "mpperlevel": 30,
+      "mpregen": 8,
+      "mpregenperlevel": 0.4,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Locke": {
+    "image": {
+      "full": "Locke.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 192,
+      "y": 48
+    },
+    "info": {
+      "attack": 6,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 2
+    },
+    "key": "805",
+    "name": "Locke",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 4.2,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.688,
+      "attackspeedperlevel": 3.3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 109,
+      "hpregen": 9,
+      "hpregenperlevel": 0.9,
+      "movespeed": 340,
+      "mp": 280,
+      "mpperlevel": 60,
+      "mpregen": 7,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin",
+      "Mage"
+    ]
+  },
+  "Lucian": {
+    "image": {
+      "full": "Lucian.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 240,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 6,
+      "magic": 3
+    },
+    "key": "236",
+    "name": "Lucian",
+    "stats": {
+      "armor": 28,
+      "armorperlevel": 4.2,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 500,
+      "attackspeed": 0.638,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 641,
+      "hpperlevel": 100,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.65,
+      "movespeed": 335,
+      "mp": 320,
+      "mpperlevel": 43,
+      "mpregen": 7,
+      "mpregenperlevel": 0.8,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Assassin"
+    ]
+  },
+  "Lulu": {
+    "image": {
+      "full": "Lulu.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 288,
+      "y": 48
+    },
+    "info": {
+      "attack": 4,
+      "defense": 5,
+      "difficulty": 5,
+      "magic": 7
+    },
+    "key": "117",
+    "name": "Lulu",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.6,
+      "attackdamage": 47,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.25,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 565,
+      "hpperlevel": 92,
+      "hpregen": 6,
+      "hpregenperlevel": 0.6,
+      "movespeed": 330,
+      "mp": 350,
+      "mpperlevel": 55,
+      "mpregen": 11,
+      "mpregenperlevel": 0.6,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Lux": {
+    "image": {
+      "full": "Lux.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 336,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 9
+    },
+    "key": "99",
+    "name": "Lux",
+    "stats": {
+      "armor": 21,
+      "armorperlevel": 5.2,
+      "attackdamage": 54,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.669,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 580,
+      "hpperlevel": 99,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 440,
+      "mpperlevel": 23.5,
+      "mpregen": 9,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Malphite": {
+    "image": {
+      "full": "Malphite.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 384,
+      "y": 48
+    },
+    "info": {
+      "attack": 5,
+      "defense": 9,
+      "difficulty": 2,
+      "magic": 7
+    },
+    "key": "54",
+    "name": "Malphite",
+    "stats": {
+      "armor": 40,
+      "armorperlevel": 4.95,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.736,
+      "attackspeedperlevel": 3.4,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 665,
+      "hpperlevel": 104,
+      "hpregen": 7,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 280,
+      "mpperlevel": 60,
+      "mpregen": 7.3,
+      "mpregenperlevel": 0.55,
+      "spellblock": 28,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Mage"
+    ]
+  },
+  "Malzahar": {
+    "image": {
+      "full": "Malzahar.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 432,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 2,
+      "difficulty": 6,
+      "magic": 9
+    },
+    "key": "90",
+    "name": "Malzahar",
+    "stats": {
+      "armor": 18,
+      "armorperlevel": 4.7,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 500,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 580,
+      "hpperlevel": 101,
+      "hpregen": 6,
+      "hpregenperlevel": 0.6,
+      "movespeed": 335,
+      "mp": 375,
+      "mpperlevel": 28,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Maokai": {
+    "image": {
+      "full": "Maokai.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 0,
+      "y": 96
+    },
+    "info": {
+      "attack": 3,
+      "defense": 8,
+      "difficulty": 3,
+      "magic": 6
+    },
+    "key": "57",
+    "name": "Maokai",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 5.2,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.8,
+      "attackspeedperlevel": 2.125,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 665,
+      "hpperlevel": 109,
+      "hpregen": 5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 335,
+      "mp": 375,
+      "mpperlevel": 43,
+      "mpregen": 6,
+      "mpregenperlevel": 0.6,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Support"
+    ]
+  },
+  "MasterYi": {
+    "image": {
+      "full": "MasterYi.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 48,
+      "y": 96
+    },
+    "info": {
+      "attack": 10,
+      "defense": 4,
+      "difficulty": 4,
+      "magic": 2
+    },
+    "key": "11",
+    "name": "Master Yi",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 5,
+      "attackdamage": 65,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.679,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 105,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.65,
+      "movespeed": 355,
+      "mp": 251,
+      "mpperlevel": 42,
+      "mpregen": 7.25,
+      "mpregenperlevel": 0.45,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Mel": {
+    "image": {
+      "full": "Mel.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 96,
+      "y": 96
+    },
+    "info": {
+      "attack": 2,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 9
+    },
+    "key": "800",
+    "name": "Mel",
+    "stats": {
+      "armor": 21,
+      "armorperlevel": 5.4,
+      "attackdamage": 52,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.75,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 590,
+      "hpperlevel": 107,
+      "hpregen": 6,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 455,
+      "mpperlevel": 38,
+      "mpregen": 9,
+      "mpregenperlevel": 0.9,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Milio": {
+    "image": {
+      "full": "Milio.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 144,
+      "y": 96
+    },
+    "info": {
+      "attack": 2,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 8
+    },
+    "key": "902",
+    "name": "Milio",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.6,
+      "attackdamage": 48,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 560,
+      "hpperlevel": 88,
+      "hpregen": 5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 330,
+      "mp": 365,
+      "mpperlevel": 43,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.4,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "MissFortune": {
+    "image": {
+      "full": "MissFortune.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 192,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 2,
+      "difficulty": 1,
+      "magic": 5
+    },
+    "key": "21",
+    "name": "Miss Fortune",
+    "stats": {
+      "armor": 25,
+      "armorperlevel": 4,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.656,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 625,
+      "hpperlevel": 100,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.65,
+      "movespeed": 325,
+      "mp": 300,
+      "mpperlevel": 40,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "MonkeyKing": {
+    "image": {
+      "full": "MonkeyKing.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 240,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 3,
+      "magic": 2
+    },
+    "key": "62",
+    "name": "Wukong",
+    "stats": {
+      "armor": 31,
+      "armorperlevel": 4.7,
+      "attackdamage": 66,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.69,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 99,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.65,
+      "movespeed": 340,
+      "mp": 330,
+      "mpperlevel": 65,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 28,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Mordekaiser": {
+    "image": {
+      "full": "Mordekaiser.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 288,
+      "y": 96
+    },
+    "info": {
+      "attack": 4,
+      "defense": 6,
+      "difficulty": 4,
+      "magic": 7
+    },
+    "key": "82",
+    "name": "Mordekaiser",
+    "stats": {
+      "armor": 37,
+      "armorperlevel": 4.2,
+      "attackdamage": 61,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 645,
+      "hpperlevel": 104,
+      "hpregen": 5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 335,
+      "mp": 100,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Mage"
+    ]
+  },
+  "Morgana": {
+    "image": {
+      "full": "Morgana.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 336,
+      "y": 96
+    },
+    "info": {
+      "attack": 1,
+      "defense": 6,
+      "difficulty": 1,
+      "magic": 8
+    },
+    "key": "25",
+    "name": "Morgana",
+    "stats": {
+      "armor": 25,
+      "armorperlevel": 4.2,
+      "attackdamage": 56,
+      "attackdamageperlevel": 0,
+      "attackrange": 450,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1.53,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 104,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.4,
+      "movespeed": 335,
+      "mp": 340,
+      "mpperlevel": 60,
+      "mpregen": 11,
+      "mpregenperlevel": 0.4,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Naafiri": {
+    "image": {
+      "full": "Naafiri.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 384,
+      "y": 96
+    },
+    "info": {
+      "attack": 9,
+      "defense": 5,
+      "difficulty": 2,
+      "magic": 0
+    },
+    "key": "950",
+    "name": "Naafiri",
+    "stats": {
+      "armor": 28,
+      "armorperlevel": 4.2,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.663,
+      "attackspeedperlevel": 2.1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 105,
+      "hpregen": 6.25,
+      "hpregenperlevel": 0.6,
+      "movespeed": 340,
+      "mp": 400,
+      "mpperlevel": 55,
+      "mpregen": 7.5,
+      "mpregenperlevel": 1,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin",
+      "Fighter"
+    ]
+  },
+  "Nami": {
+    "image": {
+      "full": "Nami.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion2.png",
+      "w": 48,
+      "x": 432,
+      "y": 96
+    },
+    "info": {
+      "attack": 4,
+      "defense": 3,
+      "difficulty": 5,
+      "magic": 7
+    },
+    "key": "267",
+    "name": "Nami",
+    "stats": {
+      "armor": 29,
+      "armorperlevel": 5.2,
+      "attackdamage": 54,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 2.61,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 560,
+      "hpperlevel": 88,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 365,
+      "mpperlevel": 43,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.4,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Nasus": {
+    "image": {
+      "full": "Nasus.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 0,
+      "y": 0
+    },
+    "info": {
+      "attack": 7,
+      "defense": 5,
+      "difficulty": 6,
+      "magic": 6
+    },
+    "key": "75",
+    "name": "Nasus",
+    "stats": {
+      "armor": 34,
+      "armorperlevel": 4.7,
+      "attackdamage": 67,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.638,
+      "attackspeedperlevel": 3.48,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 104,
+      "hpregen": 9,
+      "hpregenperlevel": 0.9,
+      "movespeed": 350,
+      "mp": 326,
+      "mpperlevel": 62,
+      "mpregen": 7.45,
+      "mpregenperlevel": 0.5,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Nautilus": {
+    "image": {
+      "full": "Nautilus.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 48,
+      "y": 0
+    },
+    "info": {
+      "attack": 4,
+      "defense": 6,
+      "difficulty": 6,
+      "magic": 6
+    },
+    "key": "111",
+    "name": "Nautilus",
+    "stats": {
+      "armor": 39,
+      "armorperlevel": 4.95,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.706,
+      "attackspeedperlevel": 1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 646,
+      "hpperlevel": 100,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 400,
+      "mpperlevel": 47,
+      "mpregen": 8.65,
+      "mpregenperlevel": 0.5,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Support"
+    ]
+  },
+  "Neeko": {
+    "image": {
+      "full": "Neeko.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 96,
+      "y": 0
+    },
+    "info": {
+      "attack": 1,
+      "defense": 1,
+      "difficulty": 5,
+      "magic": 9
+    },
+    "key": "518",
+    "name": "Neeko",
+    "stats": {
+      "armor": 21,
+      "armorperlevel": 5.2,
+      "attackdamage": 48,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 104,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 340,
+      "mp": 450,
+      "mpperlevel": 30,
+      "mpregen": 7,
+      "mpregenperlevel": 0.7,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Nidalee": {
+    "image": {
+      "full": "Nidalee.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 144,
+      "y": 0
+    },
+    "info": {
+      "attack": 5,
+      "defense": 4,
+      "difficulty": 8,
+      "magic": 7
+    },
+    "key": "76",
+    "name": "Nidalee",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 5,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.638,
+      "attackspeedperlevel": 3.22,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 109,
+      "hpregen": 6,
+      "hpregenperlevel": 0.6,
+      "movespeed": 335,
+      "mp": 295,
+      "mpperlevel": 45,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.45
+    },
+    "tags": [
+      "Assassin",
+      "Mage"
+    ]
+  },
+  "Nilah": {
+    "image": {
+      "full": "Nilah.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 192,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 4,
+      "difficulty": 10,
+      "magic": 4
+    },
+    "key": "895",
+    "name": "Nilah",
+    "stats": {
+      "armor": 27,
+      "armorperlevel": 4.2,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 225,
+      "attackspeed": 0.697,
+      "attackspeedperlevel": 1.25,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 570,
+      "hpperlevel": 101,
+      "hpregen": 6,
+      "hpregenperlevel": 0.9,
+      "movespeed": 340,
+      "mp": 350,
+      "mpperlevel": 35,
+      "mpregen": 8.2,
+      "mpregenperlevel": 0.7,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Nocturne": {
+    "image": {
+      "full": "Nocturne.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 240,
+      "y": 0
+    },
+    "info": {
+      "attack": 9,
+      "defense": 5,
+      "difficulty": 4,
+      "magic": 2
+    },
+    "key": "56",
+    "name": "Nocturne",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 4.6,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.721,
+      "attackspeedperlevel": 2.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 109,
+      "hpregen": 7,
+      "hpregenperlevel": 0.75,
+      "movespeed": 345,
+      "mp": 275,
+      "mpperlevel": 35,
+      "mpregen": 7,
+      "mpregenperlevel": 0.45,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Nunu": {
+    "image": {
+      "full": "Nunu.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 288,
+      "y": 0
+    },
+    "info": {
+      "attack": 4,
+      "defense": 6,
+      "difficulty": 4,
+      "magic": 7
+    },
+    "key": "20",
+    "name": "Nunu & Willump",
+    "stats": {
+      "armor": 29,
+      "armorperlevel": 4.2,
+      "attackdamage": 61,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.25,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 90,
+      "hpregen": 5,
+      "hpregenperlevel": 0.8,
+      "movespeed": 345,
+      "mp": 280,
+      "mpperlevel": 42,
+      "mpregen": 7,
+      "mpregenperlevel": 0.5,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Mage"
+    ]
+  },
+  "Olaf": {
+    "image": {
+      "full": "Olaf.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 336,
+      "y": 0
+    },
+    "info": {
+      "attack": 9,
+      "defense": 5,
+      "difficulty": 3,
+      "magic": 3
+    },
+    "key": "2",
+    "name": "Olaf",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 4.2,
+      "attackdamage": 68,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.72,
+      "attackspeedperlevel": 2.7,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 645,
+      "hpperlevel": 119,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 350,
+      "mp": 316,
+      "mpperlevel": 50,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.6,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Orianna": {
+    "image": {
+      "full": "Orianna.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 384,
+      "y": 0
+    },
+    "info": {
+      "attack": 4,
+      "defense": 3,
+      "difficulty": 7,
+      "magic": 9
+    },
+    "key": "61",
+    "name": "Orianna",
+    "stats": {
+      "armor": 20,
+      "armorperlevel": 4.2,
+      "attackdamage": 44,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 565,
+      "hpperlevel": 110,
+      "hpregen": 7,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 418,
+      "mpperlevel": 25,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 26,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Ornn": {
+    "image": {
+      "full": "Ornn.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 432,
+      "y": 0
+    },
+    "info": {
+      "attack": 5,
+      "defense": 9,
+      "difficulty": 5,
+      "magic": 3
+    },
+    "key": "516",
+    "name": "Ornn",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 5.2,
+      "attackdamage": 69,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 660,
+      "hpperlevel": 109,
+      "hpregen": 9,
+      "hpregenperlevel": 0.9,
+      "movespeed": 335,
+      "mp": 341,
+      "mpperlevel": 65,
+      "mpregen": 8,
+      "mpregenperlevel": 0.6,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank"
+    ]
+  },
+  "Pantheon": {
+    "image": {
+      "full": "Pantheon.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 0,
+      "y": 48
+    },
+    "info": {
+      "attack": 9,
+      "defense": 4,
+      "difficulty": 4,
+      "magic": 3
+    },
+    "key": "80",
+    "name": "Pantheon",
+    "stats": {
+      "armor": 40,
+      "armorperlevel": 4.95,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.95,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 109,
+      "hpregen": 6,
+      "hpregenperlevel": 0.65,
+      "movespeed": 345,
+      "mp": 317,
+      "mpperlevel": 31,
+      "mpregen": 7.35,
+      "mpregenperlevel": 0.45,
+      "spellblock": 28,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Poppy": {
+    "image": {
+      "full": "Poppy.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 48,
+      "y": 48
+    },
+    "info": {
+      "attack": 6,
+      "defense": 7,
+      "difficulty": 6,
+      "magic": 2
+    },
+    "key": "78",
+    "name": "Poppy",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 5,
+      "attackdamage": 56,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 110,
+      "hpregen": 9,
+      "hpregenperlevel": 0.8,
+      "movespeed": 345,
+      "mp": 300,
+      "mpperlevel": 45,
+      "mpregen": 7,
+      "mpregenperlevel": 0.7,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Fighter"
+    ]
+  },
+  "Pyke": {
+    "image": {
+      "full": "Pyke.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 96,
+      "y": 48
+    },
+    "info": {
+      "attack": 9,
+      "defense": 3,
+      "difficulty": 7,
+      "magic": 1
+    },
+    "key": "555",
+    "name": "Pyke",
+    "stats": {
+      "armor": 37,
+      "armorperlevel": 4.7,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.667,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 670,
+      "hpperlevel": 110,
+      "hpregen": 7,
+      "hpregenperlevel": 0.5,
+      "movespeed": 330,
+      "mp": 415,
+      "mpperlevel": 50,
+      "mpregen": 8,
+      "mpregenperlevel": 1,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Support",
+      "Assassin"
+    ]
+  },
+  "Qiyana": {
+    "image": {
+      "full": "Qiyana.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 144,
+      "y": 48
+    },
+    "info": {
+      "attack": 0,
+      "defense": 2,
+      "difficulty": 8,
+      "magic": 4
+    },
+    "key": "246",
+    "name": "Qiyana",
+    "stats": {
+      "armor": 31,
+      "armorperlevel": 4.5,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.688,
+      "attackspeedperlevel": 2.1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 590,
+      "hpperlevel": 115,
+      "hpregen": 8,
+      "hpregenperlevel": 0.9,
+      "movespeed": 335,
+      "mp": 375,
+      "mpperlevel": 60,
+      "mpregen": 8,
+      "mpregenperlevel": 0.7,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin"
+    ]
+  },
+  "Quinn": {
+    "image": {
+      "full": "Quinn.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 192,
+      "y": 48
+    },
+    "info": {
+      "attack": 9,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 2
+    },
+    "key": "133",
+    "name": "Quinn",
+    "stats": {
+      "armor": 28,
+      "armorperlevel": 4.7,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.668,
+      "attackspeedperlevel": 3.1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 565,
+      "hpperlevel": 107,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 269,
+      "mpperlevel": 35,
+      "mpregen": 7,
+      "mpregenperlevel": 0.4,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Assassin"
+    ]
+  },
+  "Rakan": {
+    "image": {
+      "full": "Rakan.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 240,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 8
+    },
+    "key": "497",
+    "name": "Rakan",
+    "stats": {
+      "armor": 30,
+      "armorperlevel": 4.9,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 300,
+      "attackspeed": 0.635,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 99,
+      "hpregen": 5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 335,
+      "mp": 315,
+      "mpperlevel": 50,
+      "mpregen": 8.75,
+      "mpregenperlevel": 0.5,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Support"
+    ]
+  },
+  "Rammus": {
+    "image": {
+      "full": "Rammus.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 288,
+      "y": 48
+    },
+    "info": {
+      "attack": 4,
+      "defense": 10,
+      "difficulty": 5,
+      "magic": 5
+    },
+    "key": "33",
+    "name": "Rammus",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 4.5,
+      "attackdamage": 65,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.7,
+      "attackspeedperlevel": 2.215,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 645,
+      "hpperlevel": 100,
+      "hpregen": 8,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 310,
+      "mpperlevel": 33,
+      "mpregen": 7.85,
+      "mpregenperlevel": 0.5,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank"
+    ]
+  },
+  "RekSai": {
+    "image": {
+      "full": "RekSai.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 336,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 3,
+      "magic": 2
+    },
+    "key": "421",
+    "name": "Rek'Sai",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 4.5,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.667,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 99,
+      "hpregen": 2.5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 340,
+      "mp": 100,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Rell": {
+    "image": {
+      "full": "Rell.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 384,
+      "y": 48
+    },
+    "info": {
+      "attack": 0,
+      "defense": 0,
+      "difficulty": 0,
+      "magic": 0
+    },
+    "key": "526",
+    "name": "Rell",
+    "stats": {
+      "armor": 30,
+      "armorperlevel": 4,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 104,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.85,
+      "movespeed": 315,
+      "mp": 320,
+      "mpperlevel": 40,
+      "mpregen": 7,
+      "mpregenperlevel": 0.7,
+      "spellblock": 28,
+      "spellblockperlevel": 1.8
+    },
+    "tags": [
+      "Tank",
+      "Support"
+    ]
+  },
+  "Renata": {
+    "image": {
+      "full": "Renata.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 432,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 6,
+      "difficulty": 8,
+      "magic": 9
+    },
+    "key": "888",
+    "name": "Renata Glasc",
+    "stats": {
+      "armor": 27,
+      "armorperlevel": 4.7,
+      "attackdamage": 49,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.11,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 545,
+      "hpperlevel": 94,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 350,
+      "mpperlevel": 50,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.5,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Renekton": {
+    "image": {
+      "full": "Renekton.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 0,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 3,
+      "magic": 2
+    },
+    "key": "58",
+    "name": "Renekton",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 5.2,
+      "attackdamage": 69,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.665,
+      "attackspeedperlevel": 2.75,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 660,
+      "hpperlevel": 111,
+      "hpregen": 8,
+      "hpregenperlevel": 0.75,
+      "movespeed": 345,
+      "mp": 100,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 28,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Rengar": {
+    "image": {
+      "full": "Rengar.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 48,
+      "y": 96
+    },
+    "info": {
+      "attack": 7,
+      "defense": 4,
+      "difficulty": 8,
+      "magic": 2
+    },
+    "key": "107",
+    "name": "Rengar",
+    "stats": {
+      "armor": 34,
+      "armorperlevel": 4.2,
+      "attackdamage": 68,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.667,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 590,
+      "hpperlevel": 104,
+      "hpregen": 6,
+      "hpregenperlevel": 0.5,
+      "movespeed": 345,
+      "mp": 4,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin",
+      "Fighter"
+    ]
+  },
+  "Riven": {
+    "image": {
+      "full": "Riven.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 96,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 8,
+      "magic": 1
+    },
+    "key": "92",
+    "name": "Riven",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 4.4,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 100,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 340,
+      "mp": 0,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Rumble": {
+    "image": {
+      "full": "Rumble.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 144,
+      "y": 96
+    },
+    "info": {
+      "attack": 3,
+      "defense": 6,
+      "difficulty": 10,
+      "magic": 8
+    },
+    "key": "68",
+    "name": "Rumble",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 4.7,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 1.85,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 105,
+      "hpregen": 7,
+      "hpregenperlevel": 0.6,
+      "movespeed": 345,
+      "mp": 150,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 28,
+      "spellblockperlevel": 1.55
+    },
+    "tags": [
+      "Fighter",
+      "Mage"
+    ]
+  },
+  "Ryze": {
+    "image": {
+      "full": "Ryze.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 192,
+      "y": 96
+    },
+    "info": {
+      "attack": 2,
+      "defense": 2,
+      "difficulty": 7,
+      "magic": 10
+    },
+    "key": "13",
+    "name": "Ryze",
+    "stats": {
+      "armor": 22,
+      "armorperlevel": 4.7,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.11,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 124,
+      "hpregen": 8,
+      "hpregenperlevel": 0.8,
+      "movespeed": 340,
+      "mp": 300,
+      "mpperlevel": 70,
+      "mpregen": 8,
+      "mpregenperlevel": 1,
+      "spellblock": 32,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Samira": {
+    "image": {
+      "full": "Samira.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 240,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 6,
+      "magic": 3
+    },
+    "key": "360",
+    "name": "Samira",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.7,
+      "attackdamage": 57,
+      "attackdamageperlevel": 0,
+      "attackrange": 500,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 3.3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 108,
+      "hpregen": 3.25,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 349,
+      "mpperlevel": 38,
+      "mpregen": 8.2,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Assassin"
+    ]
+  },
+  "Sejuani": {
+    "image": {
+      "full": "Sejuani.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 288,
+      "y": 96
+    },
+    "info": {
+      "attack": 5,
+      "defense": 7,
+      "difficulty": 4,
+      "magic": 6
+    },
+    "key": "113",
+    "name": "Sejuani",
+    "stats": {
+      "armor": 34,
+      "armorperlevel": 5.45,
+      "attackdamage": 66,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.688,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 114,
+      "hpregen": 8.5,
+      "hpregenperlevel": 1,
+      "movespeed": 340,
+      "mp": 400,
+      "mpperlevel": 40,
+      "mpregen": 7,
+      "mpregenperlevel": 0.7,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank"
+    ]
+  },
+  "Senna": {
+    "image": {
+      "full": "Senna.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 336,
+      "y": 96
+    },
+    "info": {
+      "attack": 7,
+      "defense": 2,
+      "difficulty": 7,
+      "magic": 6
+    },
+    "key": "235",
+    "name": "Senna",
+    "stats": {
+      "armor": 25,
+      "armorperlevel": 4,
+      "attackdamage": 50,
+      "attackdamageperlevel": 0,
+      "attackrange": 600,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.6,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 530,
+      "hpperlevel": 89,
+      "hpregen": 3.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 350,
+      "mpperlevel": 45,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Support",
+      "Marksman"
+    ]
+  },
+  "Seraphine": {
+    "image": {
+      "full": "Seraphine.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 384,
+      "y": 96
+    },
+    "info": {
+      "attack": 0,
+      "defense": 0,
+      "difficulty": 0,
+      "magic": 0
+    },
+    "key": "147",
+    "name": "Seraphine",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.2,
+      "attackdamage": 50,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.669,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 570,
+      "hpperlevel": 95,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 330,
+      "mp": 360,
+      "mpperlevel": 40,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.95,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Sett": {
+    "image": {
+      "full": "Sett.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion3.png",
+      "w": 48,
+      "x": 432,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 2,
+      "magic": 1
+    },
+    "key": "875",
+    "name": "Sett",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 4.7,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1.75,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 670,
+      "hpperlevel": 114,
+      "hpregen": 7,
+      "hpregenperlevel": 0.5,
+      "movespeed": 340,
+      "mp": 0,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 28,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Shaco": {
+    "image": {
+      "full": "Shaco.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 0,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 4,
+      "difficulty": 9,
+      "magic": 6
+    },
+    "key": "35",
+    "name": "Shaco",
+    "stats": {
+      "armor": 30,
+      "armorperlevel": 4,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.694,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 99,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 345,
+      "mp": 297,
+      "mpperlevel": 40,
+      "mpregen": 6,
+      "mpregenperlevel": 0.35,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin"
+    ]
+  },
+  "Shen": {
+    "image": {
+      "full": "Shen.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 48,
+      "y": 0
+    },
+    "info": {
+      "attack": 3,
+      "defense": 9,
+      "difficulty": 4,
+      "magic": 3
+    },
+    "key": "98",
+    "name": "Shen",
+    "stats": {
+      "armor": 34,
+      "armorperlevel": 4.2,
+      "attackdamage": 64,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.751,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 610,
+      "hpperlevel": 99,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 340,
+      "mp": 400,
+      "mpperlevel": 0,
+      "mpregen": 50,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank"
+    ]
+  },
+  "Shyvana": {
+    "image": {
+      "full": "Shyvana.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 96,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 6,
+      "difficulty": 4,
+      "magic": 3
+    },
+    "key": "102",
+    "name": "Shyvana",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 4,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.638,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 625,
+      "hpperlevel": 95,
+      "hpregen": 7,
+      "hpregenperlevel": 0.65,
+      "movespeed": 350,
+      "mp": 100,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Singed": {
+    "image": {
+      "full": "Singed.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 144,
+      "y": 0
+    },
+    "info": {
+      "attack": 4,
+      "defense": 8,
+      "difficulty": 5,
+      "magic": 7
+    },
+    "key": "27",
+    "name": "Singed",
+    "stats": {
+      "armor": 34,
+      "armorperlevel": 4.2,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.7,
+      "attackspeedperlevel": 1.9,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 96,
+      "hpregen": 9.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 345,
+      "mp": 330,
+      "mpperlevel": 45,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.55,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Mage"
+    ]
+  },
+  "Sion": {
+    "image": {
+      "full": "Sion.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 192,
+      "y": 0
+    },
+    "info": {
+      "attack": 5,
+      "defense": 9,
+      "difficulty": 5,
+      "magic": 3
+    },
+    "key": "14",
+    "name": "Sion",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 4.2,
+      "attackdamage": 68,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.679,
+      "attackspeedperlevel": 1.3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 655,
+      "hpperlevel": 95,
+      "hpregen": 9,
+      "hpregenperlevel": 0.8,
+      "movespeed": 345,
+      "mp": 400,
+      "mpperlevel": 52,
+      "mpregen": 8,
+      "mpregenperlevel": 0.6,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Fighter"
+    ]
+  },
+  "Sivir": {
+    "image": {
+      "full": "Sivir.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 240,
+      "y": 0
+    },
+    "info": {
+      "attack": 9,
+      "defense": 3,
+      "difficulty": 4,
+      "magic": 1
+    },
+    "key": "15",
+    "name": "Sivir",
+    "stats": {
+      "armor": 30,
+      "armorperlevel": 4,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 500,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1.6,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 104,
+      "hpregen": 3.25,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 340,
+      "mpperlevel": 45,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Skarner": {
+    "image": {
+      "full": "Skarner.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 288,
+      "y": 0
+    },
+    "info": {
+      "attack": 7,
+      "defense": 8,
+      "difficulty": 5,
+      "magic": 5
+    },
+    "key": "72",
+    "name": "Skarner",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 4.5,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 110,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 335,
+      "mp": 320,
+      "mpperlevel": 40,
+      "mpregen": 7.2,
+      "mpregenperlevel": 0.75,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Fighter"
+    ]
+  },
+  "Smolder": {
+    "image": {
+      "full": "Smolder.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 336,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 2,
+      "difficulty": 6,
+      "magic": 5
+    },
+    "key": "901",
+    "name": "Smolder",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.638,
+      "attackspeedperlevel": 4,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 575,
+      "hpperlevel": 100,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.6,
+      "movespeed": 330,
+      "mp": 300,
+      "mpperlevel": 40,
+      "mpregen": 8.5,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "Sona": {
+    "image": {
+      "full": "Sona.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 384,
+      "y": 0
+    },
+    "info": {
+      "attack": 5,
+      "defense": 2,
+      "difficulty": 4,
+      "magic": 8
+    },
+    "key": "37",
+    "name": "Sona",
+    "stats": {
+      "armor": 26,
+      "armorperlevel": 4.2,
+      "attackdamage": 49,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 2.3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 550,
+      "hpperlevel": 91,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 340,
+      "mpperlevel": 45,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.4,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Soraka": {
+    "image": {
+      "full": "Soraka.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 432,
+      "y": 0
+    },
+    "info": {
+      "attack": 2,
+      "defense": 5,
+      "difficulty": 3,
+      "magic": 7
+    },
+    "key": "16",
+    "name": "Soraka",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 5,
+      "attackdamage": 50,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.14,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 605,
+      "hpperlevel": 88,
+      "hpregen": 2.5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 325,
+      "mp": 425,
+      "mpperlevel": 40,
+      "mpregen": 11.5,
+      "mpregenperlevel": 0.4,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Swain": {
+    "image": {
+      "full": "Swain.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 0,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 6,
+      "difficulty": 8,
+      "magic": 9
+    },
+    "key": "50",
+    "name": "Swain",
+    "stats": {
+      "armor": 23,
+      "armorperlevel": 4.7,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.11,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 595,
+      "hpperlevel": 99,
+      "hpregen": 3,
+      "hpregenperlevel": 0.5,
+      "movespeed": 330,
+      "mp": 400,
+      "mpperlevel": 29,
+      "mpregen": 10,
+      "mpregenperlevel": 0.8,
+      "spellblock": 34,
+      "spellblockperlevel": 1.55
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Sylas": {
+    "image": {
+      "full": "Sylas.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 48,
+      "y": 48
+    },
+    "info": {
+      "attack": 3,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 8
+    },
+    "key": "517",
+    "name": "Sylas",
+    "stats": {
+      "armor": 29,
+      "armorperlevel": 5.2,
+      "attackdamage": 61,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.645,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 122,
+      "hpregen": 9,
+      "hpregenperlevel": 0.9,
+      "movespeed": 340,
+      "mp": 400,
+      "mpperlevel": 70,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.55
+    },
+    "tags": [
+      "Mage",
+      "Assassin"
+    ]
+  },
+  "Syndra": {
+    "image": {
+      "full": "Syndra.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 96,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 3,
+      "difficulty": 8,
+      "magic": 9
+    },
+    "key": "134",
+    "name": "Syndra",
+    "stats": {
+      "armor": 25,
+      "armorperlevel": 4,
+      "attackdamage": 54,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 583,
+      "hpperlevel": 100,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 330,
+      "mp": 480,
+      "mpperlevel": 40,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "TahmKench": {
+    "image": {
+      "full": "TahmKench.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 144,
+      "y": 48
+    },
+    "info": {
+      "attack": 3,
+      "defense": 9,
+      "difficulty": 5,
+      "magic": 6
+    },
+    "key": "223",
+    "name": "Tahm Kench",
+    "stats": {
+      "armor": 39,
+      "armorperlevel": 4.7,
+      "attackdamage": 56,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 103,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 335,
+      "mp": 325,
+      "mpperlevel": 50,
+      "mpregen": 8,
+      "mpregenperlevel": 1,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Support"
+    ]
+  },
+  "Taliyah": {
+    "image": {
+      "full": "Taliyah.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 192,
+      "y": 48
+    },
+    "info": {
+      "attack": 1,
+      "defense": 7,
+      "difficulty": 5,
+      "magic": 8
+    },
+    "key": "163",
+    "name": "Taliyah",
+    "stats": {
+      "armor": 18,
+      "armorperlevel": 4.7,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 1.36,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 550,
+      "hpperlevel": 104,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.65,
+      "movespeed": 330,
+      "mp": 470,
+      "mpperlevel": 30,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 28,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Talon": {
+    "image": {
+      "full": "Talon.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 240,
+      "y": 48
+    },
+    "info": {
+      "attack": 9,
+      "defense": 3,
+      "difficulty": 7,
+      "magic": 1
+    },
+    "key": "91",
+    "name": "Talon",
+    "stats": {
+      "armor": 30,
+      "armorperlevel": 4.7,
+      "attackdamage": 68,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.9,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 658,
+      "hpperlevel": 109,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 335,
+      "mp": 400,
+      "mpperlevel": 37,
+      "mpregen": 7.6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 36,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin"
+    ]
+  },
+  "Taric": {
+    "image": {
+      "full": "Taric.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 288,
+      "y": 48
+    },
+    "info": {
+      "attack": 4,
+      "defense": 8,
+      "difficulty": 3,
+      "magic": 5
+    },
+    "key": "44",
+    "name": "Taric",
+    "stats": {
+      "armor": 40,
+      "armorperlevel": 4.3,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 645,
+      "hpperlevel": 99,
+      "hpregen": 6,
+      "hpregenperlevel": 0.5,
+      "movespeed": 340,
+      "mp": 300,
+      "mpperlevel": 60,
+      "mpregen": 8.5,
+      "mpregenperlevel": 0.8,
+      "spellblock": 28,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Support",
+      "Tank"
+    ]
+  },
+  "Teemo": {
+    "image": {
+      "full": "Teemo.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 336,
+      "y": 48
+    },
+    "info": {
+      "attack": 5,
+      "defense": 3,
+      "difficulty": 6,
+      "magic": 7
+    },
+    "key": "17",
+    "name": "Teemo",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.5,
+      "attackdamage": 54,
+      "attackdamageperlevel": 0,
+      "attackrange": 500,
+      "attackspeed": 0.69,
+      "attackspeedperlevel": 3.38,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 615,
+      "hpperlevel": 104,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.65,
+      "movespeed": 330,
+      "mp": 334,
+      "mpperlevel": 25,
+      "mpregen": 9.6,
+      "mpregenperlevel": 0.45,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "Thresh": {
+    "image": {
+      "full": "Thresh.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 384,
+      "y": 48
+    },
+    "info": {
+      "attack": 5,
+      "defense": 6,
+      "difficulty": 7,
+      "magic": 6
+    },
+    "key": "412",
+    "name": "Thresh",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 0,
+      "attackdamage": 54,
+      "attackdamageperlevel": 0,
+      "attackrange": 450,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 120,
+      "hpregen": 7,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 274,
+      "mpperlevel": 44,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.55
+    },
+    "tags": [
+      "Support",
+      "Tank"
+    ]
+  },
+  "Tristana": {
+    "image": {
+      "full": "Tristana.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 432,
+      "y": 48
+    },
+    "info": {
+      "attack": 9,
+      "defense": 3,
+      "difficulty": 4,
+      "magic": 5
+    },
+    "key": "18",
+    "name": "Tristana",
+    "stats": {
+      "armor": 30,
+      "armorperlevel": 4,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.656,
+      "attackspeedperlevel": 1.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 102,
+      "hpregen": 4,
+      "hpregenperlevel": 0.5,
+      "movespeed": 325,
+      "mp": 300,
+      "mpperlevel": 32,
+      "mpregen": 7.2,
+      "mpregenperlevel": 0.45,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Assassin"
+    ]
+  },
+  "Trundle": {
+    "image": {
+      "full": "Trundle.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 0,
+      "y": 96
+    },
+    "info": {
+      "attack": 7,
+      "defense": 6,
+      "difficulty": 5,
+      "magic": 2
+    },
+    "key": "48",
+    "name": "Trundle",
+    "stats": {
+      "armor": 37,
+      "armorperlevel": 4.5,
+      "attackdamage": 68,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.67,
+      "attackspeedperlevel": 2.9,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 110,
+      "hpregen": 6,
+      "hpregenperlevel": 0.75,
+      "movespeed": 350,
+      "mp": 340,
+      "mpperlevel": 45,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.6,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Tryndamere": {
+    "image": {
+      "full": "Tryndamere.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 48,
+      "y": 96
+    },
+    "info": {
+      "attack": 10,
+      "defense": 5,
+      "difficulty": 5,
+      "magic": 2
+    },
+    "key": "23",
+    "name": "Tryndamere",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 4.8,
+      "attackdamage": 66,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.67,
+      "attackspeedperlevel": 3.4,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 696,
+      "hpperlevel": 108,
+      "hpregen": 8.5,
+      "hpregenperlevel": 0.9,
+      "movespeed": 345,
+      "mp": 100,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "TwistedFate": {
+    "image": {
+      "full": "TwistedFate.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 96,
+      "y": 96
+    },
+    "info": {
+      "attack": 6,
+      "defense": 2,
+      "difficulty": 9,
+      "magic": 6
+    },
+    "key": "4",
+    "name": "Twisted Fate",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.35,
+      "attackdamage": 52,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 604,
+      "hpperlevel": 108,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 330,
+      "mp": 333,
+      "mpperlevel": 39,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Marksman"
+    ]
+  },
+  "Twitch": {
+    "image": {
+      "full": "Twitch.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 144,
+      "y": 96
+    },
+    "info": {
+      "attack": 9,
+      "defense": 2,
+      "difficulty": 6,
+      "magic": 3
+    },
+    "key": "29",
+    "name": "Twitch",
+    "stats": {
+      "armor": 27,
+      "armorperlevel": 4,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.679,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 98,
+      "hpregen": 3.75,
+      "hpregenperlevel": 0.6,
+      "movespeed": 330,
+      "mp": 300,
+      "mpperlevel": 40,
+      "mpregen": 7.25,
+      "mpregenperlevel": 0.7,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Assassin"
+    ]
+  },
+  "Udyr": {
+    "image": {
+      "full": "Udyr.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 192,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 7,
+      "difficulty": 7,
+      "magic": 4
+    },
+    "key": "77",
+    "name": "Udyr",
+    "stats": {
+      "armor": 31,
+      "armorperlevel": 4.7,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.65,
+      "attackspeedperlevel": 3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 664,
+      "hpperlevel": 92,
+      "hpregen": 6,
+      "hpregenperlevel": 0.75,
+      "movespeed": 350,
+      "mp": 271,
+      "mpperlevel": 50,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.45,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Urgot": {
+    "image": {
+      "full": "Urgot.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 240,
+      "y": 96
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 8,
+      "magic": 3
+    },
+    "key": "6",
+    "name": "Urgot",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 5,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackrange": 350,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.75,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 655,
+      "hpperlevel": 102,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.7,
+      "movespeed": 330,
+      "mp": 340,
+      "mpperlevel": 45,
+      "mpregen": 7.25,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Varus": {
+    "image": {
+      "full": "Varus.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 288,
+      "y": 96
+    },
+    "info": {
+      "attack": 7,
+      "defense": 3,
+      "difficulty": 2,
+      "magic": 4
+    },
+    "key": "110",
+    "name": "Varus",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4,
+      "attackdamage": 59,
+      "attackdamageperlevel": 0,
+      "attackrange": 575,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 105,
+      "hpregen": 3.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 320,
+      "mpperlevel": 40,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Mage"
+    ]
+  },
+  "Vayne": {
+    "image": {
+      "full": "Vayne.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 336,
+      "y": 96
+    },
+    "info": {
+      "attack": 10,
+      "defense": 1,
+      "difficulty": 8,
+      "magic": 1
+    },
+    "key": "67",
+    "name": "Vayne",
+    "stats": {
+      "armor": 23,
+      "armorperlevel": 4.6,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.8,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 580,
+      "hpperlevel": 98,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.4,
+      "movespeed": 330,
+      "mp": 232,
+      "mpperlevel": 35,
+      "mpregen": 7,
+      "mpregenperlevel": 0.4,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman",
+      "Assassin"
+    ]
+  },
+  "Veigar": {
+    "image": {
+      "full": "Veigar.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 384,
+      "y": 96
+    },
+    "info": {
+      "attack": 2,
+      "defense": 2,
+      "difficulty": 7,
+      "magic": 10
+    },
+    "key": "45",
+    "name": "Veigar",
+    "stats": {
+      "armor": 18,
+      "armorperlevel": 5.2,
+      "attackdamage": 52,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.24,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 580,
+      "hpperlevel": 108,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 340,
+      "mp": 490,
+      "mpperlevel": 26,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 32,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Velkoz": {
+    "image": {
+      "full": "Velkoz.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion4.png",
+      "w": 48,
+      "x": 432,
+      "y": 96
+    },
+    "info": {
+      "attack": 2,
+      "defense": 2,
+      "difficulty": 8,
+      "magic": 10
+    },
+    "key": "161",
+    "name": "Vel'Koz",
+    "stats": {
+      "armor": 22,
+      "armorperlevel": 4.7,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.643,
+      "attackspeedperlevel": 1.59,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 590,
+      "hpperlevel": 102,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 340,
+      "mp": 469,
+      "mpperlevel": 21,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "Vex": {
+    "image": {
+      "full": "Vex.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 0,
+      "y": 0
+    },
+    "info": {
+      "attack": 0,
+      "defense": 0,
+      "difficulty": 0,
+      "magic": 0
+    },
+    "key": "711",
+    "name": "Vex",
+    "stats": {
+      "armor": 23,
+      "armorperlevel": 4.45,
+      "attackdamage": 54,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.669,
+      "attackspeedperlevel": 1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 590,
+      "hpperlevel": 104,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 335,
+      "mp": 490,
+      "mpperlevel": 32,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 28,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Vi": {
+    "image": {
+      "full": "Vi.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 48,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 4,
+      "magic": 3
+    },
+    "key": "254",
+    "name": "Vi",
+    "stats": {
+      "armor": 30,
+      "armorperlevel": 4.7,
+      "attackdamage": 61,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.644,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 655,
+      "hpperlevel": 105,
+      "hpregen": 10,
+      "hpregenperlevel": 1,
+      "movespeed": 340,
+      "mp": 295,
+      "mpperlevel": 65,
+      "mpregen": 8,
+      "mpregenperlevel": 0.65,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Viego": {
+    "image": {
+      "full": "Viego.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 96,
+      "y": 0
+    },
+    "info": {
+      "attack": 6,
+      "defense": 4,
+      "difficulty": 5,
+      "magic": 2
+    },
+    "key": "234",
+    "name": "Viego",
+    "stats": {
+      "armor": 34,
+      "armorperlevel": 4.6,
+      "attackdamage": 57,
+      "attackdamageperlevel": 0,
+      "attackrange": 200,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.75,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 109,
+      "hpregen": 7,
+      "hpregenperlevel": 0.7,
+      "movespeed": 345,
+      "mp": 10000,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Viktor": {
+    "image": {
+      "full": "Viktor.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 144,
+      "y": 0
+    },
+    "info": {
+      "attack": 2,
+      "defense": 4,
+      "difficulty": 9,
+      "magic": 10
+    },
+    "key": "112",
+    "name": "Viktor",
+    "stats": {
+      "armor": 23,
+      "armorperlevel": 4.4,
+      "attackdamage": 53,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.11,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 105,
+      "hpregen": 8,
+      "hpregenperlevel": 0.65,
+      "movespeed": 330,
+      "mp": 405,
+      "mpperlevel": 45,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Vladimir": {
+    "image": {
+      "full": "Vladimir.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 192,
+      "y": 0
+    },
+    "info": {
+      "attack": 2,
+      "defense": 6,
+      "difficulty": 7,
+      "magic": 8
+    },
+    "key": "8",
+    "name": "Vladimir",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.5,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 450,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 110,
+      "hpregen": 7,
+      "hpregenperlevel": 0.6,
+      "movespeed": 330,
+      "mp": 2,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Fighter"
+    ]
+  },
+  "Volibear": {
+    "image": {
+      "full": "Volibear.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 240,
+      "y": 0
+    },
+    "info": {
+      "attack": 7,
+      "defense": 7,
+      "difficulty": 3,
+      "magic": 4
+    },
+    "key": "106",
+    "name": "Volibear",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 5.2,
+      "attackdamage": 65,
+      "attackdamageperlevel": 0,
+      "attackrange": 150,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 104,
+      "hpregen": 9,
+      "hpregenperlevel": 0.75,
+      "movespeed": 340,
+      "mp": 350,
+      "mpperlevel": 70,
+      "mpregen": 6.25,
+      "mpregenperlevel": 0.5,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Warwick": {
+    "image": {
+      "full": "Warwick.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 288,
+      "y": 0
+    },
+    "info": {
+      "attack": 9,
+      "defense": 5,
+      "difficulty": 3,
+      "magic": 3
+    },
+    "key": "19",
+    "name": "Warwick",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 4.4,
+      "attackdamage": 65,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.638,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 99,
+      "hpregen": 4,
+      "hpregenperlevel": 0.75,
+      "movespeed": 335,
+      "mp": 280,
+      "mpperlevel": 35,
+      "mpregen": 7.45,
+      "mpregenperlevel": 0.6,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Xayah": {
+    "image": {
+      "full": "Xayah.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 336,
+      "y": 0
+    },
+    "info": {
+      "attack": 10,
+      "defense": 6,
+      "difficulty": 5,
+      "magic": 1
+    },
+    "key": "498",
+    "name": "Xayah",
+    "stats": {
+      "armor": 25,
+      "armorperlevel": 4.2,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 3.9,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 107,
+      "hpregen": 3.25,
+      "hpregenperlevel": 0.75,
+      "movespeed": 330,
+      "mp": 340,
+      "mpperlevel": 40,
+      "mpregen": 8.25,
+      "mpregenperlevel": 0.8,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Xerath": {
+    "image": {
+      "full": "Xerath.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 384,
+      "y": 0
+    },
+    "info": {
+      "attack": 1,
+      "defense": 3,
+      "difficulty": 8,
+      "magic": 10
+    },
+    "key": "101",
+    "name": "Xerath",
+    "stats": {
+      "armor": 22,
+      "armorperlevel": 4.7,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 525,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 1.36,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 575,
+      "hpperlevel": 106,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 340,
+      "mp": 400,
+      "mpperlevel": 22,
+      "mpregen": 6.85,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  },
+  "XinZhao": {
+    "image": {
+      "full": "XinZhao.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 432,
+      "y": 0
+    },
+    "info": {
+      "attack": 8,
+      "defense": 6,
+      "difficulty": 2,
+      "magic": 3
+    },
+    "key": "5",
+    "name": "Xin Zhao",
+    "stats": {
+      "armor": 35,
+      "armorperlevel": 4.4,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.645,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 106,
+      "hpregen": 8,
+      "hpregenperlevel": 0.7,
+      "movespeed": 345,
+      "mp": 274,
+      "mpperlevel": 55,
+      "mpregen": 7.25,
+      "mpregenperlevel": 0.45,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Yasuo": {
+    "image": {
+      "full": "Yasuo.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 0,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 4,
+      "difficulty": 10,
+      "magic": 4
+    },
+    "key": "157",
+    "name": "Yasuo",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 4.6,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.697,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 590,
+      "hpperlevel": 110,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.9,
+      "movespeed": 345,
+      "mp": 100,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Yone": {
+    "image": {
+      "full": "Yone.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 48,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 4,
+      "difficulty": 8,
+      "magic": 4
+    },
+    "key": "777",
+    "name": "Yone",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 4.6,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 3.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 620,
+      "hpperlevel": 105,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.75,
+      "movespeed": 345,
+      "mp": 500,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Assassin"
+    ]
+  },
+  "Yorick": {
+    "image": {
+      "full": "Yorick.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 96,
+      "y": 48
+    },
+    "info": {
+      "attack": 6,
+      "defense": 6,
+      "difficulty": 6,
+      "magic": 4
+    },
+    "key": "83",
+    "name": "Yorick",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 4.5,
+      "attackdamage": 62,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 650,
+      "hpperlevel": 114,
+      "hpregen": 8,
+      "hpregenperlevel": 0.8,
+      "movespeed": 340,
+      "mp": 300,
+      "mpperlevel": 60,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.75,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter",
+      "Tank"
+    ]
+  },
+  "Yunara": {
+    "image": {
+      "full": "Yunara.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 144,
+      "y": 48
+    },
+    "info": {
+      "attack": 9,
+      "defense": 2,
+      "difficulty": 4,
+      "magic": 0
+    },
+    "key": "804",
+    "name": "Yunara",
+    "stats": {
+      "armor": 25,
+      "armorperlevel": 4.4,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 575,
+      "attackspeed": 0.65,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 590,
+      "hpperlevel": 110,
+      "hpregen": 4,
+      "hpregenperlevel": 0.55,
+      "movespeed": 325,
+      "mp": 275,
+      "mpperlevel": 45,
+      "mpregen": 7.5,
+      "mpregenperlevel": 0.75,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Yuumi": {
+    "image": {
+      "full": "Yuumi.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 192,
+      "y": 48
+    },
+    "info": {
+      "attack": 5,
+      "defense": 1,
+      "difficulty": 2,
+      "magic": 8
+    },
+    "key": "350",
+    "name": "Yuumi",
+    "stats": {
+      "armor": 25,
+      "armorperlevel": 4.2,
+      "attackdamage": 49,
+      "attackdamageperlevel": 0,
+      "attackrange": 425,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 1,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 500,
+      "hpperlevel": 69,
+      "hpregen": 5,
+      "hpregenperlevel": 0.55,
+      "movespeed": 330,
+      "mp": 440,
+      "mpperlevel": 45,
+      "mpregen": 10,
+      "mpregenperlevel": 0.4,
+      "spellblock": 25,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Zaahen": {
+    "image": {
+      "full": "Zaahen.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 240,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 6,
+      "difficulty": 2,
+      "magic": 1
+    },
+    "key": "904",
+    "name": "Zaahen",
+    "stats": {
+      "armor": 36,
+      "armorperlevel": 5,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.625,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 640,
+      "hpperlevel": 114,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.8,
+      "movespeed": 345,
+      "mp": 350,
+      "mpperlevel": 55,
+      "mpregen": 8.15,
+      "mpregenperlevel": 0.75,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Fighter"
+    ]
+  },
+  "Zac": {
+    "image": {
+      "full": "Zac.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 288,
+      "y": 48
+    },
+    "info": {
+      "attack": 3,
+      "defense": 7,
+      "difficulty": 8,
+      "magic": 7
+    },
+    "key": "154",
+    "name": "Zac",
+    "stats": {
+      "armor": 33,
+      "armorperlevel": 5.2,
+      "attackdamage": 60,
+      "attackdamageperlevel": 0,
+      "attackrange": 175,
+      "attackspeed": 0.736,
+      "attackspeedperlevel": 1.6,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 685,
+      "hpperlevel": 109,
+      "hpregen": 5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 340,
+      "mp": 0,
+      "mpperlevel": 0,
+      "mpregen": 0,
+      "mpregenperlevel": 0,
+      "spellblock": 32,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Tank",
+      "Fighter"
+    ]
+  },
+  "Zed": {
+    "image": {
+      "full": "Zed.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 336,
+      "y": 48
+    },
+    "info": {
+      "attack": 9,
+      "defense": 2,
+      "difficulty": 7,
+      "magic": 1
+    },
+    "key": "238",
+    "name": "Zed",
+    "stats": {
+      "armor": 32,
+      "armorperlevel": 4.7,
+      "attackdamage": 63,
+      "attackdamageperlevel": 0,
+      "attackrange": 125,
+      "attackspeed": 0.651,
+      "attackspeedperlevel": 3.3,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 654,
+      "hpperlevel": 99,
+      "hpregen": 7,
+      "hpregenperlevel": 0.65,
+      "movespeed": 345,
+      "mp": 200,
+      "mpperlevel": 0,
+      "mpregen": 50,
+      "mpregenperlevel": 0,
+      "spellblock": 29,
+      "spellblockperlevel": 2.05
+    },
+    "tags": [
+      "Assassin"
+    ]
+  },
+  "Zeri": {
+    "image": {
+      "full": "Zeri.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 384,
+      "y": 48
+    },
+    "info": {
+      "attack": 8,
+      "defense": 5,
+      "difficulty": 6,
+      "magic": 3
+    },
+    "key": "221",
+    "name": "Zeri",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 4.2,
+      "attackdamage": 56,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 600,
+      "hpperlevel": 110,
+      "hpregen": 3.25,
+      "hpregenperlevel": 0.7,
+      "movespeed": 330,
+      "mp": 250,
+      "mpperlevel": 45,
+      "mpregen": 6,
+      "mpregenperlevel": 0.8,
+      "spellblock": 33,
+      "spellblockperlevel": 1.1
+    },
+    "tags": [
+      "Marksman"
+    ]
+  },
+  "Ziggs": {
+    "image": {
+      "full": "Ziggs.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 432,
+      "y": 48
+    },
+    "info": {
+      "attack": 2,
+      "defense": 4,
+      "difficulty": 4,
+      "magic": 9
+    },
+    "key": "115",
+    "name": "Ziggs",
+    "stats": {
+      "armor": 21,
+      "armorperlevel": 4.7,
+      "attackdamage": 55,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.656,
+      "attackspeedperlevel": 2,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 606,
+      "hpperlevel": 106,
+      "hpregen": 6.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 325,
+      "mp": 420,
+      "mpperlevel": 40,
+      "mpregen": 8,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Zilean": {
+    "image": {
+      "full": "Zilean.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 0,
+      "y": 96
+    },
+    "info": {
+      "attack": 2,
+      "defense": 5,
+      "difficulty": 6,
+      "magic": 8
+    },
+    "key": "26",
+    "name": "Zilean",
+    "stats": {
+      "armor": 24,
+      "armorperlevel": 5,
+      "attackdamage": 52,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.13,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 574,
+      "hpperlevel": 96,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 335,
+      "mp": 452,
+      "mpperlevel": 50,
+      "mpregen": 11.35,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Support",
+      "Mage"
+    ]
+  },
+  "Zoe": {
+    "image": {
+      "full": "Zoe.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 48,
+      "y": 96
+    },
+    "info": {
+      "attack": 1,
+      "defense": 7,
+      "difficulty": 5,
+      "magic": 8
+    },
+    "key": "142",
+    "name": "Zoe",
+    "stats": {
+      "armor": 21,
+      "armorperlevel": 4.7,
+      "attackdamage": 58,
+      "attackdamageperlevel": 0,
+      "attackrange": 550,
+      "attackspeed": 0.658,
+      "attackspeedperlevel": 2.5,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 630,
+      "hpperlevel": 106,
+      "hpregen": 7.5,
+      "hpregenperlevel": 0.6,
+      "movespeed": 340,
+      "mp": 425,
+      "mpperlevel": 25,
+      "mpregen": 8,
+      "mpregenperlevel": 0.65,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage"
+    ]
+  },
+  "Zyra": {
+    "image": {
+      "full": "Zyra.png",
+      "group": "champion",
+      "h": 48,
+      "sprite": "champion5.png",
+      "w": 48,
+      "x": 96,
+      "y": 96
+    },
+    "info": {
+      "attack": 4,
+      "defense": 3,
+      "difficulty": 7,
+      "magic": 8
+    },
+    "key": "143",
+    "name": "Zyra",
+    "stats": {
+      "armor": 29,
+      "armorperlevel": 4.2,
+      "attackdamage": 53,
+      "attackdamageperlevel": 0,
+      "attackrange": 575,
+      "attackspeed": 0.681,
+      "attackspeedperlevel": 2.11,
+      "crit": 0,
+      "critperlevel": 0,
+      "hp": 574,
+      "hpperlevel": 93,
+      "hpregen": 5.5,
+      "hpregenperlevel": 0.5,
+      "movespeed": 340,
+      "mp": 418,
+      "mpperlevel": 25,
+      "mpregen": 7,
+      "mpregenperlevel": 0.8,
+      "spellblock": 30,
+      "spellblockperlevel": 1.3
+    },
+    "tags": [
+      "Mage",
+      "Support"
+    ]
+  }
+}

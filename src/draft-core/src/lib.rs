@@ -1,172 +1,69 @@
 #![forbid(unsafe_code)]
-// Synthetic practice data. IDs are indices into this fixed roster.
 pub struct Champion {
+    pub key: u16,
     pub en: &'static str,
     pub fa: &'static str,
-    protect: i32,
-    dive: i32,
-    range: i32,
-    comfort: i32,
+    pub tags: &'static [&'static str],
+    // Role pick shares in units of 1/100000. Zero denotes missing coverage.
+    pub rates: [u32; 5],
 }
-pub const CHAMPIONS: [Champion; 16] = [
-    Champion {
-        en: "Jinx",
-        fa: "جینکس",
-        protect: 0,
-        dive: 0,
-        range: 3,
-        comfort: 3,
-    },
-    Champion {
-        en: "Kai’Sa",
-        fa: "کایسا",
-        protect: 0,
-        dive: 2,
-        range: 1,
-        comfort: 2,
-    },
-    Champion {
-        en: "Samira",
-        fa: "سمیرا",
-        protect: 0,
-        dive: 3,
-        range: 0,
-        comfort: 2,
-    },
-    Champion {
-        en: "Braum",
-        fa: "براوم",
-        protect: 3,
-        dive: 0,
-        range: 0,
-        comfort: 0,
-    },
-    Champion {
-        en: "Lulu",
-        fa: "لولو",
-        protect: 3,
-        dive: 0,
-        range: 1,
-        comfort: 0,
-    },
-    Champion {
-        en: "Vi",
-        fa: "وای",
-        protect: 0,
-        dive: 3,
-        range: 0,
-        comfort: 0,
-    },
-    Champion {
-        en: "Leona",
-        fa: "لئونا",
-        protect: 1,
-        dive: 3,
-        range: 0,
-        comfort: 0,
-    },
-    Champion {
-        en: "Ashe",
-        fa: "اش",
-        protect: 1,
-        dive: 0,
-        range: 3,
-        comfort: 1,
-    },
-    Champion {
-        en: "Garen",
-        fa: "گارن",
-        protect: 0,
-        dive: 1,
-        range: 0,
-        comfort: 0,
-    },
-    Champion {
-        en: "Ahri",
-        fa: "آری",
-        protect: 0,
-        dive: 1,
-        range: 2,
-        comfort: 0,
-    },
-    Champion {
-        en: "Caitlyn",
-        fa: "کیتلین",
-        protect: 0,
-        dive: 0,
-        range: 3,
-        comfort: 1,
-    },
-    Champion {
-        en: "Rakan",
-        fa: "راکان",
-        protect: 2,
-        dive: 3,
-        range: 0,
-        comfort: 0,
-    },
-    Champion {
-        en: "Jhin",
-        fa: "جین",
-        protect: 0,
-        dive: 0,
-        range: 2,
-        comfort: 1,
-    },
-    Champion {
-        en: "Ezreal",
-        fa: "ازریل",
-        protect: 0,
-        dive: 1,
-        range: 3,
-        comfort: 1,
-    },
-    Champion {
-        en: "Nautilus",
-        fa: "ناتیلوس",
-        protect: 1,
-        dive: 3,
-        range: 0,
-        comfort: 0,
-    },
-    Champion {
-        en: "Ornn",
-        fa: "اورن",
-        protect: 2,
-        dive: 1,
-        range: 0,
-        comfort: 0,
-    },
+macro_rules! roster {
+    ($(($key:literal,$slug:literal,$en:literal,$fa:literal,$tags:expr,$rates:expr)),+ ,) => {
+        pub const CHAMPIONS:&[Champion]=&[$(Champion{key:$key,en:$en,fa:$fa,tags:&$tags,rates:$rates}),+];
+    }
+}
+include!("../../../assets/champions/16.24.1/roster.in");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Top,
+    Jungle,
+    Mid,
+    Bottom,
+    Support,
+}
+pub const ROLES: [Role; 5] = [
+    Role::Top,
+    Role::Jungle,
+    Role::Mid,
+    Role::Bottom,
+    Role::Support,
 ];
-pub const POOL: [usize; 7] = [0, 1, 2, 7, 10, 12, 13];
+impl Role {
+    pub fn slot(self, blue: bool) -> usize {
+        self as usize + if blue { 0 } else { 5 }
+    }
+}
 pub type Bans = [bool; CHAMPIONS.len()];
+pub const NO_BANS: Bans = [false; CHAMPIONS.len()];
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Draft([Option<usize>; 10]);
-pub const FIXTURE: Draft = Draft([
-    Some(3),
-    Some(4),
-    Some(8),
-    Some(9),
-    None,
-    Some(5),
-    Some(6),
-    Some(10),
-    Some(11),
-    None,
-]);
+
+pub fn index(key: u16) -> Option<usize> {
+    CHAMPIONS.iter().position(|c| c.key == key)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Recommendation {
     pub id: usize,
-    pub score: i32,
-    pub protected: bool,
-    pub pressured: bool,
+    pub share: u32,
+    pub new_class: bool,
+    pub observed: u32,
+}
+pub struct Sample {
+    pub matches: u32,
+    pub region: String,
+    pub counts: Vec<[u32; 5]>,
 }
 impl Draft {
+    pub fn example() -> Self {
+        Self([86, 254, 103, 0, 117, 516, 64, 61, 51, 497].map(index))
+    }
     pub fn picks(&self) -> &[Option<usize>; 10] {
         &self.0
     }
     pub fn set_pick(&mut self, slot: usize, id: Option<usize>) -> bool {
-        if slot >= self.0.len()
+        if slot >= 10
             || id.is_some_and(|i| {
                 i >= CHAMPIONS.len() || (self.0[slot] != id && self.0.contains(&id))
             })
@@ -176,33 +73,46 @@ impl Draft {
         self.0[slot] = id;
         true
     }
-    pub fn recommend(&self, blue: bool, bans: &Bans) -> Vec<Recommendation> {
-        let (mut protection, mut threat) = (0, 0);
-        for (slot, id) in self.0.iter().enumerate() {
-            let Some(i) = id else { continue };
-            if (slot < 5) == blue {
-                protection += CHAMPIONS[*i].protect
-            } else {
-                threat += CHAMPIONS[*i].dive
-            }
-        }
+    pub fn recommend(
+        &self,
+        blue: bool,
+        role: Role,
+        bans: &Bans,
+        sample: Option<&Sample>,
+    ) -> Vec<Recommendation> {
+        let target = role.slot(blue);
         let mut choices = Vec::new();
-        for id in POOL {
+        for (id, c) in CHAMPIONS.iter().enumerate() {
             if bans[id] || self.0.contains(&Some(id)) {
                 continue;
             }
-            let c = &CHAMPIONS[id];
-            let score =
-                c.comfort * 3 + c.range * 2 + protection * c.range / 2 - threat * (3 - c.range) / 3;
-            choices.push(Recommendation {
-                id,
-                score,
-                protected: protection >= 4 && c.range >= 2,
-                pressured: threat >= 4,
+            let share = c.rates[role as usize];
+            let observed = sample
+                .and_then(|s| s.counts.get(id))
+                .map_or(0, |r| r[role as usize]);
+            if share == 0 && observed < 10 {
+                continue;
+            }
+            // Smooth small samples with 200 lane observations from the offline table.
+            let weight = u64::from(share) * 200 + u64::from(observed) * 100_000;
+            let new_class = !self.0.iter().enumerate().any(|(slot, ally)| {
+                slot != target
+                    && (slot < 5) == blue
+                    && ally.is_some_and(|i| CHAMPIONS[i].tags.contains(&c.tags[0]))
             });
+            let score = weight * if new_class { 115 } else { 100 };
+            choices.push((
+                std::cmp::Reverse(score),
+                c.key,
+                Recommendation {
+                    id,
+                    share,
+                    new_class,
+                    observed,
+                },
+            ));
         }
-        choices.sort_by_key(|r| (std::cmp::Reverse(r.score), r.id));
-        choices.truncate(3);
-        choices
+        choices.sort_by_key(|r| (r.0, r.1));
+        choices.into_iter().take(3).map(|r| r.2).collect()
     }
 }

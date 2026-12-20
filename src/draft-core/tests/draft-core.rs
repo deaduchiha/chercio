@@ -1,36 +1,59 @@
 use draft_core::*;
 #[test]
-fn rejects_without_mutating() {
-    let mut d = FIXTURE;
-    assert!(!d.set_pick(10, None));
-    assert!(!d.set_pick(4, Some(3)));
-    assert!(!d.set_pick(4, Some(16)));
-    assert!(d.set_pick(0, Some(3)));
-    assert_eq!(d, FIXTURE);
-    assert!(d.set_pick(0, None));
-    assert!(d.set_pick(4, Some(3)));
-}
-#[test]
-fn sides_and_scores() {
-    let bans = Bans::default();
-    let r = FIXTURE.recommend(true, &bans);
-    assert_eq!(
-        r.iter().map(|r| (r.id, r.score)).collect::<Vec<_>>(),
-        [(0, 24), (7, 18), (13, 18)]
-    );
-    assert!(r[0].protected && r[0].pressured);
-    let red = FIXTURE.recommend(false, &bans);
-    assert!(!red[0].protected && !red[0].pressured);
-}
-#[test]
-fn neutral_ties_and_exclusions() {
-    let mut bans = Bans::default();
-    let r = Draft::default().recommend(true, &bans);
-    assert_eq!(r[0].score, 15);
-    assert_eq!((r[1].id, r[2].id), (7, 10));
-    for i in POOL {
-        bans[i] = i != 10
+fn roster_and_all_roles() {
+    assert_eq!(CHAMPIONS.len(), 173);
+    let d = Draft::default();
+    for (i, c) in CHAMPIONS.iter().enumerate() {
+        assert_eq!(index(c.key), Some(i));
+        assert!(!c.tags.is_empty() && c.rates.iter().any(|r| *r > 0));
     }
-    assert!(FIXTURE.recommend(true, &bans).is_empty());
-    assert_eq!(Draft::default().recommend(true, &bans).len(), 1);
+    for role in ROLES {
+        for side in [true, false] {
+            let r = d.recommend(side, role, &NO_BANS, None);
+            assert_eq!(r.len(), 3);
+            assert!(r.iter().all(|c| c.share > 0));
+            assert_eq!(r, d.recommend(side, role, &NO_BANS, None));
+            assert!(r.windows(2).all(|pair| pair[0].share >= pair[1].share));
+        }
+    }
+}
+#[test]
+fn exclusions_and_invalid_edits() {
+    let mut d = Draft::default();
+    let r = d.recommend(true, Role::Mid, &NO_BANS, None);
+    let mut bans = NO_BANS;
+    bans[r[0].id] = true;
+    assert!(d.set_pick(7, Some(r[1].id)));
+    let before = d.clone();
+    assert!(!d.set_pick(0, Some(r[1].id)));
+    assert!(!d.set_pick(10, None));
+    assert!(!d.set_pick(4, Some(CHAMPIONS.len())));
+    assert_eq!(d, before);
+    assert!(
+        d.recommend(true, Role::Mid, &bans, None)
+            .iter()
+            .all(|c| !bans[c.id] && c.id != r[1].id)
+    );
+    assert!(
+        d.recommend(false, Role::Top, &[true; CHAMPIONS.len()], None)
+            .is_empty()
+    );
+}
+#[test]
+fn aggregate_changes_only_its_role() {
+    let d = Draft::default();
+    let mut s = Sample {
+        matches: 100,
+        region: "test".into(),
+        counts: vec![[0; 5]; CHAMPIONS.len()],
+    };
+    let id = index(86).unwrap();
+    s.counts[id][0] = 80;
+    let r = d.recommend(true, Role::Top, &NO_BANS, Some(&s));
+    assert_eq!(r[0].id, id);
+    assert_eq!(r[0].observed, 80);
+    assert_eq!(
+        d.recommend(true, Role::Mid, &NO_BANS, Some(&s)),
+        d.recommend(true, Role::Mid, &NO_BANS, None)
+    );
 }

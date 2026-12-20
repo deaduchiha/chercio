@@ -1,6 +1,6 @@
 # Chercio
 
-Chercio is an offline Persian and English practice app for League of Legends drafts. Edit two five-player teams, choose your side and compare up to three suggestions. Each choice includes a reason and a risk. The practice pool is synthetic and provides no measured win probabilities.
+Chercio is an offline Persian and English practice app for League of Legends drafts. Edit two five-player teams, choose your side and compare up to three suggestions. The patch 16.24.1 roster includes 173 champions and five positions. Suggestions combine observed role popularity with a team composition rule. Percentages describe play rates, never predicted wins.
 
 **Chercio uses Rust with [GPUI](https://gpui.rs/) for GPU rendering.** Rust ranks candidates on the CPU when a pick changes. GPUI draws the board, manages input and presents the same draft in full and compact layouts. Practice requires no account, game client or network access.
 
@@ -34,15 +34,15 @@ cargo run --locked -p chercio
 
 ## Practice
 
-Select a slot or press 1–5 for the active side. The picker marks occupied champions and lets you remove a pick. Escape cancels. Switch sides to evaluate the other team. Blue stays on the left in the full view and at the top in compact mode.
+Select Top, Jungle, Mid, Bot or Support above the recommendations. To edit a slot manually click it or press 1–5 for the active side. Type an English or Persian name to filter the picker, use Backspace to edit and Prev/Next to browse. The picker marks occupied champions and lets you remove a pick. Escape cancels. Switch sides to evaluate the other team. Blue stays on the left in the full view and at the top in compact mode.
 
-Expand a suggestion and choose **Add pick** to fill the indicated slot in your practice draft. Undo reverses draft edits, including clear and reset, for up to 32 changes. Use Cmd+Z or Ctrl+Z. Switch language with Ctrl+Shift+L. Set `CHERCIO_REDUCED_MOTION=1` to skip the brief reveal animation.
+Expand a suggestion and choose **Add pick** for an empty position or **Replace** to change its occupant. The example draft is illustrative. Undo reverses draft edits, including clear and reset, for up to 32 changes. Use Cmd+Z or Ctrl+Z. Switch language with Ctrl+Shift+L. Set `CHERCIO_REDUCED_MOTION=1` to skip the brief reveal animation.
 
-## Champion portraits
+## Where suggestions come from
 
-The binary embeds 16 [Riot Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) icons from patch 16.24.1. The patch label identifies artwork, while rankings use synthetic practice data. No player or match data is collected. Runtime requests per draft are zero.
+The app embeds [Riot Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) artwork, names, IDs and classes plus a [patch-matched role table](docs/match-data.md) mirrored by CommunityDragon. These are available immediately. The role table is a historical snapshot with no published sample size. An optional Match-V5 collector can supplement it with observed picks from your authorized sample. The footer shows which data source is active. No API credentials, player lookup or network access are needed to run Draft Lab.
 
-Maintainers can run `python3 tools/cache-champions.py` with curl installed. It verifies cached files against the local manifest. A complete cache needs no network. A cold refresh reads one public catalog and up to 16 PNGs sequentially. The script stops on HTTP errors. For a new patch update the cache directory, embedded paths and displayed patch together. Review asset permissions before distributing the app.
+See [data sources, ranking rules, caching and Match-V5 setup](docs/match-data.md).
 
 ## Smoke tests
 

@@ -675,6 +675,7 @@ dependencies = [
  "draft-core",
  "gpui",
  "gpui_platform",
+ "sha2",
 ]
 
 [[package]]

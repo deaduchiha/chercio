@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod model;
+mod sample;
 mod ui;
 use gpui::{prelude::*, *};
 use std::borrow::Cow;
