@@ -350,6 +350,31 @@ impl Board {
         }
         self.recompute();
     }
+    pub fn apply_lcu_snapshot(&mut self, snap: &crate::lcu::LcuSnapshot) {
+        self.blue = snap.blue;
+        if let Some(role) = snap.my_role {
+            self.role = role;
+        }
+        let mut draft = Draft::default();
+        for (slot, pick) in snap.picks.iter().copied().enumerate() {
+            if let Some(id) = pick {
+                let _ = draft.set_pick(slot, Some(id));
+            }
+        }
+        self.draft = draft;
+        self.bans = [None; 10];
+        for (slot, ban) in snap.bans.iter().copied().enumerate() {
+            if let Some(id) = ban {
+                let _ = self.set_ban(slot, Some(id));
+            }
+        }
+        if self.build_champ != snap.my_champ {
+            self.build_role_override = None;
+            self.build_variant = BuildVariant::Primary;
+        }
+        self.build_champ = snap.my_champ;
+        self.recompute();
+    }
     pub fn copy_build_text(&self) -> Option<String> {
         let b = self.active_build.as_ref()?;
         let role_name = match b.role {
@@ -928,5 +953,42 @@ mod tests {
         );
 
         assert!(filter_champions("zzznomatch999").is_empty());
+    }
+
+    #[test]
+    fn lcu_snapshot_syncs_side_role_picks_bans_and_build() {
+        let mut b = Board::new(ThemeMode::Dark, None);
+        let morde = index(82).unwrap();
+        let talon = index(91).unwrap();
+        let garen = index(86).unwrap();
+        let zed = index(238).unwrap();
+        let mut picks = [None; 10];
+        picks[5] = Some(morde); // Red Top
+        picks[6] = Some(talon); // Red Jungle
+        picks[0] = Some(garen); // Blue Top
+        let mut bans = [None; 10];
+        bans[5] = Some(zed);
+        let snap = crate::lcu::LcuSnapshot {
+            blue: false,
+            my_role: Some(Role::Top),
+            my_champ: Some(morde),
+            picks,
+            bans,
+        };
+        b.apply(SetBuildRole(Role::Mid));
+        b.apply(SetBuildVariant(BuildVariant::Alternate));
+        b.apply_lcu_snapshot(&snap);
+
+        assert!(!b.blue);
+        assert_eq!(b.role, Role::Top);
+        assert_eq!(b.draft.picks()[5], Some(morde));
+        assert_eq!(b.draft.picks()[6], Some(talon));
+        assert_eq!(b.draft.picks()[0], Some(garen));
+        assert_eq!(b.bans[5], Some(zed));
+        assert_eq!(b.build_champ, Some(morde));
+        assert_eq!(b.build_role_override, None);
+        assert_eq!(b.build_variant, BuildVariant::Primary);
+        assert_eq!(b.active_build.as_ref().unwrap().champ_id, morde);
+        assert_eq!(b.active_build.as_ref().unwrap().role, Role::Top);
     }
 }

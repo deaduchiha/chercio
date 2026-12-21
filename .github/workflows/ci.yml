@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  worker-and-pipeline:
+    name: Worker & Patch Pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Run Cloudflare Worker tests
+        run: node --test services/riot-proxy/test/worker.test.ts
+      - name: Run patch pipeline tests
+        run: python3 -m unittest tools/patch-pipeline/test-builds.py
+
+  rust-macos:
+    name: Rust & GPUI (macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Clippy (default features)
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Clippy (preview features)
+        run: cargo clippy --locked -p chercio --features preview --all-targets -- -D warnings
+      - name: Test workspace
+        run: cargo test --locked --workspace
+      - name: Build desktop app
+        run: cargo build --locked -p chercio
+      - name: Validate macOS packaging metadata
+        run: |
+          bash -n packaging/macos/package.sh
+          plutil -lint packaging/macos/Info.plist
+
+  rust-windows:
+    name: Rust & GPUI (Windows x64)
+    runs-on: windows-latest
+    env:
+      CHERCIO_REQUIRE_WIN_ICON: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy (workspace)
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Test workspace
+        run: cargo test --locked --workspace
+      - name: Build desktop app
+        run: cargo build --locked -p chercio

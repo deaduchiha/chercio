@@ -242,4 +242,11 @@ catalog! {
     CompareTitle => "Side-by-side compare",
     SyncMetaBtn => "Sync meta",
     SyncingMetaBtn => "Syncing…",
+    LcuSyncTitle => "League Client",
+    LcuSyncDesc => "Read-only Champ Select sync (no auto-lock)",
+    LcuOff => "Off",
+    LcuOn => "Live sync",
+    LcuWaiting => "LCU: Waiting",
+    LcuConnected => "LCU: Ready",
+    LcuLive => "LCU: Live",
 }

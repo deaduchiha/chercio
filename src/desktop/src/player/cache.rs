@@ -30,6 +30,7 @@ pub struct AppSettings {
     pub default_platform: Platform,
     pub my_pool: Vec<u16>,
     pub my_profile: Option<String>,
+    pub lcu_sync: bool,
 }
 
 impl Default for AppSettings {
@@ -40,6 +41,7 @@ impl Default for AppSettings {
             default_platform: Platform::Euw1,
             my_pool: Vec::new(),
             my_profile: None,
+            lcu_sync: false,
         }
     }
 }
@@ -409,12 +411,14 @@ pub fn load_settings_in(dir: &Path) -> AppSettings {
         .and_then(Json::as_str)
         .filter(|s| !s.is_empty() && s.len() <= 64)
         .map(str::to_owned);
+    let lcu_sync = doc.get("lcuSync").and_then(Json::as_bool).unwrap_or(false);
     AppSettings {
         theme,
         proxy_url,
         default_platform,
         my_pool,
         my_profile,
+        lcu_sync,
     }
 }
 
@@ -439,10 +443,11 @@ pub fn save_settings_in(dir: &Path, settings: &AppSettings) {
         None => "null".to_owned(),
     };
     let body = format!(
-        "{{\"version\":2,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{},\"myPool\":[{pool_json}],\"myProfile\":{profile_json}}}",
+        "{{\"version\":2,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{},\"myPool\":[{pool_json}],\"myProfile\":{profile_json},\"lcuSync\":{}}}",
         escape_json_str(theme_str),
         proxy_json,
         escape_json_str(settings.default_platform.code()),
+        settings.lcu_sync,
     );
     atomic_write(dir, &dir.join("settings.json"), &body);
 }
@@ -633,6 +638,7 @@ mod tests {
             default_platform: Platform::Me1,
             my_pool: vec![145, 91, 103],
             my_profile: Some("Sky#EUW".to_owned()),
+            lcu_sync: true,
         };
         save_settings_in(&dir, &settings);
         assert_eq!(load_settings_in(&dir), settings);

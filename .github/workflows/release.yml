@@ -1,0 +1,146 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (without leading v, e.g. 0.1.0)"
+        required: true
+        default: "0.1.0"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: arm64
+          - target: x86_64-apple-darwin
+            arch: x64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          elif [[ -n "${{ inputs.version }}" ]]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.1.0" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-${{ matrix.target }}
+      - name: Build release binary
+        run: cargo build --locked --release -p chercio --target ${{ matrix.target }}
+      - name: Package Chercio.app, DMG, and ZIP
+        run: bash packaging/macos/package.sh "${{ steps.ver.outputs.version }}" "${{ matrix.arch }}" "target/${{ matrix.target }}/release/chercio" dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chercio-macos-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.sha256
+
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $env:GITHUB_REF_NAME.TrimStart("v")
+          } elseif ("${{ inputs.version }}") {
+            "${{ inputs.version }}".TrimStart("v")
+          } else {
+            "0.1.0"
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-x64
+      - name: Build release binary with embedded icon
+        env:
+          CHERCIO_REQUIRE_WIN_ICON: "1"
+          CHERCIO_VERSION: ${{ steps.ver.outputs.version }}
+        run: cargo build --locked --release -p chercio --target x86_64-pc-windows-msvc
+      - name: Package portable ZIP and Inno Setup installer
+        shell: pwsh
+        run: pwsh -NoProfile -File packaging/windows/package.ps1 -Version "${{ steps.ver.outputs.version }}" -BinaryPath "target/x86_64-pc-windows-msvc/release/chercio.exe" -OutDir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chercio-windows-x64
+          if-no-files-found: error
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/*.sha256
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Combine SHA-256 checksums
+        run: |
+          cd release-assets
+          cat *.sha256 | sort > SHA256SUMS.txt
+          rm -f *.sha256
+          ls -la
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          body: |
+            ## Chercio ${{ github.ref_name }}
+
+            Offline-first League of Legends draft companion and player lookup desktop app, built in Rust & GPUI.
+
+            ### Downloads
+            | Platform | File | Notes |
+            |---|---|---|
+            | macOS (Apple Silicon) | `Chercio-*-macos-arm64.dmg` | Drag `Chercio.app` to Applications |
+            | macOS (Intel) | `Chercio-*-macos-x64.dmg` | Drag `Chercio.app` to Applications |
+            | Windows (x64 Installer) | `Chercio-*-windows-x64-setup.exe` | Inno Setup installer with Start Menu shortcut |
+            | Windows (x64 Portable) | `Chercio-*-windows-x64.zip` | Unzip and run `Chercio.exe` |
+            | Checksums | `SHA256SUMS.txt` | Verify download integrity |
+
+            ### First-Launch Notes (Unsigned Builds)
+            - **macOS:** If Gatekeeper blocks opening, right-click `Chercio.app` → **Open** (or run `xattr -cr /Applications/Chercio.app`).
+            - **Windows:** If SmartScreen appears, click **More info** → **Run anyway**.
+
+            ### Disclaimer
+            Chercio isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

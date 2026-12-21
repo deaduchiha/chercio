@@ -10,6 +10,7 @@ mod strings;
 mod text_input;
 mod theme;
 use crate::{
+    lcu::{self, LcuSnapshot, LcuStatus},
     model::{Action, Board, DraftRightTab, EditTarget, ThemeMode, filter_champions},
     player::{
         PlayerState,
@@ -49,6 +50,9 @@ pub struct Lab {
     copied_draft: bool,
     copied_build: bool,
     syncing_meta: bool,
+    lcu_status: LcuStatus,
+    lcu_polling: bool,
+    last_lcu_snapshot: Option<LcuSnapshot>,
     query: String,
     page: usize,
     page_tab: AppPage,
@@ -524,6 +528,11 @@ impl Lab {
         } else {
             window.focus(&focus, cx);
         }
+        let initial_lcu_status = if persist && settings.lcu_sync {
+            LcuStatus::WaitingForClient
+        } else {
+            LcuStatus::Disabled
+        };
         let mut this = Self {
             board,
             settings,
@@ -548,6 +557,9 @@ impl Lab {
             copied_draft: false,
             copied_build: false,
             syncing_meta: false,
+            lcu_status: initial_lcu_status,
+            lcu_polling: false,
+            last_lcu_snapshot: None,
             focus,
             search_focus,
         };
@@ -558,6 +570,9 @@ impl Lab {
         }
         if persist && crate::builds_pack::is_stale(6 * 3600) {
             this.sync_meta_builds(cx);
+        }
+        if persist && this.settings.lcu_sync {
+            this.start_lcu_polling(cx);
         }
         this
     }
@@ -702,6 +717,70 @@ impl Lab {
             None => self.t(Unknown),
             Some(i) => CHAMPIONS[i].en,
         }
+    }
+    fn set_lcu_sync(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.settings.lcu_sync == enabled {
+            return;
+        }
+        self.settings.lcu_sync = enabled;
+        if self.persist {
+            cache::save_settings(&self.settings);
+        }
+        if enabled {
+            self.lcu_status = LcuStatus::WaitingForClient;
+            self.last_lcu_snapshot = None;
+            if self.persist {
+                self.start_lcu_polling(cx);
+            }
+        } else {
+            self.lcu_status = LcuStatus::Disabled;
+            self.last_lcu_snapshot = None;
+        }
+        cx.notify();
+    }
+    fn start_lcu_polling(&mut self, cx: &mut Context<Self>) {
+        if self.lcu_polling {
+            return;
+        }
+        self.lcu_polling = true;
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
+            loop {
+                let (status, snap) = bg.spawn(async { lcu::poll_once() }).await;
+                let keep_going = this
+                    .update(cx, |lab, cx| {
+                        if !lab.settings.lcu_sync {
+                            lab.lcu_polling = false;
+                            return false;
+                        }
+                        let mut dirty = lab.lcu_status != status;
+                        lab.lcu_status = status;
+                        match snap {
+                            Some(next) if lab.last_lcu_snapshot.as_ref() != Some(&next) => {
+                                lab.board.apply_lcu_snapshot(&next);
+                                lab.last_lcu_snapshot = Some(next);
+                                dirty = true;
+                            }
+                            None if status != LcuStatus::InChampSelect
+                                && lab.last_lcu_snapshot.is_some() =>
+                            {
+                                lab.last_lcu_snapshot = None;
+                            }
+                            _ => (),
+                        }
+                        if dirty {
+                            cx.notify();
+                        }
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+                bg.timer(Duration::from_millis(1200)).await;
+            }
+        })
+        .detach();
     }
     fn sync_meta_builds(&mut self, cx: &mut Context<Self>) {
         if self.syncing_meta {
@@ -4356,6 +4435,76 @@ impl Lab {
                 )
         };
 
+        let lcu_btn =
+            |id: &'static str, label: &'static str, target: bool, cx: &mut Context<Self>| {
+                let active = self.settings.lcu_sync == target;
+                let hover_bg = if active {
+                    p.accent_hover
+                } else {
+                    p.surface_hover
+                };
+                row()
+                    .id(id)
+                    .tab_index(0)
+                    .role(gpui::Role::Button)
+                    .aria_selected(active)
+                    .justify_center()
+                    .flex_1()
+                    .h_8()
+                    .px_2()
+                    .rounded_md()
+                    .border_1()
+                    .text_sm()
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(rgb(hover_bg)))
+                    .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
+                    .when(active, |d| {
+                        d.bg(rgb(p.accent_fill))
+                            .border_color(rgb(p.accent_fill))
+                            .text_color(rgb(p.accent_text))
+                            .font_weight(FontWeight::MEDIUM)
+                    })
+                    .when(!active, |d| {
+                        d.bg(rgb(p.surface))
+                            .border_color(rgb(p.surface))
+                            .text_color(rgb(p.muted))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_lcu_sync(target, cx)))
+                    .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                            this.set_lcu_sync(target, cx);
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(label)
+            };
+        let lcu_section = column()
+            .gap_2()
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(p.muted))
+                    .child(self.t(LcuSyncTitle)),
+            )
+            .child(
+                row()
+                    .p_1()
+                    .rounded_lg()
+                    .bg(rgb(p.surface))
+                    .border_1()
+                    .border_color(rgb(p.border))
+                    .gap_1()
+                    .child(lcu_btn("lcu-off", self.t(LcuOff), false, cx))
+                    .child(lcu_btn("lcu-on", self.t(LcuOn), true, cx)),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(p.muted))
+                    .child(self.t(LcuSyncDesc)),
+            );
+
         let card = column()
             .tab_group()
             .tab_stop(false)
@@ -4437,6 +4586,8 @@ impl Lab {
                             )),
                     ),
             )
+            .child(div().h(px(1.)).bg(rgb(p.divider)))
+            .child(lcu_section)
             .child(div().h(px(1.)).bg(rgb(p.divider)))
             .child(proxy_section)
             .child(div().h(px(1.)).bg(rgb(p.divider)))
@@ -4591,6 +4742,44 @@ impl Render for Lab {
             )
             .child(
                 row()
+                    .when(
+                        self.settings.lcu_sync && self.page_tab == AppPage::Draft,
+                        |d| {
+                            let (dot_color, text_color, label) = match self.lcu_status {
+                                LcuStatus::InChampSelect => {
+                                    (p.brand_spark, p.text, self.t(LcuLive))
+                                }
+                                LcuStatus::ConnectedIdle => {
+                                    (p.accent, p.muted, self.t(LcuConnected))
+                                }
+                                LcuStatus::WaitingForClient | LcuStatus::Disabled => {
+                                    (p.muted, p.muted, self.t(LcuWaiting))
+                                }
+                            };
+                            d.child(
+                                row()
+                                    .id("lcu-status-pill")
+                                    .h_8()
+                                    .px_2()
+                                    .gap(px(6.))
+                                    .rounded_md()
+                                    .bg(rgb(p.surface))
+                                    .border_1()
+                                    .border_color(rgb(
+                                        if self.lcu_status == LcuStatus::InChampSelect {
+                                            p.accent_border
+                                        } else {
+                                            p.border
+                                        },
+                                    ))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(text_color))
+                                    .child(dot(dot_color, 7.))
+                                    .child(label),
+                            )
+                        },
+                    )
                     .child(
                         self.button("size", Action::Resize, cx)
                             .h_8()
