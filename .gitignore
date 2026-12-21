@@ -5,3 +5,5 @@ __pycache__/
 *.sqlite*
 *.pack
 *.previous
+.agents/
+skills-lock.json
