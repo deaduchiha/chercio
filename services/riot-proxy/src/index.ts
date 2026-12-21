@@ -49,6 +49,10 @@ interface RiotParticipant {
   puuid?: string;
   teamId?: number;
   win?: boolean;
+  riotIdGameName?: string;
+  riotIdTagline?: string;
+  summonerName?: string;
+  champLevel?: number;
   championId?: number;
   championName?: string;
   teamPosition?: string;
@@ -60,7 +64,22 @@ interface RiotParticipant {
   neutralMinionsKilled?: number;
   visionScore?: number;
   totalDamageDealtToChampions?: number;
+  totalDamageTaken?: number;
   goldEarned?: number;
+}
+
+interface RiotTeamObjective {
+  kills?: number;
+}
+
+interface RiotTeam {
+  teamId?: number;
+  win?: boolean;
+  objectives?: {
+    baron?: RiotTeamObjective;
+    dragon?: RiotTeamObjective;
+    tower?: RiotTeamObjective;
+  };
 }
 
 interface RiotMatch {
@@ -70,6 +89,7 @@ interface RiotMatch {
     gameEndTimestamp?: number;
     gameStartTimestamp?: number;
     gameDuration?: number;
+    teams?: RiotTeam[];
     participants?: RiotParticipant[];
   };
 }
@@ -96,6 +116,34 @@ export interface PlayerSummary {
   fetchedAt: number;
 }
 
+export interface TeamObjectives {
+  kills: number;
+  gold: number;
+  towers: number;
+  dragons: number;
+  barons: number;
+}
+
+export interface MatchParticipant {
+  teamId: number;
+  win: boolean;
+  gameName: string;
+  tagLine: string;
+  championId: number;
+  championName: string;
+  champLevel: number;
+  position: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  cs: number;
+  vision: number;
+  damage: number;
+  damageTaken: number;
+  gold: number;
+  isMe: boolean;
+}
+
 export interface MatchSummary {
   id: string;
   queueId: number;
@@ -111,9 +159,14 @@ export interface MatchSummary {
   assists: number;
   cs: number;
   vision: number;
+  damageDealt: number;
+  maxDamage: number;
   damageShare: number;
   killParticipation: number;
   goldEarned: number;
+  blueObjectives: TeamObjectives;
+  redObjectives: TeamObjectives;
+  participants: MatchParticipant[];
 }
 
 interface ProxyError extends Error {
@@ -181,6 +234,47 @@ function extractRank(entries: RiotLeagueEntry[], queueType: string): RankSummary
   };
 }
 
+function roleOrder(position: string): number {
+  switch (position) {
+    case "TOP":
+      return 0;
+    case "JUNGLE":
+      return 1;
+    case "MIDDLE":
+    case "MID":
+      return 2;
+    case "BOTTOM":
+    case "BOT":
+      return 3;
+    case "UTILITY":
+    case "SUPPORT":
+      return 4;
+    default:
+      return 5;
+  }
+}
+
+function normalizePosition(p: RiotParticipant): string {
+  const rawPos = p.teamPosition && p.teamPosition !== "" ? p.teamPosition : p.individualPosition;
+  return rawPos && rawPos !== "Invalid" ? rawPos : "";
+}
+
+function buildTeamObjectives(
+  teamId: number,
+  teams: RiotTeam[] | undefined,
+  participants: RiotParticipant[],
+): TeamObjectives {
+  const members = participants.filter((p) => p.teamId === teamId);
+  const meta = teams?.find((t) => t.teamId === teamId);
+  return {
+    kills: members.reduce((sum, p) => sum + (p.kills ?? 0), 0),
+    gold: members.reduce((sum, p) => sum + (p.goldEarned ?? 0), 0),
+    towers: meta?.objectives?.tower?.kills ?? 0,
+    dragons: meta?.objectives?.dragon?.kills ?? 0,
+    barons: meta?.objectives?.baron?.kills ?? 0,
+  };
+}
+
 function trimMatch(matchId: string, puuid: string, payload: RiotMatch): MatchSummary | null {
   const info = payload.info;
   const participants = info?.participants;
@@ -198,7 +292,34 @@ function trimMatch(matchId: string, puuid: string, payload: RiotMatch): MatchSum
   const myKills = me.kills ?? 0;
   const myAssists = me.assists ?? 0;
   const durationSecs = Math.max(0, Math.round(info.gameDuration ?? 0));
-  const rawPos = me.teamPosition && me.teamPosition !== "" ? me.teamPosition : me.individualPosition;
+  const maxDamage = participants.reduce(
+    (max, p) => Math.max(max, p.totalDamageDealtToChampions ?? 0),
+    0,
+  );
+  const trimmedParticipants: MatchParticipant[] = participants
+    .map((p) => {
+      const pos = normalizePosition(p);
+      return {
+        teamId: p.teamId ?? 0,
+        win: Boolean(p.win),
+        gameName: p.riotIdGameName || p.summonerName || "Unknown",
+        tagLine: p.riotIdTagline || "",
+        championId: p.championId ?? 0,
+        championName: p.championName ?? "",
+        champLevel: p.champLevel ?? 0,
+        position: pos,
+        kills: p.kills ?? 0,
+        deaths: p.deaths ?? 0,
+        assists: p.assists ?? 0,
+        cs: (p.totalMinionsKilled ?? 0) + (p.neutralMinionsKilled ?? 0),
+        vision: p.visionScore ?? 0,
+        damage: p.totalDamageDealtToChampions ?? 0,
+        damageTaken: p.totalDamageTaken ?? 0,
+        gold: p.goldEarned ?? 0,
+        isMe: p.puuid === puuid,
+      };
+    })
+    .sort((a, b) => a.teamId - b.teamId || roleOrder(a.position) - roleOrder(b.position));
 
   return {
     id: payload.metadata?.matchId ?? matchId,
@@ -209,16 +330,21 @@ function trimMatch(matchId: string, puuid: string, payload: RiotMatch): MatchSum
     remake: durationSecs < 300,
     championId: me.championId ?? 0,
     championName: me.championName ?? "",
-    position: rawPos && rawPos !== "Invalid" ? rawPos : "",
+    position: normalizePosition(me),
     kills: myKills,
     deaths: me.deaths ?? 0,
     assists: myAssists,
     cs: (me.totalMinionsKilled ?? 0) + (me.neutralMinionsKilled ?? 0),
     vision: me.visionScore ?? 0,
+    damageDealt: myDamage,
+    maxDamage,
     damageShare: teamDamage > 0 ? Math.round((myDamage * 100) / teamDamage) : 0,
     killParticipation:
       teamKills > 0 ? Math.min(100, Math.round(((myKills + myAssists) * 100) / teamKills)) : 0,
     goldEarned: me.goldEarned ?? 0,
+    blueObjectives: buildTeamObjectives(100, info.teams, participants),
+    redObjectives: buildTeamObjectives(200, info.teams, participants),
+    participants: trimmedParticipants,
   };
 }
 
@@ -389,7 +515,7 @@ async function handleMatches(
   const results = await Promise.all(
     ids.map(async (id): Promise<MatchSummary | null> => {
       const cacheKey = new Request(
-        `https://chercio-cache.internal/match/${regional}/${id}/${puuidTag}`,
+        `https://chercio-cache.internal/match/v2/${regional}/${id}/${puuidTag}`,
       );
       if (cache) {
         const hit = await cache.match(cacheKey);

@@ -72,7 +72,7 @@ fn http_get(url: &str) -> Result<(u16, String), ClientError> {
             "--max-time",
             "12",
             "--max-filesize",
-            "262144",
+            "524288",
             "--write-out",
             "\n%{http_code}",
             url,
@@ -176,6 +176,7 @@ pub fn fetch_player(
             .unwrap_or(tag)
             .to_owned(),
         summoner_level: doc.get("summonerLevel").and_then(Json::as_u64).unwrap_or(0) as u32,
+        profile_icon_id: doc.get("profileIconId").and_then(Json::as_u64).unwrap_or(0) as u32,
         solo: doc.get("solo").and_then(parse_rank),
         flex: doc.get("flex").and_then(parse_rank),
         match_ids,

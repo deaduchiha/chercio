@@ -190,9 +190,76 @@ pub struct PlayerProfile {
     pub game_name: String,
     pub tag_line: String,
     pub summoner_level: u32,
+    pub profile_icon_id: u32,
     pub solo: Option<RankEntry>,
     pub flex: Option<RankEntry>,
     pub match_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TeamObjectives {
+    pub kills: u16,
+    pub gold: u32,
+    pub towers: u8,
+    pub dragons: u8,
+    pub barons: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchParticipant {
+    pub team_id: u16,
+    pub win: bool,
+    pub game_name: String,
+    pub tag_line: String,
+    pub champion_id: u16,
+    pub champion_name: String,
+    pub champ_level: u8,
+    pub position: String,
+    pub kills: u16,
+    pub deaths: u16,
+    pub assists: u16,
+    pub cs: u16,
+    pub vision: u16,
+    pub damage: u32,
+    pub damage_taken: u32,
+    pub gold: u32,
+    pub is_me: bool,
+}
+
+impl MatchParticipant {
+    pub fn champ_idx(&self) -> Option<usize> {
+        champ_index(self.champion_id)
+    }
+    pub fn role_slot(&self) -> Option<usize> {
+        match self.position.as_str() {
+            "TOP" => Some(0),
+            "JUNGLE" => Some(1),
+            "MIDDLE" | "MID" => Some(2),
+            "BOTTOM" | "BOT" => Some(3),
+            "UTILITY" | "SUPPORT" => Some(4),
+            _ => None,
+        }
+    }
+    pub fn kda_ratio(&self) -> f32 {
+        let ka = f32::from(self.kills + self.assists);
+        if self.deaths == 0 {
+            ka
+        } else {
+            ka / f32::from(self.deaths)
+        }
+    }
+    pub fn display_name(&self) -> String {
+        if self.game_name.is_empty() {
+            self.champion_name.clone()
+        } else {
+            self.game_name.clone()
+        }
+    }
+    pub fn impact_score(&self) -> i32 {
+        i32::from(self.kills) * 3 + i32::from(self.assists) * 2 - i32::from(self.deaths) * 2
+            + (self.damage / 1500) as i32
+            + i32::from(self.vision) / 10
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -211,12 +278,63 @@ pub struct MatchSummary {
     pub assists: u16,
     pub cs: u16,
     pub vision: u16,
+    pub damage_dealt: u32,
+    pub max_damage: u32,
     pub damage_share: u8,
     pub kill_participation: u8,
     pub gold_earned: u32,
+    pub blue_objectives: TeamObjectives,
+    pub red_objectives: TeamObjectives,
+    pub participants: Vec<MatchParticipant>,
 }
 
 impl MatchSummary {
+    pub fn effective_max_damage(&self) -> u32 {
+        let pmax = self
+            .participants
+            .iter()
+            .map(|p| p.damage)
+            .max()
+            .unwrap_or(0);
+        self.max_damage.max(pmax).max(self.damage_dealt).max(1)
+    }
+    pub fn top_damage_participant(&self) -> Option<&MatchParticipant> {
+        self.participants.iter().max_by_key(|p| p.damage)
+    }
+    pub fn top_gold_participant(&self) -> Option<&MatchParticipant> {
+        self.participants.iter().max_by_key(|p| p.gold)
+    }
+    pub fn top_vision_participant(&self) -> Option<&MatchParticipant> {
+        self.participants.iter().max_by_key(|p| p.vision)
+    }
+    pub fn is_me_most_damage(&self) -> bool {
+        let top = self.effective_max_damage();
+        top > 0
+            && (self.damage_dealt == top
+                || self
+                    .top_damage_participant()
+                    .is_some_and(|p| p.is_me && p.damage == top))
+    }
+    pub fn mvp_and_ace_indices(&self) -> (Option<usize>, Option<usize>) {
+        if self.remake || self.participants.is_empty() {
+            return (None, None);
+        }
+        let mvp = self
+            .participants
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.win)
+            .max_by_key(|(_, p)| p.impact_score())
+            .map(|(i, _)| i);
+        let ace = self
+            .participants
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !p.win)
+            .max_by_key(|(_, p)| p.impact_score())
+            .map(|(i, _)| i);
+        (mvp, ace)
+    }
     pub fn champ_idx(&self) -> Option<usize> {
         champ_index(self.champion_id)
     }
@@ -255,6 +373,21 @@ impl MatchSummary {
             _ => "Match",
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecentForm {
+    pub wins: usize,
+    pub losses: usize,
+    pub remakes: usize,
+    pub avg_k: f32,
+    pub avg_d: f32,
+    pub avg_a: f32,
+    pub avg_csm: f32,
+    pub avg_dmg_share: f32,
+    pub top_dmg_count: usize,
+    pub top_champ_idx: Option<usize>,
+    pub outcomes: Vec<Option<bool>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -307,6 +440,7 @@ pub struct PlayerState {
     pub phase: LoadPhase,
     pub profile: Option<PlayerProfile>,
     pub matches: Vec<MatchSummary>,
+    pub expanded_match: Option<String>,
     pub loading_matches: bool,
     pub refreshing: bool,
     pub cached_hits: usize,
@@ -331,6 +465,7 @@ impl PlayerState {
             phase: LoadPhase::Idle,
             profile: None,
             matches: Vec::new(),
+            expanded_match: None,
             loading_matches: false,
             refreshing: false,
             cached_hits: 0,
@@ -531,6 +666,58 @@ impl PlayerState {
         out.truncate(5);
         out
     }
+    pub fn recent_form(&self) -> Option<RecentForm> {
+        if self.matches.is_empty() {
+            return None;
+        }
+        let mut wins = 0;
+        let mut losses = 0;
+        let mut remakes = 0;
+        let mut kills = 0u32;
+        let mut deaths = 0u32;
+        let mut assists = 0u32;
+        let mut csm = 0.0f32;
+        let mut dmg_share = 0u32;
+        let mut top_dmg_count = 0;
+        let mut outcomes = Vec::with_capacity(self.matches.len().min(10));
+        for (i, m) in self.matches.iter().enumerate() {
+            if i < 10 {
+                outcomes.push(if m.remake { None } else { Some(m.win) });
+            }
+            if m.remake {
+                remakes += 1;
+                continue;
+            }
+            if m.win {
+                wins += 1;
+            } else {
+                losses += 1;
+            }
+            if m.is_me_most_damage() && !m.participants.is_empty() {
+                top_dmg_count += 1;
+            }
+            kills += u32::from(m.kills);
+            deaths += u32::from(m.deaths);
+            assists += u32::from(m.assists);
+            csm += m.cs_per_min();
+            dmg_share += u32::from(m.damage_share);
+        }
+        let counted = (wins + losses).max(1) as f32;
+        let top_champ_idx = self.champ_summaries().first().and_then(|c| c.champ_idx);
+        Some(RecentForm {
+            wins,
+            losses,
+            remakes,
+            avg_k: kills as f32 / counted,
+            avg_d: deaths as f32 / counted,
+            avg_a: assists as f32 / counted,
+            avg_csm: csm / counted,
+            avg_dmg_share: dmg_share as f32 / counted,
+            top_dmg_count,
+            top_champ_idx,
+            outcomes,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -577,6 +764,7 @@ mod tests {
             game_name: "Faker".to_owned(),
             tag_line: "KR1".to_owned(),
             summoner_level: 800,
+            profile_icon_id: 29,
             solo: Some(RankEntry {
                 tier: "CHALLENGER".to_owned(),
                 rank: "I".to_owned(),
@@ -621,9 +809,14 @@ mod tests {
             assists: 4,
             cs: 210,
             vision: 20,
+            damage_dealt: 22000,
+            max_damage: 22000,
             damage_share: 25,
             kill_participation: 60,
             gold_earned: 13000,
+            blue_objectives: TeamObjectives::default(),
+            red_objectives: TeamObjectives::default(),
+            participants: Vec::new(),
         };
         state.matches = vec![
             mk("EUW1_1", 145, "BOTTOM", true, false),

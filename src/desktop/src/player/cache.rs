@@ -1,5 +1,5 @@
 use super::{
-    FavoritePlayer, MatchSummary, Platform, client,
+    FavoritePlayer, MatchParticipant, MatchSummary, Platform, TeamObjectives, client,
     json::{Json, escape_json_str},
 };
 use crate::model::ThemeMode;
@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_CACHE_BYTES: u64 = 32 * 1024;
+const MAX_CACHE_BYTES: u64 = 64 * 1024;
 const MAX_SETTINGS_BYTES: u64 = 8 * 1024;
 const MAX_FAVORITES_BYTES: u64 = 16 * 1024;
 pub const MAX_FAVORITES: usize = 12;
@@ -81,12 +81,102 @@ fn match_path(dir: &Path, regional: &str, match_id: &str, puuid: &str) -> Option
     if !safe_segment(regional) || !safe_segment(match_id) || puuid.is_empty() {
         return None;
     }
-    Some(dir.join(format!("{regional}_{match_id}_{}.json", puuid_tag(puuid))))
+    Some(dir.join(format!(
+        "v2_{regional}_{match_id}_{}.json",
+        puuid_tag(puuid)
+    )))
+}
+
+fn serialize_objectives(o: &TeamObjectives) -> String {
+    format!(
+        "{{\"kills\":{},\"gold\":{},\"towers\":{},\"dragons\":{},\"barons\":{}}}",
+        o.kills, o.gold, o.towers, o.dragons, o.barons
+    )
+}
+
+fn parse_objectives(node: Option<&Json>) -> TeamObjectives {
+    let Some(n) = node else {
+        return TeamObjectives::default();
+    };
+    TeamObjectives {
+        kills: n.get("kills").and_then(Json::as_u64).unwrap_or(0) as u16,
+        gold: n.get("gold").and_then(Json::as_u64).unwrap_or(0) as u32,
+        towers: n.get("towers").and_then(Json::as_u64).unwrap_or(0) as u8,
+        dragons: n.get("dragons").and_then(Json::as_u64).unwrap_or(0) as u8,
+        barons: n.get("barons").and_then(Json::as_u64).unwrap_or(0) as u8,
+    }
+}
+
+fn serialize_participant(p: &MatchParticipant) -> String {
+    format!(
+        "{{\"teamId\":{},\"win\":{},\"gameName\":{},\"tagLine\":{},\"championId\":{},\"championName\":{},\"champLevel\":{},\"position\":{},\"kills\":{},\"deaths\":{},\"assists\":{},\"cs\":{},\"vision\":{},\"damage\":{},\"damageTaken\":{},\"gold\":{},\"isMe\":{}}}",
+        p.team_id,
+        p.win,
+        escape_json_str(&p.game_name),
+        escape_json_str(&p.tag_line),
+        p.champion_id,
+        escape_json_str(&p.champion_name),
+        p.champ_level,
+        escape_json_str(&p.position),
+        p.kills,
+        p.deaths,
+        p.assists,
+        p.cs,
+        p.vision,
+        p.damage,
+        p.damage_taken,
+        p.gold,
+        p.is_me
+    )
+}
+
+fn parse_participant(doc: &Json) -> MatchParticipant {
+    MatchParticipant {
+        team_id: doc.get("teamId").and_then(Json::as_u64).unwrap_or(0) as u16,
+        win: doc.get("win").and_then(Json::as_bool).unwrap_or(false),
+        game_name: doc
+            .get("gameName")
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        tag_line: doc
+            .get("tagLine")
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        champion_id: doc.get("championId").and_then(Json::as_u64).unwrap_or(0) as u16,
+        champion_name: doc
+            .get("championName")
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        champ_level: doc.get("champLevel").and_then(Json::as_u64).unwrap_or(0) as u8,
+        position: doc
+            .get("position")
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        kills: doc.get("kills").and_then(Json::as_u64).unwrap_or(0) as u16,
+        deaths: doc.get("deaths").and_then(Json::as_u64).unwrap_or(0) as u16,
+        assists: doc.get("assists").and_then(Json::as_u64).unwrap_or(0) as u16,
+        cs: doc.get("cs").and_then(Json::as_u64).unwrap_or(0) as u16,
+        vision: doc.get("vision").and_then(Json::as_u64).unwrap_or(0) as u16,
+        damage: doc.get("damage").and_then(Json::as_u64).unwrap_or(0) as u32,
+        damage_taken: doc.get("damageTaken").and_then(Json::as_u64).unwrap_or(0) as u32,
+        gold: doc.get("gold").and_then(Json::as_u64).unwrap_or(0) as u32,
+        is_me: doc.get("isMe").and_then(Json::as_bool).unwrap_or(false),
+    }
 }
 
 pub fn serialize_match(m: &MatchSummary) -> String {
+    let parts = m
+        .participants
+        .iter()
+        .map(serialize_participant)
+        .collect::<Vec<_>>()
+        .join(",");
     format!(
-        "{{\"id\":{},\"queueId\":{},\"gameEndMs\":{},\"durationSecs\":{},\"win\":{},\"remake\":{},\"championId\":{},\"championName\":{},\"position\":{},\"kills\":{},\"deaths\":{},\"assists\":{},\"cs\":{},\"vision\":{},\"damageShare\":{},\"killParticipation\":{},\"goldEarned\":{}}}",
+        "{{\"id\":{},\"queueId\":{},\"gameEndMs\":{},\"durationSecs\":{},\"win\":{},\"remake\":{},\"championId\":{},\"championName\":{},\"position\":{},\"kills\":{},\"deaths\":{},\"assists\":{},\"cs\":{},\"vision\":{},\"damageDealt\":{},\"maxDamage\":{},\"damageShare\":{},\"killParticipation\":{},\"goldEarned\":{},\"blueObjectives\":{},\"redObjectives\":{},\"participants\":[{}]}}",
         escape_json_str(&m.id),
         m.queue_id,
         m.game_end_ms,
@@ -101,9 +191,14 @@ pub fn serialize_match(m: &MatchSummary) -> String {
         m.assists,
         m.cs,
         m.vision,
+        m.damage_dealt,
+        m.max_damage,
         m.damage_share,
         m.kill_participation,
-        m.gold_earned
+        m.gold_earned,
+        serialize_objectives(&m.blue_objectives),
+        serialize_objectives(&m.red_objectives),
+        parts
     )
 }
 
@@ -112,6 +207,11 @@ pub fn parse_match_json(doc: &Json) -> Option<MatchSummary> {
     if id.is_empty() {
         return None;
     }
+    let participants = doc
+        .get("participants")
+        .and_then(Json::as_arr)
+        .map(|arr| arr.iter().take(12).map(parse_participant).collect())
+        .unwrap_or_default();
     Some(MatchSummary {
         id,
         queue_id: doc.get("queueId").and_then(Json::as_u64).unwrap_or(0) as u32,
@@ -135,6 +235,8 @@ pub fn parse_match_json(doc: &Json) -> Option<MatchSummary> {
         assists: doc.get("assists").and_then(Json::as_u64).unwrap_or(0) as u16,
         cs: doc.get("cs").and_then(Json::as_u64).unwrap_or(0) as u16,
         vision: doc.get("vision").and_then(Json::as_u64).unwrap_or(0) as u16,
+        damage_dealt: doc.get("damageDealt").and_then(Json::as_u64).unwrap_or(0) as u32,
+        max_damage: doc.get("maxDamage").and_then(Json::as_u64).unwrap_or(0) as u32,
         damage_share: doc
             .get("damageShare")
             .and_then(Json::as_u64)
@@ -146,6 +248,9 @@ pub fn parse_match_json(doc: &Json) -> Option<MatchSummary> {
             .unwrap_or(0)
             .min(100) as u8,
         gold_earned: doc.get("goldEarned").and_then(Json::as_u64).unwrap_or(0) as u32,
+        blue_objectives: parse_objectives(doc.get("blueObjectives")),
+        red_objectives: parse_objectives(doc.get("redObjectives")),
+        participants,
     })
 }
 
@@ -351,9 +456,44 @@ mod tests {
             assists: 7,
             cs: 238,
             vision: 26,
+            damage_dealt: 31400,
+            max_damage: 31400,
             damage_share: 31,
             kill_participation: 68,
             gold_earned: 15800,
+            blue_objectives: TeamObjectives {
+                kills: 25,
+                gold: 61200,
+                towers: 9,
+                dragons: 3,
+                barons: 1,
+            },
+            red_objectives: TeamObjectives {
+                kills: 14,
+                gold: 50400,
+                towers: 3,
+                dragons: 1,
+                barons: 0,
+            },
+            participants: vec![MatchParticipant {
+                team_id: 100,
+                win: true,
+                game_name: "Sky".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 145,
+                champion_name: "Kai'Sa".to_owned(),
+                champ_level: 16,
+                position: "BOTTOM".to_owned(),
+                kills: 10,
+                deaths: 3,
+                assists: 7,
+                cs: 238,
+                vision: 26,
+                damage: 31400,
+                damage_taken: 14200,
+                gold: 15800,
+                is_me: true,
+            }],
         };
         save_match_in(&dir, "europe", "test-puuid-abc", &sample);
         let loaded = load_match_in(&dir, "europe", "EUW1_123456", "test-puuid-abc").unwrap();

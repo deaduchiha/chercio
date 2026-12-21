@@ -163,11 +163,18 @@ test("matches endpoint trims match payloads, caches immutably, and propagates 42
         queueId: 420,
         gameEndTimestamp: 1766200000000,
         gameDuration: 1800,
+        teams: [
+          { teamId: 100, win: true, objectives: { tower: { kills: 8 }, dragon: { kills: 3 }, baron: { kills: 1 } } },
+          { teamId: 200, win: false, objectives: { tower: { kills: 2 }, dragon: { kills: 1 }, baron: { kills: 0 } } },
+        ],
         participants: [
           {
             puuid: FAKE_PUUID,
             teamId: 100,
             win: true,
+            riotIdGameName: "Sky",
+            riotIdTagline: "EUW",
+            champLevel: 16,
             championId: 145,
             championName: "Kaisa",
             teamPosition: "BOTTOM",
@@ -178,14 +185,42 @@ test("matches endpoint trims match payloads, caches immutably, and propagates 42
             neutralMinionsKilled: 12,
             visionScore: 24,
             totalDamageDealtToChampions: 28000,
+            totalDamageTaken: 14000,
             goldEarned: 15200,
           },
           {
             puuid: "ally-puuid",
             teamId: 100,
             win: true,
+            riotIdGameName: "Breeze",
+            riotIdTagline: "EUW",
+            champLevel: 15,
+            championId: 103,
+            championName: "Ahri",
+            teamPosition: "MIDDLE",
             kills: 6,
+            deaths: 3,
+            assists: 4,
             totalDamageDealtToChampions: 12000,
+            totalDamageTaken: 11000,
+            goldEarned: 12500,
+          },
+          {
+            puuid: "enemy-puuid",
+            teamId: 200,
+            win: false,
+            riotIdGameName: "Rival",
+            riotIdTagline: "EUW",
+            champLevel: 15,
+            championId: 202,
+            championName: "Jhin",
+            teamPosition: "BOTTOM",
+            kills: 4,
+            deaths: 6,
+            assists: 2,
+            totalDamageDealtToChampions: 19500,
+            totalDamageTaken: 16000,
+            goldEarned: 11100,
           },
         ],
       },
@@ -208,8 +243,29 @@ test("matches endpoint trims match payloads, caches immutably, and propagates 42
   assert.equal(firstBody.cacheHits, 0);
   assert.equal(firstBody.matches.length, 1);
   assert.equal(firstBody.matches[0].cs, 222);
+  assert.equal(firstBody.matches[0].damageDealt, 28000);
+  assert.equal(firstBody.matches[0].maxDamage, 28000);
   assert.equal(firstBody.matches[0].damageShare, 70);
   assert.equal(firstBody.matches[0].killParticipation, 100);
+  assert.deepEqual(firstBody.matches[0].blueObjectives, {
+    kills: 14,
+    gold: 27700,
+    towers: 8,
+    dragons: 3,
+    barons: 1,
+  });
+  assert.deepEqual(firstBody.matches[0].redObjectives, {
+    kills: 4,
+    gold: 11100,
+    towers: 2,
+    dragons: 1,
+    barons: 0,
+  });
+  assert.equal(firstBody.matches[0].participants.length, 3);
+  assert.equal(firstBody.matches[0].participants[0].gameName, "Breeze");
+  assert.equal(firstBody.matches[0].participants[1].gameName, "Sky");
+  assert.equal(firstBody.matches[0].participants[1].isMe, true);
+  assert.equal(firstBody.matches[0].participants[2].teamId, 200);
 
   const second = await handleRequest(
     new Request(

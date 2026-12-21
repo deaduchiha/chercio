@@ -13,8 +13,10 @@ fn main() {
     let light = flag("--preview-light");
     let open_settings = flag("--preview-settings");
     let preview_player = flag("--preview-player");
+    let preview_player_details = flag("--preview-player-details");
+    let preview_tall = cfg!(feature = "preview") && flag("--preview-tall");
     let preview_player_servers = flag("--preview-player-servers");
-    let initial_page = if preview_player {
+    let initial_page = if preview_player || preview_player_details {
         ui::AppPage::Player
     } else {
         ui::AppPage::Draft
@@ -66,7 +68,12 @@ fn main() {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, ui::dimensions(compact), cx);
+        let win_size = if preview_tall {
+            size(px(1100.), px(1620.))
+        } else {
+            ui::dimensions(compact)
+        };
+        let bounds = Bounds::centered(None, win_size, cx);
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
                 title: Some("Chercio".into()),
@@ -78,7 +85,8 @@ fn main() {
         };
         let open = cx.open_window(options, move |w, cx| {
             let lab = cx.new(|cx| {
-                ui::Lab::new(
+                #[allow(unused_mut)]
+                let mut lab = ui::Lab::new(
                     theme_override,
                     open_settings,
                     initial_slot,
@@ -88,7 +96,12 @@ fn main() {
                     persist,
                     w,
                     cx,
-                )
+                );
+                #[cfg(feature = "preview")]
+                if preview_player_details {
+                    lab.load_synthetic_player_preview(w, cx);
+                }
+                lab
             });
             if smoke || path.is_some() {
                 let view = lab.clone();

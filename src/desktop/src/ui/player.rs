@@ -4,14 +4,22 @@ use super::{
     text_input::{InputEvent, TextInput},
 };
 use crate::player::{
-    FavoritePlayer, LoadError, LoadPhase, MATCH_BATCH_SIZE, MatchSummary, Platform, PlayerProfile,
-    PlayerState, RankEntry, cache, client, parse_riot_id,
+    FavoritePlayer, LoadError, LoadPhase, MATCH_BATCH_SIZE, MatchParticipant, MatchSummary,
+    Platform, PlayerProfile, PlayerState, RankEntry, TeamObjectives, cache, client, parse_riot_id,
 };
 use draft_core::{CHAMPIONS, ROLES};
 use gpui::{prelude::*, *};
 
 fn format_duration(secs: u32) -> String {
     format!("{}:{:02}", secs / 60, secs % 60)
+}
+
+fn format_compact_num(value: u32) -> String {
+    if value >= 1000 {
+        format!("{:.1}k", value as f32 / 1000.0)
+    } else {
+        value.to_string()
+    }
 }
 
 fn format_tier(tier: &str) -> String {
@@ -305,6 +313,7 @@ impl Lab {
             state.sync_favorite_rank(&cached);
             state.profile = Some(cached);
             state.matches.clear();
+            state.expanded_match = None;
             state.refreshing = false;
             state.phase = LoadPhase::Ready;
             self.spawn_next_match_batch(req_gen, cx);
@@ -327,6 +336,7 @@ impl Lab {
             state.phase = LoadPhase::LoadingProfile;
             state.profile = None;
             state.matches.clear();
+            state.expanded_match = None;
             state.loading_matches = false;
         }
         cx.notify();
@@ -559,7 +569,15 @@ impl Lab {
         card
     }
 
-    fn match_card(&self, m: &MatchSummary, compact: bool, cx: &App) -> Div {
+    fn match_card(
+        &self,
+        idx: usize,
+        m: &MatchSummary,
+        platform: Platform,
+        expanded: bool,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let p = self.palette();
         let (bar_color, result_label, result_tint) = if m.remake {
             (p.muted, self.t(RemakeText), p.surface)
@@ -581,10 +599,23 @@ impl Lab {
             format!("{:.2} KDA", m.kda_ratio())
         };
         let csm = format!("{} CS ({:.1}/m)", m.cs, m.cs_per_min());
+        let is_top_dmg = !m.participants.is_empty() && m.is_me_most_damage();
+        let (mvp_idx, ace_idx) = m.mvp_and_ace_indices();
+        let my_badge = m.participants.iter().position(|x| x.is_me).and_then(|pos| {
+            if Some(pos) == mvp_idx {
+                Some(self.t(MvpBadge))
+            } else if Some(pos) == ace_idx {
+                Some(self.t(AceBadge))
+            } else {
+                None
+            }
+        });
+        let match_id_toggle = m.id.clone();
+        let match_id_key = m.id.clone();
 
         let portrait_edge = if compact { 38. } else { 44. };
-        let avatar = if let Some(idx) = m.champ_idx() {
-            self.portrait(idx, portrait_edge, cx)
+        let avatar = if let Some(cidx) = m.champ_idx() {
+            self.portrait(cidx, portrait_edge, cx)
         } else {
             div()
                 .size(px(portrait_edge))
@@ -593,18 +624,47 @@ impl Lab {
                 .bg(rgb(p.border))
         };
 
-        row()
+        let summary_row = row()
+            .id(("match-row", idx))
+            .tab_index(0)
+            .role(gpui::Role::Button)
+            .aria_selected(expanded)
+            .aria_label(format!(
+                "{champ_name} {result_label} {kda_str} {}",
+                m.queue_label()
+            ))
             .w_full()
-            .rounded_lg()
-            .overflow_hidden()
-            .bg(rgb(p.surface))
-            .border_1()
-            .border_color(rgb(p.border))
             .gap_0()
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(p.surface_hover)))
+            .focus_visible(move |s| s.bg(rgb(p.surface_hover)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if let Some(s) = this.player.as_mut() {
+                    s.expanded_match = if s.expanded_match.as_deref() == Some(&match_id_toggle) {
+                        None
+                    } else {
+                        Some(match_id_toggle.clone())
+                    };
+                }
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    if let Some(s) = this.player.as_mut() {
+                        s.expanded_match = if s.expanded_match.as_deref() == Some(&match_id_key) {
+                            None
+                        } else {
+                            Some(match_id_key.clone())
+                        };
+                    }
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            }))
             .child(
                 div()
                     .w(px(4.))
-                    .h(px(if compact { 66. } else { 68. }))
+                    .h(px(if compact { 66. } else { 70. }))
                     .flex_none()
                     .bg(rgb(bar_color)),
             )
@@ -641,7 +701,35 @@ impl Lab {
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(rgb(bar_color))
                                             .child(result_label),
-                                    ),
+                                    )
+                                    .when_some(my_badge, |d, badge| {
+                                        d.child(
+                                            div()
+                                                .px(px(5.))
+                                                .py(px(1.))
+                                                .rounded(px(4.))
+                                                .bg(rgb(p.accent_fill))
+                                                .text_xs()
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(rgb(p.accent_text))
+                                                .child(badge),
+                                        )
+                                    })
+                                    .when(is_top_dmg && !compact, |d| {
+                                        d.child(
+                                            div()
+                                                .px(px(5.))
+                                                .py(px(1.))
+                                                .rounded(px(4.))
+                                                .bg(rgb(p.elevated))
+                                                .border_1()
+                                                .border_color(rgb(p.brand_spark))
+                                                .text_xs()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(rgb(p.brand_spark))
+                                                .child(self.t(TopDmgBadge)),
+                                        )
+                                    }),
                             )
                             .child(
                                 div()
@@ -674,7 +762,7 @@ impl Lab {
                         d.child(
                             column()
                                 .flex_none()
-                                .w(px(164.))
+                                .w(px(156.))
                                 .gap_0()
                                 .items_end()
                                 .child(div().text_xs().text_color(rgb(p.text)).child(csm))
@@ -688,8 +776,629 @@ impl Lab {
                                     m.damage_share
                                 ))),
                         )
-                    }),
+                    })
+                    .child(
+                        div()
+                            .w(px(16.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_xs()
+                            .text_color(rgb(if expanded { p.text } else { p.muted }))
+                            .child(if expanded { "▴" } else { "▾" }),
+                    ),
+            );
+
+        let mut card = column()
+            .w_full()
+            .gap_0()
+            .rounded_lg()
+            .overflow_hidden()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(if expanded { p.accent_border } else { p.border }))
+            .child(summary_row);
+
+        if expanded {
+            card = card
+                .child(div().h(px(1.)).bg(rgb(p.divider)))
+                .child(self.match_details_panel(idx, m, platform, compact, cx));
+        }
+        card
+    }
+
+    fn leader_card(
+        &self,
+        title: &'static str,
+        participant: &MatchParticipant,
+        value_text: String,
+        accent_color: u32,
+        cx: &App,
+    ) -> Div {
+        let p = self.palette();
+        let avatar = if let Some(cidx) = participant.champ_idx() {
+            self.portrait(cidx, 28., cx)
+        } else {
+            div()
+                .size(px(28.))
+                .flex_none()
+                .rounded_md()
+                .bg(rgb(p.border))
+        };
+        row()
+            .flex_1()
+            .min_w_0()
+            .p_2()
+            .gap_2()
+            .rounded_md()
+            .bg(rgb(p.elevated))
+            .border_1()
+            .border_color(rgb(p.border))
+            .child(avatar)
+            .child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_0()
+                    .child(div().text_xs().text_color(rgb(p.muted)).child(title))
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .text_ellipsis()
+                            .child(participant.display_name()),
+                    ),
             )
+            .child(
+                div()
+                    .flex_none()
+                    .text_sm()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(accent_color))
+                    .child(value_text),
+            )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn scoreboard_team(
+        &self,
+        match_idx: usize,
+        team_id: u16,
+        won: bool,
+        objectives: &TeamObjectives,
+        rows: &[(usize, &MatchParticipant)],
+        max_damage: u32,
+        mvp_idx: Option<usize>,
+        ace_idx: Option<usize>,
+        platform: Platform,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let p = self.palette();
+        let is_blue = team_id == 100;
+        let (team_label, badge_text, color, soft, border_tint) = if is_blue {
+            (Blue, self.t(BlueBadge), p.blue, p.blue_soft, p.blue_border)
+        } else {
+            (Red, self.t(RedBadge), p.red, p.red_soft, p.red_border)
+        };
+        let outcome = if won {
+            self.t(VictoryText)
+        } else {
+            self.t(DefeatText)
+        };
+
+        let header = row()
+            .justify_between()
+            .px_2()
+            .py(px(6.))
+            .rounded_md()
+            .bg(rgb(soft))
+            .border_1()
+            .border_color(rgb(border_tint))
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        div()
+                            .size(px(18.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(is_blue, |d| d.rounded_full())
+                            .when(!is_blue, |d| d.rounded_sm())
+                            .bg(rgb(p.elevated))
+                            .border_1()
+                            .border_color(rgb(border_tint))
+                            .text_xs()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(color))
+                            .child(badge_text),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(color))
+                            .child(format!("{} · {outcome}", self.t(team_label))),
+                    ),
+            )
+            .child(div().text_xs().text_color(rgb(p.muted)).child(if compact {
+                format!(
+                    "{} K · {}",
+                    objectives.kills,
+                    format_compact_num(objectives.gold)
+                )
+            } else {
+                format!(
+                    "{} K · {} {} · {} {} · {} {} · {} {}",
+                    objectives.kills,
+                    format_compact_num(objectives.gold),
+                    self.t(GoldShort),
+                    objectives.towers,
+                    self.t(ObjectivesTowers),
+                    objectives.dragons,
+                    self.t(ObjectivesDragons),
+                    objectives.barons,
+                    self.t(ObjectivesBarons)
+                )
+            }));
+
+        let cols = row()
+            .px_2()
+            .py(px(2.))
+            .gap_2()
+            .text_xs()
+            .text_color(rgb(p.muted))
+            .child(div().flex_1().min_w_0().child(self.t(NavPlayer)))
+            .child(
+                row()
+                    .w(px(64.))
+                    .flex_none()
+                    .justify_end()
+                    .child(self.t(KdaCol)),
+            )
+            .child(
+                row()
+                    .w(px(if compact { 76. } else { 112. }))
+                    .flex_none()
+                    .justify_end()
+                    .child(self.t(DmgDealtCol)),
+            )
+            .when(!compact, |d| {
+                d.child(
+                    row()
+                        .w(px(40.))
+                        .flex_none()
+                        .justify_end()
+                        .child(self.t(CsCol)),
+                )
+                .child(
+                    row()
+                        .w(px(48.))
+                        .flex_none()
+                        .justify_end()
+                        .child(self.t(GoldShort)),
+                )
+                .child(
+                    row()
+                        .w(px(34.))
+                        .flex_none()
+                        .justify_end()
+                        .child(self.t(VisionShort)),
+                )
+            });
+
+        let mut table = column().gap_1().child(header).child(cols);
+        for &(orig_idx, part) in rows {
+            let is_top_dmg = max_damage > 0 && part.damage == max_damage;
+            let badge = if Some(orig_idx) == mvp_idx {
+                Some(self.t(MvpBadge))
+            } else if Some(orig_idx) == ace_idx {
+                Some(self.t(AceBadge))
+            } else {
+                None
+            };
+            let avatar = if let Some(cidx) = part.champ_idx() {
+                self.portrait(cidx, 24., cx)
+            } else {
+                div()
+                    .size(px(24.))
+                    .flex_none()
+                    .rounded_md()
+                    .bg(rgb(p.border))
+            };
+            let dmg_frac = (part.damage as f32 / max_damage.max(1) as f32).clamp(0.03, 1.0);
+            let scout_name = part.game_name.clone();
+            let scout_tag = part.tag_line.clone();
+            let can_scout = !part.game_name.is_empty() && !part.tag_line.is_empty();
+
+            let name_cell = row().flex_1().min_w_0().gap_2().child(avatar).child(
+                column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_0()
+                    .child(
+                        row()
+                            .gap_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(if part.is_me {
+                                        FontWeight::BOLD
+                                    } else {
+                                        FontWeight::MEDIUM
+                                    })
+                                    .text_color(rgb(p.text))
+                                    .text_ellipsis()
+                                    .child(part.display_name()),
+                            )
+                            .when(!compact && !part.tag_line.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(p.muted))
+                                        .child(format!("#{}", part.tag_line)),
+                                )
+                            })
+                            .when(can_scout && !part.is_me, |d| {
+                                d.child(div().text_xs().text_color(rgb(p.muted)).child("↗"))
+                            })
+                            .when_some(badge, |d, b| {
+                                d.child(
+                                    div()
+                                        .px(px(4.))
+                                        .rounded(px(3.))
+                                        .bg(rgb(p.accent_fill))
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(p.accent_text))
+                                        .child(b),
+                                )
+                            })
+                            .when(is_top_dmg, |d| {
+                                d.child(
+                                    div()
+                                        .px(px(4.))
+                                        .rounded(px(3.))
+                                        .border_1()
+                                        .border_color(rgb(p.brand_spark))
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(p.brand_spark))
+                                        .child(self.t(TopDmgBadge)),
+                                )
+                            }),
+                    )
+                    .child(div().text_xs().text_color(rgb(p.muted)).child(format!(
+                        "Lv {} · {}",
+                        part.champ_level,
+                        part.role_slot().map(|r| self.role(ROLES[r])).unwrap_or("—")
+                    ))),
+            );
+            if can_scout && !part.is_me {
+                let sn = scout_name.clone();
+                let st = scout_tag.clone();
+                let row_el =
+                    row()
+                        .id(("match-player", match_idx * 16 + orig_idx))
+                        .tab_index(0)
+                        .role(gpui::Role::Button)
+                        .aria_label(format!("{} {sn}#{st}", self.t(ClickToScout)))
+                        .px_2()
+                        .py(px(5.))
+                        .gap_2()
+                        .rounded_md()
+                        .bg(rgb(p.elevated))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(rgb(p.surface_hover)))
+                        .focus_visible(move |s| s.bg(rgb(p.surface_hover)))
+                        .on_click(cx.listener(move |this, _, w, cx| {
+                            if let Some(s) = this.player.as_mut() {
+                                s.platform = platform;
+                                s.server_menu = false;
+                                s.expanded_match = None;
+                            }
+                            if let Some((n_ent, t_ent)) = this.player_inputs.clone() {
+                                n_ent.update(cx, |ti, cx| ti.set_text(sn.clone(), w, cx));
+                                t_ent.update(cx, |ti, cx| ti.set_text(st.clone(), w, cx));
+                            }
+                            this.trigger_player_search(false, w, cx);
+                        }))
+                        .child(name_cell)
+                        .child(
+                            column()
+                                .w(px(64.))
+                                .flex_none()
+                                .gap_0()
+                                .items_end()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(p.text))
+                                        .child(format!(
+                                            "{}/{}/{}",
+                                            part.kills, part.deaths, part.assists
+                                        )),
+                                )
+                                .child(div().text_xs().text_color(rgb(p.muted)).child(
+                                    if part.deaths == 0 {
+                                        "Perfect".to_owned()
+                                    } else {
+                                        format!("{:.1}", part.kda_ratio())
+                                    },
+                                )),
+                        )
+                        .child(
+                            column()
+                                .w(px(if compact { 76. } else { 112. }))
+                                .flex_none()
+                                .gap(px(3.))
+                                .items_end()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(if is_top_dmg {
+                                            FontWeight::BOLD
+                                        } else {
+                                            FontWeight::MEDIUM
+                                        })
+                                        .text_color(rgb(if is_top_dmg {
+                                            p.brand_spark
+                                        } else {
+                                            p.text
+                                        }))
+                                        .child(format_compact_num(part.damage)),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .h(px(5.))
+                                        .rounded_full()
+                                        .bg(rgb(p.border))
+                                        .overflow_hidden()
+                                        .child(div().h_full().w(relative(dmg_frac)).bg(rgb(
+                                            if is_top_dmg { p.brand_spark } else { color },
+                                        ))),
+                                ),
+                        )
+                        .when(!compact, |d| {
+                            d.child(
+                                div()
+                                    .w(px(40.))
+                                    .flex_none()
+                                    .text_right()
+                                    .text_xs()
+                                    .text_color(rgb(p.text))
+                                    .child(part.cs.to_string()),
+                            )
+                            .child(
+                                div()
+                                    .w(px(48.))
+                                    .flex_none()
+                                    .text_right()
+                                    .text_xs()
+                                    .text_color(rgb(p.muted))
+                                    .child(format_compact_num(part.gold)),
+                            )
+                            .child(
+                                div()
+                                    .w(px(34.))
+                                    .flex_none()
+                                    .text_right()
+                                    .text_xs()
+                                    .text_color(rgb(p.muted))
+                                    .child(part.vision.to_string()),
+                            )
+                        });
+                table = table.child(row_el);
+            } else {
+                let row_el =
+                    row()
+                        .px_2()
+                        .py(px(5.))
+                        .gap_2()
+                        .rounded_md()
+                        .bg(rgb(if part.is_me {
+                            p.accent_soft
+                        } else {
+                            p.elevated
+                        }))
+                        .when(part.is_me, |d| {
+                            d.border_1().border_color(rgb(p.accent_border))
+                        })
+                        .child(name_cell)
+                        .child(
+                            column()
+                                .w(px(64.))
+                                .flex_none()
+                                .gap_0()
+                                .items_end()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(p.text))
+                                        .child(format!(
+                                            "{}/{}/{}",
+                                            part.kills, part.deaths, part.assists
+                                        )),
+                                )
+                                .child(div().text_xs().text_color(rgb(p.muted)).child(
+                                    if part.deaths == 0 {
+                                        "Perfect".to_owned()
+                                    } else {
+                                        format!("{:.1}", part.kda_ratio())
+                                    },
+                                )),
+                        )
+                        .child(
+                            column()
+                                .w(px(if compact { 76. } else { 112. }))
+                                .flex_none()
+                                .gap(px(3.))
+                                .items_end()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(if is_top_dmg {
+                                            FontWeight::BOLD
+                                        } else {
+                                            FontWeight::MEDIUM
+                                        })
+                                        .text_color(rgb(if is_top_dmg {
+                                            p.brand_spark
+                                        } else {
+                                            p.text
+                                        }))
+                                        .child(format_compact_num(part.damage)),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .h(px(5.))
+                                        .rounded_full()
+                                        .bg(rgb(p.border))
+                                        .overflow_hidden()
+                                        .child(div().h_full().w(relative(dmg_frac)).bg(rgb(
+                                            if is_top_dmg { p.brand_spark } else { color },
+                                        ))),
+                                ),
+                        )
+                        .when(!compact, |d| {
+                            d.child(
+                                div()
+                                    .w(px(40.))
+                                    .flex_none()
+                                    .text_right()
+                                    .text_xs()
+                                    .text_color(rgb(p.text))
+                                    .child(part.cs.to_string()),
+                            )
+                            .child(
+                                div()
+                                    .w(px(48.))
+                                    .flex_none()
+                                    .text_right()
+                                    .text_xs()
+                                    .text_color(rgb(p.muted))
+                                    .child(format_compact_num(part.gold)),
+                            )
+                            .child(
+                                div()
+                                    .w(px(34.))
+                                    .flex_none()
+                                    .text_right()
+                                    .text_xs()
+                                    .text_color(rgb(p.muted))
+                                    .child(part.vision.to_string()),
+                            )
+                        });
+                table = table.child(row_el);
+            }
+        }
+        table
+    }
+
+    fn match_details_panel(
+        &self,
+        match_idx: usize,
+        m: &MatchSummary,
+        platform: Platform,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let p = self.palette();
+        if m.participants.is_empty() {
+            return div()
+                .p_3()
+                .text_xs()
+                .text_color(rgb(p.muted))
+                .child(self.t(MatchNoParticipants));
+        }
+
+        let max_damage = m.effective_max_damage();
+        let (mvp_idx, ace_idx) = m.mvp_and_ace_indices();
+
+        let mut leaders = column().gap_2().when(!compact, |d| d.flex_row());
+        if let Some(top_d) = m.top_damage_participant() {
+            leaders = leaders.child(self.leader_card(
+                self.t(MostDamage),
+                top_d,
+                format_compact_num(top_d.damage),
+                p.brand_spark,
+                cx,
+            ));
+        }
+        if let Some(top_g) = m.top_gold_participant() {
+            leaders = leaders.child(self.leader_card(
+                self.t(MostGold),
+                top_g,
+                format_compact_num(top_g.gold),
+                p.text,
+                cx,
+            ));
+        }
+        if let Some(top_v) = m.top_vision_participant() {
+            leaders = leaders.child(self.leader_card(
+                self.t(MostVision),
+                top_v,
+                format!("{} {}", top_v.vision, self.t(VisionShort)),
+                p.text,
+                cx,
+            ));
+        }
+
+        let blue_rows: Vec<(usize, &MatchParticipant)> = m
+            .participants
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| x.team_id == 100)
+            .collect();
+        let red_rows: Vec<(usize, &MatchParticipant)> = m
+            .participants
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| x.team_id == 200)
+            .collect();
+        let blue_won = blue_rows.first().is_some_and(|(_, x)| x.win);
+        let red_won = red_rows.first().is_some_and(|(_, x)| x.win);
+
+        column()
+            .p_3()
+            .gap_3()
+            .bg(rgb(p.bg))
+            .child(leaders)
+            .child(self.scoreboard_team(
+                match_idx,
+                100,
+                blue_won,
+                &m.blue_objectives,
+                &blue_rows,
+                max_damage,
+                mvp_idx,
+                ace_idx,
+                platform,
+                compact,
+                cx,
+            ))
+            .child(self.scoreboard_team(
+                match_idx,
+                200,
+                red_won,
+                &m.red_objectives,
+                &red_rows,
+                max_damage,
+                mvp_idx,
+                ace_idx,
+                platform,
+                compact,
+                cx,
+            ))
     }
 
     fn favorite_chip(
@@ -1627,11 +2336,23 @@ impl Lab {
             row()
                 .justify_between()
                 .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.text))
-                        .child(self.t(RecentMatches)),
+                    row()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.text))
+                                .child(self.t(RecentMatches)),
+                        )
+                        .when(!compact && !state.matches.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(p.muted))
+                                    .child(self.t(MatchDetailsHint)),
+                            )
+                        }),
                 )
                 .child(div().text_xs().text_color(rgb(p.muted)).child(format!(
                     "{} / {} {}",
@@ -1640,8 +2361,10 @@ impl Lab {
                     self.t(GamesShort)
                 ))),
         );
-        for m in &state.matches {
-            matches_col = matches_col.child(self.match_card(m, compact, cx));
+        for (idx, m) in state.matches.iter().enumerate() {
+            let expanded = state.expanded_match.as_deref() == Some(m.id.as_str());
+            matches_col =
+                matches_col.child(self.match_card(idx, m, profile.platform, expanded, compact, cx));
         }
         if state.loading_matches {
             matches_col = matches_col.child(
@@ -1805,56 +2528,166 @@ impl Lab {
                 )
         };
 
+        let form = state.recent_form();
+        let avatar_box = div()
+            .relative()
+            .size(px(56.))
+            .flex_none()
+            .child(
+                if let Some(cidx) = form.as_ref().and_then(|f| f.top_champ_idx) {
+                    self.portrait(cidx, 56., cx)
+                        .border_1()
+                        .border_color(rgb(p.border))
+                } else {
+                    div()
+                        .size(px(56.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_lg()
+                        .bg(rgb(p.accent_soft))
+                        .border_1()
+                        .border_color(rgb(p.accent_border))
+                        .text_sm()
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(p.accent))
+                        .child(format!("{}", profile.summoner_level))
+                },
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom(px(-4.))
+                    .right(px(-4.))
+                    .px(px(5.))
+                    .py(px(1.))
+                    .rounded(px(4.))
+                    .bg(rgb(p.accent_fill))
+                    .text_xs()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(rgb(p.accent_text))
+                    .child(format!("{} {}", self.t(LevelShort), profile.summoner_level)),
+            );
+
         let header = row()
             .justify_between()
             .child(
-                row()
-                    .gap_3()
-                    .child(
-                        div()
-                            .h(px(40.))
-                            .min_w(px(54.))
-                            .px_2()
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_lg()
-                            .bg(rgb(p.accent_soft))
-                            .border_1()
-                            .border_color(rgb(p.accent_border))
-                            .text_xs()
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(p.accent))
-                            .child(format!("{} {}", self.t(LevelShort), profile.summoner_level)),
-                    )
-                    .child(
-                        column()
-                            .gap_0()
-                            .child(
-                                row()
-                                    .gap_1()
-                                    .child(
-                                        div()
-                                            .text_lg()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(profile.game_name.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_base()
-                                            .text_color(rgb(p.muted))
-                                            .child(format!("#{}", profile.tag_line)),
-                                    ),
-                            )
-                            .child(div().text_xs().text_color(rgb(p.muted)).child(format!(
-                                "{} · {}",
-                                profile.platform.code(),
-                                profile.regional.to_uppercase()
-                            ))),
-                    ),
+                row().gap_4().child(avatar_box).child(
+                    column()
+                        .gap_1()
+                        .child(
+                            row()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .text_xl()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(p.text))
+                                        .child(profile.game_name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_base()
+                                        .text_color(rgb(p.muted))
+                                        .child(format!("#{}", profile.tag_line)),
+                                )
+                                .child(
+                                    div()
+                                        .px(px(6.))
+                                        .py(px(1.))
+                                        .rounded(px(4.))
+                                        .bg(rgb(p.surface))
+                                        .border_1()
+                                        .border_color(rgb(p.border))
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(p.muted))
+                                        .child(profile.platform.label()),
+                                ),
+                        )
+                        .child(div().text_xs().text_color(rgb(p.muted)).child(format!(
+                            "{} · {}",
+                            profile.platform.full_name(),
+                            profile.regional.to_uppercase()
+                        ))),
+                ),
             )
             .when(!compact, |d| d.child(make_meta()));
+
+        let form_strip = form.map(|f| {
+            let total = f.wins + f.losses;
+            let wr = (f.wins * 100).checked_div(total).unwrap_or(0);
+            let kda_val = if f.avg_d < 0.01 {
+                f.avg_k + f.avg_a
+            } else {
+                (f.avg_k + f.avg_a) / f.avg_d
+            };
+            let dots = row().gap(px(4.)).children(f.outcomes.iter().map(|out| {
+                let c = match out {
+                    Some(true) => p.blue,
+                    Some(false) => p.red,
+                    None => p.muted,
+                };
+                div().w(px(10.)).h(px(6.)).rounded_full().bg(rgb(c))
+            }));
+            row()
+                .justify_between()
+                .flex_wrap()
+                .gap_3()
+                .px_3()
+                .py_2()
+                .rounded_md()
+                .bg(rgb(p.surface))
+                .border_1()
+                .border_color(rgb(p.border))
+                .child(
+                    row()
+                        .gap_3()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(p.muted))
+                                .child(self.t(RecentFormHeading)),
+                        )
+                        .child(dots)
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.text))
+                                .child(format!("{}W {}L ({wr}%)", f.wins, f.losses)),
+                        ),
+                )
+                .child(
+                    row()
+                        .gap_3()
+                        .child(div().text_xs().text_color(rgb(p.muted)).child(format!(
+                            "{:.1}/{:.1}/{:.1} ({:.2} KDA)",
+                            f.avg_k, f.avg_d, f.avg_a, kda_val
+                        )))
+                        .when(!compact, |d| {
+                            d.child(div().text_xs().text_color(rgb(p.muted)).child(format!(
+                                "{:.1} CS/m · {:.0}% DMG",
+                                f.avg_csm, f.avg_dmg_share
+                            )))
+                        })
+                        .when(f.top_dmg_count > 0, |d| {
+                            d.child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.))
+                                    .rounded(px(4.))
+                                    .border_1()
+                                    .border_color(rgb(p.brand_spark))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.brand_spark))
+                                    .child(format!("{} ×{}", self.t(TopDmgBadge), f.top_dmg_count)),
+                            )
+                        }),
+                )
+        });
 
         let ranks = if compact {
             column()
@@ -1870,7 +2703,7 @@ impl Lab {
         };
 
         let mut card = column()
-            .p_3()
+            .p_4()
             .gap_3()
             .rounded_lg()
             .bg(rgb(p.elevated))
@@ -1880,6 +2713,331 @@ impl Lab {
         if compact {
             card = card.child(make_meta());
         }
+        if let Some(strip) = form_strip {
+            card = card.child(strip);
+        }
         card.child(ranks)
+    }
+
+    #[cfg(feature = "preview")]
+    pub fn load_synthetic_player_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::player::RankEntry;
+        let state = self
+            .player
+            .get_or_insert_with(|| PlayerState::new(Platform::Euw1, false));
+        let participants = vec![
+            MatchParticipant {
+                team_id: 100,
+                win: true,
+                game_name: "Northwind".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 86, // Garen
+                champion_name: "Garen".to_owned(),
+                champ_level: 17,
+                position: "TOP".to_owned(),
+                kills: 4,
+                deaths: 2,
+                assists: 7,
+                cs: 228,
+                vision: 19,
+                damage: 21400,
+                damage_taken: 34200,
+                gold: 13800,
+                is_me: false,
+            },
+            MatchParticipant {
+                team_id: 100,
+                win: true,
+                game_name: "Kestrel".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 254, // Vi
+                champion_name: "Vi".to_owned(),
+                champ_level: 15,
+                position: "JUNGLE".to_owned(),
+                kills: 6,
+                deaths: 3,
+                assists: 12,
+                cs: 184,
+                vision: 38,
+                damage: 18900,
+                damage_taken: 27400,
+                gold: 13100,
+                is_me: false,
+            },
+            MatchParticipant {
+                team_id: 100,
+                win: true,
+                game_name: "Solstice".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 103, // Ahri
+                champion_name: "Ahri".to_owned(),
+                champ_level: 16,
+                position: "MIDDLE".to_owned(),
+                kills: 7,
+                deaths: 2,
+                assists: 9,
+                cs: 242,
+                vision: 28,
+                damage: 27600,
+                damage_taken: 14800,
+                gold: 14900,
+                is_me: false,
+            },
+            MatchParticipant {
+                team_id: 100,
+                win: true,
+                game_name: "Nikzad".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 145, // Kai'Sa
+                champion_name: "Kai'Sa".to_owned(),
+                champ_level: 17,
+                position: "BOTTOM".to_owned(),
+                kills: 11,
+                deaths: 2,
+                assists: 8,
+                cs: 276,
+                vision: 26,
+                damage: 36800,
+                damage_taken: 15100,
+                gold: 17400,
+                is_me: true,
+            },
+            MatchParticipant {
+                team_id: 100,
+                win: true,
+                game_name: "Linden".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 117, // Lulu
+                champion_name: "Lulu".to_owned(),
+                champ_level: 14,
+                position: "UTILITY".to_owned(),
+                kills: 1,
+                deaths: 3,
+                assists: 21,
+                cs: 34,
+                vision: 64,
+                damage: 8200,
+                damage_taken: 11900,
+                gold: 9600,
+                is_me: false,
+            },
+            MatchParticipant {
+                team_id: 200,
+                win: false,
+                game_name: "Ironbark".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 516, // Ornn
+                champion_name: "Ornn".to_owned(),
+                champ_level: 16,
+                position: "TOP".to_owned(),
+                kills: 2,
+                deaths: 5,
+                assists: 6,
+                cs: 205,
+                vision: 22,
+                damage: 16400,
+                damage_taken: 39800,
+                gold: 11800,
+                is_me: false,
+            },
+            MatchParticipant {
+                team_id: 200,
+                win: false,
+                game_name: "Driftwood".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 64, // Lee Sin
+                champion_name: "Lee Sin".to_owned(),
+                champ_level: 14,
+                position: "JUNGLE".to_owned(),
+                kills: 4,
+                deaths: 6,
+                assists: 5,
+                cs: 168,
+                vision: 31,
+                damage: 14200,
+                damage_taken: 26300,
+                gold: 10900,
+                is_me: false,
+            },
+            MatchParticipant {
+                team_id: 200,
+                win: false,
+                game_name: "Clockwork".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 61, // Orianna
+                champion_name: "Orianna".to_owned(),
+                champ_level: 16,
+                position: "MIDDLE".to_owned(),
+                kills: 3,
+                deaths: 5,
+                assists: 7,
+                cs: 239,
+                vision: 25,
+                damage: 28900,
+                damage_taken: 16200,
+                gold: 12700,
+                is_me: false,
+            },
+            MatchParticipant {
+                team_id: 200,
+                win: false,
+                game_name: "Sniper".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 51, // Caitlyn
+                champion_name: "Caitlyn".to_owned(),
+                champ_level: 15,
+                position: "BOTTOM".to_owned(),
+                kills: 3,
+                deaths: 7,
+                assists: 4,
+                cs: 248,
+                vision: 18,
+                damage: 23100,
+                damage_taken: 15400,
+                gold: 12200,
+                is_me: false,
+            },
+            MatchParticipant {
+                team_id: 200,
+                win: false,
+                game_name: "Charmer".to_owned(),
+                tag_line: "EUW".to_owned(),
+                champion_id: 497, // Rakan
+                champion_name: "Rakan".to_owned(),
+                champ_level: 13,
+                position: "UTILITY".to_owned(),
+                kills: 0,
+                deaths: 6,
+                assists: 9,
+                cs: 29,
+                vision: 52,
+                damage: 6400,
+                damage_taken: 19300,
+                gold: 8100,
+                is_me: false,
+            },
+        ];
+        state.profile = Some(PlayerProfile {
+            platform: Platform::Euw1,
+            regional: "europe".to_owned(),
+            puuid: "synthetic-preview-only".to_owned(),
+            game_name: "Nikzad".to_owned(),
+            tag_line: "EUW".to_owned(),
+            summoner_level: 284,
+            profile_icon_id: 29,
+            solo: Some(RankEntry {
+                tier: "DIAMOND".to_owned(),
+                rank: "III".to_owned(),
+                lp: 68,
+                wins: 74,
+                losses: 59,
+            }),
+            flex: Some(RankEntry {
+                tier: "EMERALD".to_owned(),
+                rank: "I".to_owned(),
+                lp: 42,
+                wins: 22,
+                losses: 15,
+            }),
+            match_ids: vec![
+                "EUW1_90001".to_owned(),
+                "EUW1_90002".to_owned(),
+                "EUW1_90003".to_owned(),
+                "EUW1_90004".to_owned(),
+                "EUW1_90005".to_owned(),
+            ],
+        });
+        state.matches = vec![
+            MatchSummary {
+                id: "EUW1_90001".to_owned(),
+                queue_id: 420,
+                game_end_ms: 0,
+                duration_secs: 1924,
+                win: true,
+                remake: false,
+                champion_id: 145,
+                champion_name: "Kai'Sa".to_owned(),
+                position: "BOTTOM".to_owned(),
+                kills: 11,
+                deaths: 2,
+                assists: 8,
+                cs: 276,
+                vision: 26,
+                damage_dealt: 36800,
+                max_damage: 36800,
+                damage_share: 33,
+                kill_participation: 66,
+                gold_earned: 17400,
+                blue_objectives: TeamObjectives {
+                    kills: 29,
+                    gold: 68800,
+                    towers: 9,
+                    dragons: 3,
+                    barons: 1,
+                },
+                red_objectives: TeamObjectives {
+                    kills: 12,
+                    gold: 55700,
+                    towers: 3,
+                    dragons: 1,
+                    barons: 0,
+                },
+                participants,
+            },
+            MatchSummary {
+                id: "EUW1_90002".to_owned(),
+                queue_id: 420,
+                game_end_ms: 0,
+                duration_secs: 1710,
+                win: false,
+                remake: false,
+                champion_id: 202,
+                champion_name: "Jhin".to_owned(),
+                position: "BOTTOM".to_owned(),
+                kills: 6,
+                deaths: 5,
+                assists: 7,
+                cs: 221,
+                vision: 21,
+                damage_dealt: 24100,
+                max_damage: 29400,
+                damage_share: 27,
+                kill_participation: 59,
+                gold_earned: 13200,
+                blue_objectives: TeamObjectives::default(),
+                red_objectives: TeamObjectives::default(),
+                participants: Vec::new(),
+            },
+            MatchSummary {
+                id: "EUW1_90003".to_owned(),
+                queue_id: 420,
+                game_end_ms: 0,
+                duration_secs: 1625,
+                win: true,
+                remake: false,
+                champion_id: 145,
+                champion_name: "Kai'Sa".to_owned(),
+                position: "BOTTOM".to_owned(),
+                kills: 8,
+                deaths: 1,
+                assists: 6,
+                cs: 238,
+                vision: 24,
+                damage_dealt: 29800,
+                max_damage: 29800,
+                damage_share: 31,
+                kill_participation: 64,
+                gold_earned: 15600,
+                blue_objectives: TeamObjectives::default(),
+                red_objectives: TeamObjectives::default(),
+                participants: Vec::new(),
+            },
+        ];
+        state.expanded_match = Some("EUW1_90001".to_owned());
+        state.phase = LoadPhase::Ready;
+        let (n_ent, t_ent) = self.ensure_player_inputs(window, cx);
+        n_ent.update(cx, |ti, cx| ti.set_text("Nikzad".to_owned(), window, cx));
+        t_ent.update(cx, |ti, cx| ti.set_text("EUW".to_owned(), window, cx));
+        cx.notify();
     }
 }
