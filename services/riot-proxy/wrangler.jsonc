@@ -1,0 +1,27 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "chercio-riot-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.2
+    }
+  },
+  "vars": {
+    "MAX_MATCH_BATCH": "5",
+    "DEFAULT_MATCH_IDS": "20"
+  }
+  // Secret (never commit):
+  //   Production: wrangler secret put RIOT_API_KEY
+  //   Local dev:  create .dev.vars with RIOT_API_KEY=<rotated-key>
+}
