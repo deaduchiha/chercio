@@ -199,3 +199,23 @@ fn preview_pick_and_win_condition_report_accurate_deltas() {
     assert!(example.win_condition(true).is_some());
     assert!(example.win_condition(false).is_some());
 }
+
+#[test]
+fn my_pool_filter_restricts_and_ranks_player_champions() {
+    let draft = Draft::example();
+    let jinx = index(222).unwrap();
+    let kaisa = index(145).unwrap();
+    let ahri = index(103).unwrap();
+    let pool = [jinx, kaisa, ahri];
+    let picks = draft.suggest_with_pool(
+        true,
+        Role::Bottom,
+        &NO_BANS,
+        None,
+        DraftFilter::MyPool,
+        &pool,
+        5,
+    );
+    assert!(!picks.is_empty());
+    assert!(picks.iter().all(|p| pool.contains(&p.id)));
+}

@@ -2493,10 +2493,22 @@ impl Lab {
         let fav_name = profile.game_name.clone();
         let fav_tag = profile.tag_line.clone();
         let fav_solo = profile.solo.clone();
+        let profile_key = format!("{}#{}", profile.game_name, profile.tag_line);
+        let is_my_pool = self.settings.my_profile.as_deref() == Some(profile_key.as_str())
+            && !self.settings.my_pool.is_empty();
+        let pool_keys: Vec<u16> = state
+            .champ_summaries()
+            .into_iter()
+            .filter_map(|c| c.champ_idx.map(|i| CHAMPIONS[i].key))
+            .take(cache::MAX_MY_POOL)
+            .collect();
+        let can_set_pool = !pool_keys.is_empty() || is_my_pool;
         let make_meta = || {
             let fav_name_c = fav_name.clone();
             let fav_tag_c = fav_tag.clone();
             let fav_solo_c = fav_solo.clone();
+            let profile_key_c = profile_key.clone();
+            let pool_keys_c = pool_keys.clone();
             row()
                 .gap_2()
                 .flex_none()
@@ -2512,6 +2524,51 @@ impl Lab {
                             .text_xs()
                             .text_color(rgb(p.muted))
                             .child(format!("{} {}", state.cached_hits, self.t(CachedTag))),
+                    )
+                })
+                .when(can_set_pool, |d| {
+                    d.child(
+                        row()
+                            .id("player-set-pool")
+                            .tab_index(0)
+                            .role(gpui::Role::Button)
+                            .aria_selected(is_my_pool)
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgb(if is_my_pool {
+                                p.accent_soft
+                            } else {
+                                p.elevated
+                            }))
+                            .border_1()
+                            .border_color(rgb(if is_my_pool { p.accent } else { p.border }))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(if is_my_pool { p.accent } else { p.text }))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(p.surface_hover)))
+                            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if is_my_pool {
+                                    this.settings.my_pool.clear();
+                                    this.settings.my_profile = None;
+                                    this.board.set_my_pool_keys(&[]);
+                                } else {
+                                    this.settings.my_pool = pool_keys_c.clone();
+                                    this.settings.my_profile = Some(profile_key_c.clone());
+                                    this.board.set_my_pool_keys(&pool_keys_c);
+                                }
+                                if this.persist {
+                                    cache::save_settings(&this.settings);
+                                }
+                                cx.notify();
+                            }))
+                            .child(self.t(if is_my_pool {
+                                MyPoolActive
+                            } else {
+                                UseAsMyPool
+                            })),
                     )
                 })
                 .child(

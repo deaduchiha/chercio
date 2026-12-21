@@ -14,6 +14,7 @@ const MAX_ICON_BYTES: u64 = 256 * 1024;
 const MAX_SETTINGS_BYTES: u64 = 8 * 1024;
 const MAX_FAVORITES_BYTES: u64 = 16 * 1024;
 pub const MAX_FAVORITES: usize = 12;
+pub const MAX_MY_POOL: usize = 16;
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
 pub fn is_valid_png(bytes: &[u8]) -> bool {
@@ -27,6 +28,8 @@ pub struct AppSettings {
     pub theme: ThemeMode,
     pub proxy_url: Option<String>,
     pub default_platform: Platform,
+    pub my_pool: Vec<u16>,
+    pub my_profile: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -35,6 +38,8 @@ impl Default for AppSettings {
             theme: ThemeMode::Dark,
             proxy_url: None,
             default_platform: Platform::Euw1,
+            my_pool: Vec::new(),
+            my_profile: None,
         }
     }
 }
@@ -383,10 +388,33 @@ pub fn load_settings_in(dir: &Path) -> AppSettings {
         .and_then(Json::as_str)
         .and_then(Platform::from_code)
         .unwrap_or(Platform::Euw1);
+    let my_pool = doc
+        .get("myPool")
+        .and_then(Json::as_arr)
+        .map(|arr| {
+            let mut keys = Vec::new();
+            for item in arr.iter().take(MAX_MY_POOL) {
+                if let Some(k) = item.as_u64()
+                    && let Ok(key) = u16::try_from(k)
+                    && !keys.contains(&key)
+                {
+                    keys.push(key);
+                }
+            }
+            keys
+        })
+        .unwrap_or_default();
+    let my_profile = doc
+        .get("myProfile")
+        .and_then(Json::as_str)
+        .filter(|s| !s.is_empty() && s.len() <= 64)
+        .map(str::to_owned);
     AppSettings {
         theme,
         proxy_url,
         default_platform,
+        my_pool,
+        my_profile,
     }
 }
 
@@ -399,8 +427,19 @@ pub fn save_settings_in(dir: &Path, settings: &AppSettings) {
         Some(url) => escape_json_str(url),
         None => "null".to_owned(),
     };
+    let pool_json = settings
+        .my_pool
+        .iter()
+        .take(MAX_MY_POOL)
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let profile_json = match settings.my_profile.as_deref() {
+        Some(p) => escape_json_str(p),
+        None => "null".to_owned(),
+    };
     let body = format!(
-        "{{\"version\":1,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{}}}",
+        "{{\"version\":2,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{},\"myPool\":[{pool_json}],\"myProfile\":{profile_json}}}",
         escape_json_str(theme_str),
         proxy_json,
         escape_json_str(settings.default_platform.code()),
@@ -592,6 +631,8 @@ mod tests {
             theme: ThemeMode::Light,
             proxy_url: Some("https://proxy.example.workers.dev".to_owned()),
             default_platform: Platform::Me1,
+            my_pool: vec![145, 91, 103],
+            my_profile: Some("Sky#EUW".to_owned()),
         };
         save_settings_in(&dir, &settings);
         assert_eq!(load_settings_in(&dir), settings);

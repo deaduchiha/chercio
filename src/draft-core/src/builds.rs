@@ -8,7 +8,7 @@ use crate::item_meta::{
 };
 use crate::runes::{RunePage, recommend_rune_page};
 use crate::tactics::{
-    CRIT_AUTO, HEAVY_SHIELDS, KNOCKUP, POKE, SUPPRESSION, SUSTAIN_HEAL, champion_profile,
+    CRIT_AUTO, ENCHANTER, HEAVY_SHIELDS, KNOCKUP, POKE, SUPPRESSION, SUSTAIN_HEAL, champion_profile,
 };
 use crate::{CHAMPIONS, Draft, Role};
 use std::cmp::Reverse;
@@ -739,7 +739,97 @@ pub fn champion_role_spec(id: usize, role: Role) -> ChampionCoreSpec {
         887 => {
             // Gwen
             s.preferred_third = Some(3089);
+            s.preferred_boots = Some(3047);
             s.preferred_pool = &[3089, 4645, 4633, 3157, 3135];
+        }
+        82 => {
+            // Mordekaiser — true AP Juggernaut frontline pool
+            s.preferred_third = Some(6653);
+            s.preferred_boots = Some(3047);
+            s.preferred_starter = Some(1054);
+            s.preferred_pool = &[6653, 8010, 6665, 3065, 3157, 3075, 3143];
+        }
+        8 => {
+            // Vladimir
+            s.preferred_boots = Some(3158);
+            s.preferred_pool = &[3089, 4645, 3135, 4633, 3157];
+        }
+        68 => {
+            // Rumble
+            s.preferred_boots = Some(3020);
+            s.preferred_pool = &[8010, 4645, 3089, 3135, 4633];
+        }
+        50 => {
+            // Swain
+            s.preferred_boots = Some(3047);
+            s.preferred_third = Some(6653);
+            s.preferred_pool = &[6653, 8010, 3157, 3065, 6665];
+        }
+        27 => {
+            // Singed
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3742);
+            s.preferred_pool = &[3742, 6665, 8010, 3157, 4401];
+        }
+        876 => {
+            // Lillia
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(3157);
+            s.preferred_pool = &[3157, 4629, 3089, 2504, 3742];
+        }
+        77 => {
+            // Udyr
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3742);
+            s.preferred_pool = &[3742, 3065, 6665, 2504, 3143];
+        }
+        102 => {
+            // Shyvana
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(4645);
+            s.preferred_pool = &[4645, 3089, 4633, 3157, 6665];
+        }
+        79 => {
+            // Gragas
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(3157);
+            s.preferred_pool = &[3157, 4645, 3089, 4633, 3135];
+        }
+        24 => {
+            // Jax
+            s.preferred_pool = &[3053, 3153, 6333, 3161, 6665];
+        }
+        39 => {
+            // Irelia
+            s.preferred_pool = &[3153, 3091, 6610, 6333, 3053];
+        }
+        19 => {
+            // Warwick
+            s.preferred_pool = &[3153, 3748, 3065, 3053, 3742];
+        }
+        48 => {
+            // Trundle
+            s.preferred_pool = &[3153, 3078, 3053, 3065, 3181];
+        }
+        233 => {
+            // Briar
+            s.preferred_pool = &[3153, 3071, 6610, 6333, 3053];
+        }
+        58 => {
+            // Renekton
+            s.preferred_pool = &[3053, 6333, 3153, 6610, 3161];
+        }
+        875 => {
+            // Sett
+            s.preferred_pool = &[3053, 2501, 3153, 3742, 6665];
+        }
+        32 => {
+            // Amumu
+            s.preferred_pool = &[6653, 8020, 3075, 2502, 6665];
+        }
+        154 => {
+            // Zac
+            s.preferred_pool = &[6653, 3065, 3075, 2502, 6665];
         }
         51 => {
             // Caitlyn — Hexoptics C44 3rd spike
@@ -1008,6 +1098,10 @@ pub enum BuildReason {
     SnowballSwap,
     TechSwap,
     ScalingCapstone,
+    AllyEnchanterSynergy(usize),
+    TeamMrShred(usize),
+    SoloFrontlineDefense,
+    TeamArmorShred,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1068,6 +1162,278 @@ impl SummonerSpell {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SkillOrder {
+    pub max_order: [char; 3],
+    pub start: [char; 3],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BuildVariant {
+    #[default]
+    Primary,
+    Alternate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MatchupThreat {
+    HeavyPoke,
+    EarlyAllIn,
+    HeavySustain,
+    ScalingCarry,
+    HardEngageCc,
+    FrontlineTank,
+    EvenSkill,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchupBrief {
+    pub opponent: usize,
+    pub ally_partner: Option<usize>,
+    pub enemy_partner: Option<usize>,
+    pub threat: MatchupThreat,
+    pub range_disadvantage: bool,
+    pub enemy_early_stronger: bool,
+}
+
+/// Curated skill max order & levels 1–3 start for patch 16.24.1 (always a permutation of Q/W/E).
+pub fn champion_skill_order(id: usize, role: Role) -> SkillOrder {
+    let key = CHAMPIONS[id].key;
+    let so = |max_order: [char; 3], start: [char; 3]| SkillOrder { max_order, start };
+    if key == 91 && role == Role::Jungle {
+        return so(['W', 'Q', 'E'], ['W', 'Q', 'E']); // Talon JG
+    }
+    if key == 63 && role == Role::Jungle {
+        return so(['W', 'E', 'Q'], ['W', 'E', 'Q']); // Brand JG
+    }
+    if key == 143 && role == Role::Jungle {
+        return so(['Q', 'W', 'E'], ['Q', 'W', 'E']); // Zyra JG
+    }
+    match key {
+        145 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']), // Kai'Sa
+        222 => so(['Q', 'W', 'E'], ['Q', 'E', 'W']), // Jinx
+        64 => so(['Q', 'W', 'E'], ['Q', 'W', 'E']),  // Lee Sin
+        234 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']), // Viego
+        141 => so(['Q', 'W', 'E'], ['Q', 'E', 'W']), // Kayn
+        254 => so(['Q', 'E', 'W'], ['W', 'E', 'Q']), // Vi
+        103 => so(['Q', 'W', 'E'], ['W', 'Q', 'E']), // Ahri
+        86 => so(['E', 'Q', 'W'], ['Q', 'E', 'W']),  // Garen
+        117 => so(['E', 'W', 'Q'], ['E', 'Q', 'W']), // Lulu
+        238 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']), // Zed
+        91 => so(['W', 'Q', 'E'], ['W', 'Q', 'E']),  // Talon
+        245 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']), // Ekko
+        131 => so(['Q', 'W', 'E'], ['W', 'Q', 'E']), // Diana
+        121 => so(['Q', 'W', 'E'], ['Q', 'W', 'E']), // Kha'Zix
+        104 => so(['Q', 'E', 'W'], ['E', 'Q', 'W']), // Graves
+        107 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']), // Rengar
+        120 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']), // Hecarim
+        266 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']), // Aatrox
+        887 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']), // Gwen
+        82 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']),  // Mordekaiser
+        50 => so(['Q', 'W', 'E'], ['E', 'Q', 'W']),  // Swain
+        68 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']),  // Rumble
+        8 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']),   // Vladimir
+        27 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']),  // Singed
+        876 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']), // Lillia
+        51 => so(['Q', 'W', 'E'], ['Q', 'W', 'E']),  // Caitlyn
+        29 => so(['E', 'Q', 'W'], ['E', 'W', 'Q']),  // Twitch
+        61 => so(['Q', 'W', 'E'], ['Q', 'W', 'E']),  // Orianna
+        516 => so(['W', 'Q', 'E'], ['Q', 'W', 'E']), // Ornn
+        497 => so(['W', 'E', 'Q'], ['W', 'E', 'Q']), // Rakan
+        412 => so(['Q', 'E', 'W'], ['E', 'Q', 'W']), // Thresh
+        111 => so(['Q', 'W', 'E'], ['Q', 'W', 'E']), // Nautilus
+        89 => so(['W', 'E', 'Q'], ['Q', 'E', 'W']),  // Leona
+        201 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']), // Braum
+        526 => so(['W', 'E', 'Q'], ['W', 'Q', 'E']), // Rell
+        32 => so(['E', 'Q', 'W'], ['W', 'E', 'Q']),  // Amumu
+        113 => so(['W', 'Q', 'E'], ['E', 'W', 'Q']), // Sejuani
+        154 => so(['E', 'W', 'Q'], ['W', 'Q', 'E']), // Zac
+        30 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']),  // Karthus
+        63 => so(['W', 'Q', 'E'], ['W', 'Q', 'E']),  // Brand
+        143 => so(['E', 'W', 'Q'], ['Q', 'W', 'E']), // Zyra
+        76 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']),  // Nidalee
+        60 => so(['Q', 'W', 'E'], ['W', 'Q', 'E']),  // Elise
+        28 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']),  // Evelynn
+        11 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']),  // Master Yi
+        157 | 777 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']), // Yasuo / Yone
+        122 => so(['Q', 'E', 'W'], ['W', 'E', 'Q']), // Darius
+        875 => so(['W', 'Q', 'E'], ['E', 'W', 'Q']), // Sett
+        24 => so(['W', 'E', 'Q'], ['E', 'Q', 'W']),  // Jax
+        114 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']), // Fiora
+        164 => so(['Q', 'E', 'W'], ['Q', 'W', 'E']), // Camille
+        39 => so(['Q', 'W', 'E'], ['Q', 'E', 'W']),  // Irelia
+        134 => so(['Q', 'E', 'W'], ['Q', 'E', 'W']), // Syndra
+        99 => so(['E', 'Q', 'W'], ['E', 'Q', 'W']),  // Lux
+        _ => match champion_role_spec(id, role).archetype {
+            BuildArchetype::Enchanter => so(['E', 'W', 'Q'], ['Q', 'E', 'W']),
+            BuildArchetype::TankSupport => so(['Q', 'W', 'E'], ['Q', 'W', 'E']),
+            BuildArchetype::ApSupport => so(['E', 'Q', 'W'], ['E', 'Q', 'W']),
+            _ => so(['Q', 'W', 'E'], ['Q', 'W', 'E']),
+        },
+    }
+}
+
+/// Optional alternate playstyle build for dual-path champions (e.g., Red/Blue Kayn, AD/AP Shaco).
+pub fn champion_alternate_variant(
+    id: usize,
+    role: Role,
+) -> Option<(&'static str, &'static str, ChampionCoreSpec)> {
+    use BuildArchetype::*;
+    use Keystone::*;
+    let key = CHAMPIONS[id].key;
+    let mut alt = champion_role_spec(id, role);
+    let (prim_lbl, alt_lbl) = match (key, role) {
+        (141, _) => {
+            alt.archetype = AdAssassin;
+            alt.core = [6697, 6698];
+            alt.flex_core = Some([6699, 6694]);
+            alt.preferred_third = Some(6694);
+            alt.preferred_boots = Some(3158);
+            alt.preferred_pool = &[6694, 6699, 2520, 3814];
+            alt.keystone = DarkHarvest;
+            ("Rhaast", "Shadow Assassin")
+        }
+        (35, r) if r != Role::Support => {
+            alt.archetype = ApBurn;
+            alt.core = [2503, 6653];
+            alt.flex_core = Some([3118, 6653]);
+            alt.preferred_third = Some(4645);
+            alt.preferred_boots = Some(3158);
+            alt.preferred_pool = &[4645, 3157, 3135, 4628];
+            alt.keystone = ArcaneComet;
+            ("AD Assassin", "AP Control")
+        }
+        (110, _) => {
+            alt.archetype = AdAssassin;
+            alt.core = [3142, 3814];
+            alt.flex_core = Some([6697, 3814]);
+            alt.preferred_third = Some(6694);
+            alt.preferred_boots = Some(3158);
+            alt.preferred_pool = &[6694, 6699, 6696, 2520];
+            alt.keystone = ArcaneComet;
+            ("On-Hit", "Lethality Poke")
+        }
+        (145, _) => {
+            alt.archetype = CritAdc;
+            alt.core = [3032, 3031];
+            alt.flex_core = Some([6676, 3031]);
+            alt.preferred_third = Some(2512);
+            alt.preferred_boots = Some(3006);
+            alt.preferred_pool = &[2512, 3085, 3036, 3072];
+            alt.keystone = LethalTempo;
+            ("Hybrid On-Hit", "Crit Burst")
+        }
+        (106, _) => {
+            alt.archetype = ApBruiser;
+            alt.core = [4633, 3115];
+            alt.flex_core = Some([4633, 3065]);
+            alt.preferred_third = Some(3065);
+            alt.preferred_pool = &[3065, 3157, 4629, 3116];
+            alt.keystone = LethalTempo;
+            ("AD Bruiser", "AP Riftmaker")
+        }
+        (102, _) => {
+            alt.archetype = AdBruiser;
+            alt.core = [3078, 3748];
+            alt.flex_core = Some([3078, 3053]);
+            alt.preferred_third = Some(3053);
+            alt.preferred_pool = &[3053, 3742, 6333, 3065];
+            alt.keystone = PressTheAttack;
+            ("AP Bruiser", "AD Fighter")
+        }
+        (77, _) => {
+            alt.archetype = AdBruiser;
+            alt.core = [3078, 3053];
+            alt.flex_core = Some([3078, 3742]);
+            alt.preferred_third = Some(3742);
+            alt.preferred_pool = &[3742, 3065, 6333, 6610];
+            alt.keystone = PressTheAttack;
+            ("AP Phoenix", "AD Tiger")
+        }
+        (96, _) => {
+            alt.archetype = ApBurn;
+            alt.core = [3118, 6653];
+            alt.flex_core = Some([2503, 6653]);
+            alt.preferred_third = Some(3116);
+            alt.preferred_boots = Some(3020);
+            alt.preferred_pool = &[3116, 4645, 3089, 3135];
+            alt.keystone = ArcaneComet;
+            ("On-Hit ADC", "AP Artillery")
+        }
+        (29, _) => {
+            alt.archetype = ApAssassin;
+            alt.core = [3115, 3089];
+            alt.flex_core = Some([3115, 4645]);
+            alt.preferred_third = Some(4645);
+            alt.preferred_boots = Some(3158);
+            alt.preferred_pool = &[4645, 3157, 3135, 4646];
+            alt.keystone = HailOfBlades;
+            ("Crit ADC", "AP Poison")
+        }
+        (54, _) => {
+            alt.archetype = ApBurst;
+            alt.core = [3118, 4645];
+            alt.flex_core = Some([4646, 4645]);
+            alt.preferred_third = Some(3089);
+            alt.preferred_boots = Some(3020);
+            alt.preferred_pool = &[3089, 3157, 3135, 4646];
+            alt.keystone = ArcaneComet;
+            ("Armor Tank", "AP Burst")
+        }
+        (79, _) => {
+            alt.archetype = ApBurst;
+            alt.core = [4646, 4645];
+            alt.flex_core = Some([3152, 4645]);
+            alt.preferred_third = Some(3089);
+            alt.preferred_boots = Some(3020);
+            alt.preferred_pool = &[3089, 3157, 3135, 3100];
+            alt.keystone = Electrocute;
+            ("AP Bruiser", "Full AP Burst")
+        }
+        (78, _) => {
+            alt.archetype = AdBruiser;
+            alt.core = [6610, 3742];
+            alt.flex_core = Some([6692, 3742]);
+            alt.preferred_third = Some(3053);
+            alt.preferred_pool = &[3053, 6333, 3071, 3075];
+            alt.keystone = DarkHarvest;
+            ("Tank", "AD Bruiser")
+        }
+        (55, _) => {
+            alt.archetype = OnHitAdc;
+            alt.core = [3153, 3115];
+            alt.flex_core = Some([3153, 3124]);
+            alt.preferred_third = Some(3157);
+            alt.preferred_pool = &[3157, 3302, 3091, 4633];
+            alt.keystone = Conqueror;
+            ("AP Gunblade", "On-Hit Bruiser")
+        }
+        (20, _) => {
+            alt.archetype = ApBurst;
+            alt.core = [4646, 4645];
+            alt.flex_core = Some([3152, 4645]);
+            alt.preferred_third = Some(3089);
+            alt.preferred_boots = Some(3020);
+            alt.preferred_pool = &[3089, 3157, 3135, 3116];
+            alt.keystone = DarkHarvest;
+            ("Tank", "AP Snowball")
+        }
+        (82, _) => {
+            alt.archetype = ApBruiser;
+            alt.core = [6653, 4633];
+            alt.flex_core = Some([3116, 4633]);
+            alt.preferred_third = Some(8010);
+            alt.preferred_boots = Some(3047);
+            alt.preferred_starter = Some(1054);
+            alt.preferred_pool = &[8010, 6665, 3065, 3157, 3075];
+            alt.keystone = Conqueror;
+            ("Juggernaut", "Tank Shredder")
+        }
+        _ => return None,
+    };
+    Some((prim_lbl, alt_lbl, alt))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MatchBuild {
     pub champ_id: usize,
@@ -1086,6 +1452,10 @@ pub struct MatchBuild {
     pub summoners: [SummonerSpell; 2],
     pub rune_page: RunePage,
     pub knockup_note: Option<usize>,
+    pub skill_order: SkillOrder,
+    pub variant: BuildVariant,
+    pub variant_labels: Option<(&'static str, &'static str)>,
+    pub matchup: Option<MatchupBrief>,
 }
 
 fn clamp_u8(v: i32) -> u8 {
@@ -1106,6 +1476,8 @@ fn is_legal_candidate(
     meta_id: u32,
     arch: BuildArchetype,
     kit_flags: u16,
+    preferred_third: Option<u32>,
+    preferred_pool: &[u32],
     used_ids: &[u32],
     used_groups: u16,
 ) -> bool {
@@ -1125,6 +1497,8 @@ fn is_legal_candidate(
         return false;
     }
     (m.arch_mask & arch.arch_bit()) != 0
+        || preferred_third == Some(m.id)
+        || preferred_pool.contains(&m.id)
         || ((kit_flags & KIT_HYBRID_AP) != 0 && (m.traits & IT_HYBRID_AP) != 0)
 }
 
@@ -1136,9 +1510,51 @@ impl Draft {
         champ_id: usize,
         core_sample: Option<&CoreBuildSample>,
     ) -> MatchBuild {
-        let base_spec = champion_role_spec(champ_id, role);
+        self.recommend_build_variant(blue, role, champ_id, BuildVariant::Primary, core_sample)
+    }
+
+    pub fn recommend_build_variant(
+        &self,
+        blue: bool,
+        role: Role,
+        champ_id: usize,
+        variant: BuildVariant,
+        core_sample: Option<&CoreBuildSample>,
+    ) -> MatchBuild {
+        let alt_info = champion_alternate_variant(champ_id, role);
+        let variant_labels = alt_info.as_ref().map(|(p, a, _)| (*p, *a));
+        let (effective_variant, base_spec) = match (variant, alt_info) {
+            (BuildVariant::Alternate, Some((_, _, alt_spec))) => {
+                (BuildVariant::Alternate, alt_spec)
+            }
+            _ => (BuildVariant::Primary, champion_role_spec(champ_id, role)),
+        };
+        let skill_order = champion_skill_order(champ_id, role);
         let champ_key = CHAMPIONS[champ_id].key;
         let enemy_profile = self.analyze_team(!blue);
+        let ally_profile = self.analyze_team(blue);
+        let my_slot = role.slot(blue);
+        let mut ally_enchanter: Option<usize> = None;
+        let mut ally_ap_carry: Option<usize> = None;
+        let mut ally_other_frontline = 0u8;
+        for (slot, pick) in self.picks().iter().enumerate() {
+            if slot == my_slot || (slot < 5) != blue {
+                continue;
+            }
+            if let Some(aid) = *pick {
+                let ap = champion_profile(aid);
+                if ap.tags.has(ENCHANTER) && ally_enchanter.is_none() {
+                    ally_enchanter = Some(aid);
+                }
+                if ap.ap >= 65 && ap.damage_weight() >= 3 && ally_ap_carry.is_none() {
+                    ally_ap_carry = Some(aid);
+                }
+                if ap.frontline >= 2 {
+                    ally_other_frontline += 1;
+                }
+            }
+        }
+        let ally_frontline_thin = ally_other_frontline <= 1;
         let enemies: Vec<usize> = self
             .picks()
             .iter()
@@ -1146,6 +1562,44 @@ impl Draft {
             .filter_map(|(slot, pick)| if (slot < 5) != blue { *pick } else { None })
             .collect();
         let enemy_laner = self.picks()[role.slot(!blue)];
+        let my_prof = champion_profile(champ_id);
+        let matchup = enemy_laner.map(|opponent| {
+            let op = champion_profile(opponent);
+            let (ally_partner, enemy_partner) = match role {
+                Role::Bottom => (
+                    self.picks()[Role::Support.slot(blue)],
+                    self.picks()[Role::Support.slot(!blue)],
+                ),
+                Role::Support => (
+                    self.picks()[Role::Bottom.slot(blue)],
+                    self.picks()[Role::Bottom.slot(!blue)],
+                ),
+                _ => (None, None),
+            };
+            let threat = if op.tags.has(POKE) {
+                MatchupThreat::HeavyPoke
+            } else if op.tags.has(SUSTAIN_HEAL) {
+                MatchupThreat::HeavySustain
+            } else if op.dive >= 3 || (op.early == 3 && op.ad >= 60) {
+                MatchupThreat::EarlyAllIn
+            } else if op.frontline >= 3 {
+                MatchupThreat::FrontlineTank
+            } else if op.engage >= 3 && op.cc >= 2 {
+                MatchupThreat::HardEngageCc
+            } else if op.late == 3 {
+                MatchupThreat::ScalingCarry
+            } else {
+                MatchupThreat::EvenSkill
+            };
+            MatchupBrief {
+                opponent,
+                ally_partner,
+                enemy_partner,
+                threat,
+                range_disadvantage: op.range > my_prof.range + 1,
+                enemy_early_stronger: op.early > my_prof.early,
+            }
+        });
 
         // --- 1. Quantitative 5-Enemy Threat Vector ---
         let mut armor_raw = 0i32;
@@ -1262,8 +1716,12 @@ impl Draft {
         let mut sec_tree_override: Option<u32> = None;
         let mut preferred_third = base_spec.preferred_third;
         let mut sample_boot: Option<u32> = None;
-        let (core_ids, core_reason) = if let Some(obs) =
-            core_sample.and_then(|s| s.get(champ_id, role)).filter(|o| {
+        let (core_ids, core_reason) = if let Some(obs) = (effective_variant
+            == BuildVariant::Primary)
+            .then_some(core_sample)
+            .flatten()
+            .and_then(|s| s.get(champ_id, role))
+            .filter(|o| {
                 o.games >= 5 && item_info(o.item1).is_some() && item_info(o.item2).is_some()
             }) {
             observed_games = obs.games;
@@ -1364,6 +1822,7 @@ impl Draft {
                 base_spec.archetype,
                 BuildArchetype::AdBruiser
                     | BuildArchetype::AdJuggernaut
+                    | BuildArchetype::ApBruiser
                     | BuildArchetype::TankArmor
             )
         {
@@ -1387,7 +1846,13 @@ impl Draft {
         if threats.healing >= 44
             && let Some(healer) = threats.top_healer
         {
-            let gw_id = if base_spec.archetype.is_ap()
+            let healer_is_ad = champion_profile(healer).ad >= 60;
+            let gw_id = if base_spec.archetype == BuildArchetype::ApBruiser
+                && (base_spec.kit_flags & KIT_MELEE) != 0
+                && healer_is_ad
+            {
+                3076 // Bramble Vest (800g) — better on frontline melee AP bruisers vs AD healers
+            } else if base_spec.archetype.is_ap()
                 || base_spec.archetype == BuildArchetype::Enchanter
             {
                 3916 // Oblivion Orb (800g)
@@ -1618,10 +2083,12 @@ impl Draft {
                 }
             }
 
-            // Anti-Crit & Anti-AS for Tanks / Juggernauts
+            // Anti-Crit & Anti-AS for Tanks / Juggernauts / Melee AP Bruisers
             if threats.crit_auto >= 55
                 && (base_spec.archetype.is_tank()
-                    || base_spec.archetype == BuildArchetype::AdJuggernaut)
+                    || base_spec.archetype == BuildArchetype::AdJuggernaut
+                    || (base_spec.archetype == BuildArchetype::ApBruiser
+                        && (base_spec.kit_flags & KIT_MELEE) != 0))
             {
                 let crit_e = threats.top_crit.unwrap_or(enemies[0]);
                 if (m.traits & IT_ANTI_CRIT) != 0 {
@@ -1684,6 +2151,70 @@ impl Draft {
             if (base_spec.kit_flags & KIT_SELF_HEALER) != 0 && (m.traits & IT_SELF_HEAL_AMP) != 0 {
                 score += 10;
             }
+            // Both-teams synergy scoring: allied Enchanter, AP carry MR shred, AD shred, solo frontline
+            if !mp_cov
+                && threats.armor_stack >= 42
+                && (m.id == 8010 || m.id == 8020)
+                && let Some(ap_ally) = ally_ap_carry
+            {
+                let bonus = 26;
+                score += bonus;
+                if bonus > best_weight {
+                    best_weight = bonus;
+                    kind = BuildSlotKind::MagicPen;
+                    reason = BuildReason::TeamMrShred(ap_ally);
+                }
+            }
+            if let Some(enc) = ally_enchanter
+                && m.id == 3065
+                && (m.traits & IT_SELF_HEAL_AMP) != 0
+                && threats.ap_share >= 30
+                && (base_spec.archetype.is_tank()
+                    || matches!(
+                        base_spec.archetype,
+                        BuildArchetype::AdBruiser
+                            | BuildArchetype::AdJuggernaut
+                            | BuildArchetype::ApBruiser
+                    ))
+            {
+                let bonus = 24;
+                score += bonus;
+                if bonus > best_weight {
+                    best_weight = bonus;
+                    kind = BuildSlotKind::AntiAp;
+                    reason = BuildReason::AllyEnchanterSynergy(enc);
+                }
+            }
+            if ally_frontline_thin
+                && slot_num >= 1
+                && (m.traits & IT_DEFENSIVE) != 0
+                && matches!(
+                    base_spec.archetype,
+                    BuildArchetype::AdBruiser
+                        | BuildArchetype::AdJuggernaut
+                        | BuildArchetype::ApBruiser
+                )
+            {
+                let mut bonus = 18;
+                if m.id == 6665 && threats.ad_share >= 35 && threats.ap_share >= 35 {
+                    bonus += 10; // Jak'Sho excels vs mixed damage when acting as primary frontline
+                }
+                score += bonus;
+                if bonus > best_weight {
+                    best_weight = bonus;
+                    kind = BuildSlotKind::AntiDive;
+                    reason = BuildReason::SoloFrontlineDefense;
+                }
+            }
+            if !ap_cov && threats.armor_stack >= 42 && ally_profile.ad_pct >= 62 && m.id == 3071 {
+                let bonus = 16;
+                score += bonus;
+                if bonus > best_weight {
+                    kind = BuildSlotKind::ArmorPen;
+                    reason = BuildReason::TeamArmorShred;
+                }
+            }
+
             // Avoid stacking pure AD crit items on hybrid AP Kai'Sa if better hybrid options exist
             if is_kaisa && m.id == 3085 {
                 score -= 10;
@@ -1700,6 +2231,8 @@ impl Draft {
                     m.id,
                     base_spec.archetype,
                     base_spec.kit_flags,
+                    preferred_third,
+                    base_spec.preferred_pool,
                     &used_ids,
                     used_groups,
                 ) || item_info(m.id).is_none()
@@ -1752,6 +2285,8 @@ impl Draft {
                 m.id,
                 base_spec.archetype,
                 base_spec.kit_flags,
+                preferred_third,
+                base_spec.preferred_pool,
                 &used_ids,
                 core_groups,
             ) || item_info(m.id).is_none()
@@ -1823,9 +2358,13 @@ impl Draft {
             }
         } else if role == Role::Support {
             3865 // World Atlas
-        } else if base_spec.archetype.is_tank()
-            || ((base_spec.kit_flags & KIT_MELEE) != 0 && laner_is_poke)
+        } else if (base_spec.kit_flags & KIT_MELEE) != 0 && laner_is_poke {
+            1054 // Doran's Shield vs poke
+        } else if let Some(st) = base_spec.preferred_starter
+            && matches!(st, 1054..=1056)
         {
+            st
+        } else if base_spec.archetype.is_tank() {
             1054 // Doran's Shield
         } else if base_spec.archetype.is_ap() || base_spec.archetype == BuildArchetype::Enchanter {
             1056 // Doran's Ring
@@ -1906,6 +2445,10 @@ impl Draft {
             summoners,
             rune_page,
             knockup_note,
+            skill_order,
+            variant: effective_variant,
+            variant_labels,
+            matchup,
         }
     }
 }

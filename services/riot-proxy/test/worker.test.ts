@@ -346,6 +346,7 @@ test("profile-icon endpoint validates id, proxies PNG from Data Dragon, and cach
   );
   assert.equal(second.status, 200);
   assert.equal(second.headers.get("x-cache"), "HIT");
+  assert.equal(iconCalls, 1);
 });
 
 test("item-icon endpoint validates id, proxies PNG from Data Dragon, and caches", async () => {
@@ -399,4 +400,117 @@ test("item-icon endpoint validates id, proxies PNG from Data Dragon, and caches"
   );
   assert.equal(second.status, 200);
   assert.equal(second.headers.get("x-cache"), "HIT");
+});
+
+test("meta-builds endpoint outputs SHA-256 CHERCIO_BUILDS2 pack, filters remakes, and caches", async () => {
+  const { ctx, pending } = makeCtx();
+  const cache = makeMemoryCache();
+  let riotCalls = 0;
+
+  const makeParticipant = (
+    cid: number,
+    pos: string,
+    items: number[],
+    ks: number,
+    sec: number,
+    win: boolean,
+    earlySurrender = false,
+  ) => ({
+    championId: cid,
+    teamPosition: pos,
+    win,
+    gameEndedInEarlySurrender: earlySurrender,
+    item0: items[0] ?? 0,
+    item1: items[1] ?? 0,
+    item2: items[2] ?? 0,
+    item3: items[3] ?? 0,
+    item4: items[4] ?? 0,
+    item5: items[5] ?? 0,
+    perks: { styles: [{ style: 8000, selections: [{ perk: ks }] }, { style: sec }] },
+  });
+
+  const fakeFetch: typeof fetch = async (input) => {
+    riotCalls += 1;
+    const url = String(input);
+    if (url.includes("/challengerleagues/")) {
+      return Response.json({ entries: [{ puuid: "p1", leaguePoints: 1200 }] });
+    }
+    if (url.includes("/matches/by-puuid/p1/ids")) {
+      return Response.json(["EUW1_10", "EUW1_11"]);
+    }
+    if (url.endsWith("/matches/EUW1_10")) {
+      return Response.json({
+        metadata: { matchId: "EUW1_10" },
+        info: {
+          queueId: 420,
+          mapId: 11,
+          gameDuration: 1850,
+          gameVersion: "16.24.1.2",
+          participants: [
+            makeParticipant(91, "JUNGLE", [3179, 6699, 2520, 3009, 0, 0], 8021, 8300, true),
+            makeParticipant(91, "MIDDLE", [6698, 3142, 6694, 3158, 0, 0], 8112, 8200, false),
+            makeParticipant(145, "BOTTOM", [6672, 3124, 3115, 3006, 0, 0], 8008, 8300, true),
+            makeParticipant(86, "TOP", [6631, 3046, 3742, 3047, 0, 0], 8010, 8200, true),
+            makeParticipant(103, "MIDDLE", [3118, 4645, 3089, 3020, 0, 0], 8112, 8200, true),
+            makeParticipant(117, "UTILITY", [6617, 3504, 6621, 3158, 0, 0], 8214, 8400, true),
+            makeParticipant(516, "TOP", [3068, 2502, 6665, 3047, 0, 0], 8437, 8300, false),
+            makeParticipant(64, "JUNGLE", [6692, 3071, 6333, 3047, 0, 0], 8010, 8300, false),
+            makeParticipant(51, "BOTTOM", [6676, 3031, 2523, 3006, 0, 0], 8021, 8200, false),
+            makeParticipant(497, "UTILITY", [3190, 3050, 3107, 3047, 0, 0], 8465, 8300, false),
+          ],
+        },
+      });
+    }
+    if (url.endsWith("/matches/EUW1_11")) {
+      return Response.json({
+        metadata: { matchId: "EUW1_11" },
+        info: {
+          queueId: 420,
+          mapId: 11,
+          gameDuration: 950,
+          gameVersion: "16.24.1.2",
+          participants: Array.from({ length: 10 }, (_, idx) =>
+            makeParticipant(100 + idx, "TOP", [6672, 3124], 8008, 8300, false, idx === 0),
+          ),
+        },
+      });
+    }
+    return new Response("not found", { status: 404 });
+  };
+
+  const first = await handleRequest(
+    new Request("https://proxy.example/api/v1/meta-builds?platform=EUW1"),
+    TEST_ENV,
+    ctx,
+    fakeFetch,
+    cache,
+  );
+  await Promise.all(pending);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("x-cache"), "MISS");
+  const text = await first.text();
+  const nl = text.indexOf("\n");
+  const digest = text.slice(0, nl);
+  const body = text.slice(nl + 1);
+  assert.equal(digest.length, 64);
+  assert.ok(body.startsWith("CHERCIO_BUILDS2 16.24 EUROPE 1\n"));
+  assert.ok(body.includes("91 1 1 3179 6699 2520 3009 8021 8300\n"));
+  assert.ok(body.includes("91 2 1 6698 3142 6694 3158 8112 8200\n"));
+  const hashBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
+  const expected = Array.from(new Uint8Array(hashBytes), (b) => b.toString(16).padStart(2, "0")).join("");
+  assert.equal(digest, expected);
+
+  const callsAfterMiss = riotCalls;
+  const second = await handleRequest(
+    new Request("https://proxy.example/api/v1/meta-builds?platform=EUW1"),
+    TEST_ENV,
+    ctx,
+    async () => {
+      throw new Error("Should hit edge cache");
+    },
+    cache,
+  );
+  assert.equal(second.status, 200);
+  assert.equal(second.headers.get("x-cache"), "HIT");
+  assert.equal(riotCalls, callsAfterMiss);
 });

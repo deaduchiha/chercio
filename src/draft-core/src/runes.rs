@@ -208,7 +208,9 @@ pub fn recommend_rune_page(
             };
             let r3 = if matches!(
                 arch,
-                BuildArchetype::AdBruiser | BuildArchetype::AdJuggernaut
+                BuildArchetype::AdBruiser
+                    | BuildArchetype::AdJuggernaut
+                    | BuildArchetype::ApBruiser
             ) || matches!(key, 157 | 777 | 23)
             {
                 8299 // Last Stand
@@ -412,7 +414,16 @@ pub fn recommend_rune_page(
                 }
             }
             // Bruisers / Fighters
-            (8000, _) => (8400, 8473, 8451), // Bone Plating + Overgrowth
+            (8000, _) => {
+                let s2 = if (kit_flags & crate::builds::KIT_SELF_HEALER) != 0
+                    || matches!(key, 875 | 98 | 799)
+                {
+                    8453 // Revitalize (amps W shields & omnivamp/sustain)
+                } else {
+                    8451 // Overgrowth
+                };
+                (8400, 8473, s2)
+            }
             // Ahri & Domination mages
             (8100, _) if !manaless => (8200, 8226, 8210), // Manaflow Band + Transcendence
             (8100, _) => (8400, 8444, 8451), // Manaless assassin -> Second Wind + Overgrowth
@@ -436,16 +447,22 @@ pub fn recommend_rune_page(
         && matches!(role, Role::Top | Role::Mid)
         && (melee || matches!(arch, BuildArchetype::ApBurst | BuildArchetype::AdAssassin))
     {
+        let resolve_s2 =
+            if (kit_flags & crate::builds::KIT_SELF_HEALER) != 0 || matches!(key, 875 | 98 | 799) {
+                8453 // Revitalize
+            } else {
+                8451 // Overgrowth
+            };
         if laner_is_poke && let Some(e) = enemy_laner {
             sec_tree = 8400;
             s1 = 8444; // Second Wind
-            s2 = 8451; // Overgrowth
+            s2 = resolve_s2;
             adapted = true;
             reason = RunePageReason::ResolveSecondWindVsPoke(e);
         } else if laner_is_burst && let Some(e) = enemy_laner {
             sec_tree = 8400;
             s1 = 8473; // Bone Plating
-            s2 = 8451; // Overgrowth
+            s2 = resolve_s2;
             adapted = true;
             reason = RunePageReason::ResolveBonePlatingVsBurst(e);
         }

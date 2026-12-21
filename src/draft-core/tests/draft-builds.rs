@@ -329,3 +329,135 @@ fn all_173_champions_in_jungle_and_support_get_correct_starters_and_runes() {
         assert_rune_page_legal(&sup.rune_page, id);
     }
 }
+
+#[test]
+fn skill_orders_alternate_variants_and_matchup_brief_are_valid() {
+    let draft = Draft::example();
+    for (id, champ) in CHAMPIONS.iter().enumerate() {
+        for role in ROLES {
+            let sk = draft_core::champion_skill_order(id, role);
+            let mut max_sorted = sk.max_order;
+            max_sorted.sort_unstable();
+            assert_eq!(
+                max_sorted,
+                ['E', 'Q', 'W'],
+                "Invalid max order for {} ({role:?})",
+                champ.en
+            );
+            let mut start_sorted = sk.start;
+            start_sorted.sort_unstable();
+            assert_eq!(
+                start_sorted,
+                ['E', 'Q', 'W'],
+                "Invalid start order for {} ({role:?})",
+                champ.en
+            );
+
+            if draft_core::champion_alternate_variant(id, role).is_some() {
+                let alt = draft.recommend_build_variant(
+                    true,
+                    role,
+                    id,
+                    draft_core::BuildVariant::Alternate,
+                    None,
+                );
+                assert_eq!(alt.variant, draft_core::BuildVariant::Alternate);
+                assert!(alt.variant_labels.is_some());
+                assert!(item_info(alt.starter).is_some());
+                assert_rune_page_legal(&alt.rune_page, id);
+                let spec = draft_core::champion_alternate_variant(id, role).unwrap().2;
+                let mut seen_groups = 0u16;
+                let mut seen_ids = Vec::new();
+                for &iid in alt.core.iter().chain(alt.situational.iter()).map(|x| &x.id) {
+                    assert!(
+                        item_info(iid).is_some(),
+                        "Invalid alt item {iid} for {} ({role:?})",
+                        champ.en
+                    );
+                    assert!(
+                        !seen_ids.contains(&iid),
+                        "Duplicate alt item {iid} for {} ({role:?})",
+                        champ.en
+                    );
+                    seen_ids.push(iid);
+                    if let Some(m) = item_meta(iid) {
+                        assert_eq!(
+                            seen_groups & m.groups,
+                            0,
+                            "Unique group conflict on alt item {iid} for {} ({role:?})",
+                            champ.en
+                        );
+                        seen_groups |= m.groups;
+                        if (spec.kit_flags & KIT_MANALESS) != 0 {
+                            assert_eq!(
+                                m.traits & IT_MANA,
+                                0,
+                                "Manaless alt item {iid} for {} ({role:?})",
+                                champ.en
+                            );
+                        }
+                        if (spec.kit_flags & draft_core::KIT_MELEE) != 0 {
+                            assert_eq!(m.traits & IT_RANGED_ONLY, 0);
+                        } else {
+                            assert_eq!(m.traits & IT_MELEE_ONLY, 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Talon Jungle max order is W > Q > E
+    let talon = index(91).unwrap();
+    assert_eq!(
+        draft_core::champion_skill_order(talon, Role::Jungle).max_order,
+        ['W', 'Q', 'E']
+    );
+
+    // MatchupBrief detects HeavyPoke (Garen vs Teemo) and Bot 2v2 partners
+    let mut poke_draft = Draft::default();
+    poke_draft.set_pick(Role::Top.slot(false), index(17)); // Teemo
+    let gb = poke_draft.recommend_build(true, Role::Top, index(86).unwrap(), None);
+    let m = gb.matchup.expect("Expected matchup brief");
+    assert_eq!(m.opponent, index(17).unwrap());
+    assert_eq!(m.threat, draft_core::MatchupThreat::HeavyPoke);
+
+    let bot_b = draft.recommend_build(true, Role::Bottom, index(145).unwrap(), None);
+    let bm = bot_b.matchup.expect("Expected Bot 2v2 matchup brief");
+    assert_eq!(bm.ally_partner, index(117)); // Lulu
+    assert_eq!(bm.enemy_partner, index(497)); // Rakan
+}
+
+#[test]
+fn mordekaiser_top_reads_both_blue_and_red_teams() {
+    // Blue: Mordekaiser, Vi, Ahri, _, Lulu  |  Red: Ornn, Lee Sin, Orianna, Caitlyn, Rakan
+    let mut draft = Draft::example();
+    let morde = index(82).unwrap();
+    draft.set_pick(Role::Top.slot(true), Some(morde));
+
+    let b = draft.recommend_build(true, Role::Top, morde, None);
+    assert_eq!(b.starter, 1054); // Doran's Shield
+    assert_eq!(b.core[0].id, 3116); // Rylai's Crystal Scepter
+    assert_eq!(b.core[1].id, 4633); // Riftmaker
+    assert_eq!(b.boots.id, 3047); // Plated Steelcaps
+    assert!(b.knockup_note.is_some());
+    assert_eq!(b.situational[0].id, 6653); // Liandry's Torment
+
+    let sit_ids: Vec<u32> = b.situational.iter().map(|i| i.id).collect();
+    // Must pick true AP juggernaut / both-team items, never glass-cannon mage items
+    assert!(
+        sit_ids.iter().any(|id| matches!(id, 8010 | 6665 | 3065)),
+        "Expected Bloodletter's/Jak'Sho/Spirit Visage in {sit_ids:?}"
+    );
+    for glass in [3089, 3135, 4645] {
+        assert!(
+            !sit_ids.contains(&glass),
+            "Mordekaiser must not build glass-cannon mage item {glass} (got {sit_ids:?})"
+        );
+    }
+
+    assert_eq!(b.rune_page.primary[0], 8010); // Conqueror
+    assert!(b.rune_page.primary.contains(&8299)); // Last Stand
+    assert!(b.rune_page.secondary.contains(&8453)); // Revitalize
+    assert_eq!(b.skill_order.max_order, ['Q', 'E', 'W']);
+}

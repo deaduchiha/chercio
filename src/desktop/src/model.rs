@@ -1,8 +1,8 @@
 use draft_core::{
-    ANTI_DIVE, AOE_WOMBO, BLIND_SAFE, BanSuggestion, Bans, CHAMPIONS, Champion, CompArchetype,
-    CompDelta, CoreBuildSample, DamageKind, Draft, DraftFilter, DraftPick, ENCHANTER, HYPERCARRY,
-    KNOCKUP, MatchBuild, NO_BANS, POKE, Role, SPLIT_PUSH, Sample, TANK_SHRED, TeamProfile, WinPlan,
-    champion_profile,
+    ANTI_DIVE, AOE_WOMBO, BLIND_SAFE, BanSuggestion, Bans, BuildVariant, CHAMPIONS, Champion,
+    CompArchetype, CompDelta, CoreBuildSample, DamageKind, Draft, DraftFilter, DraftPick,
+    ENCHANTER, HYPERCARRY, KNOCKUP, MatchBuild, NO_BANS, POKE, Role, SPLIT_PUSH, Sample,
+    TANK_SHRED, TeamProfile, WinPlan, champion_profile, item_info, rune_info, rune_tree_info,
 };
 
 fn normalize_query(text: &str) -> String {
@@ -161,6 +161,10 @@ pub enum Action {
     SetFilter(DraftFilter),
     SetRightTab(DraftRightTab),
     InspectBuild(usize),
+    SetBuildRole(Role),
+    SetBuildVariant(BuildVariant),
+    ToggleCompare(usize),
+    ClearCompare,
     Settings,
     Expand(usize),
     Resize,
@@ -178,7 +182,11 @@ pub struct Board {
     pub filter: DraftFilter,
     pub right_tab: DraftRightTab,
     pub build_champ: Option<usize>,
+    pub build_role_override: Option<Role>,
+    pub build_variant: BuildVariant,
     pub active_build: Option<MatchBuild>,
+    pub my_pool: Vec<usize>,
+    pub compare_ids: Vec<usize>,
     pub blue: bool,
     pub theme: ThemeMode,
     pub settings: bool,
@@ -222,7 +230,11 @@ impl Board {
             filter,
             right_tab: DraftRightTab::Picks,
             build_champ: None,
+            build_role_override: None,
+            build_variant: BuildVariant::Primary,
             active_build,
+            my_pool: Vec::new(),
+            compare_ids: Vec::new(),
             role,
             sample,
             core_sample,
@@ -319,20 +331,109 @@ impl Board {
             top_picks.join(" · ")
         )
     }
+    pub fn set_core_sample(&mut self, sample: CoreBuildSample) {
+        self.core_sample = Some(sample);
+        self.recompute_build();
+    }
+    pub fn set_my_pool_keys(&mut self, keys: &[u16]) {
+        let mut pool = Vec::new();
+        for &key in keys {
+            if let Some(id) = draft_core::index(key)
+                && !pool.contains(&id)
+            {
+                pool.push(id);
+            }
+        }
+        self.my_pool = pool;
+        if self.my_pool.is_empty() && self.filter == DraftFilter::MyPool {
+            self.filter = DraftFilter::BestFit;
+        }
+        self.recompute();
+    }
+    pub fn copy_build_text(&self) -> Option<String> {
+        let b = self.active_build.as_ref()?;
+        let role_name = match b.role {
+            Role::Top => "Top",
+            Role::Jungle => "Jungle",
+            Role::Mid => "Mid",
+            Role::Bottom => "Bottom",
+            Role::Support => "Support",
+        };
+        let variant_tag = b
+            .variant_labels
+            .map(|(p, a)| {
+                format!(
+                    " ({})",
+                    if b.variant == BuildVariant::Alternate {
+                        a
+                    } else {
+                        p
+                    }
+                )
+            })
+            .unwrap_or_default();
+        let starter = item_info(b.starter).map_or("Starter", |i| i.name);
+        let item_name = |id: u32| item_info(id).map_or("Item", |i| i.name);
+        let mut path = vec![
+            item_name(b.core[0].id),
+            item_name(b.core[1].id),
+            item_name(b.boots.id),
+        ];
+        for s in &b.situational {
+            path.push(item_name(s.id));
+        }
+        let rp = &b.rune_page;
+        let prim_tree = rune_tree_info(rp.primary_tree).map_or("Primary", |t| t.name);
+        let sec_tree = rune_tree_info(rp.secondary_tree).map_or("Secondary", |t| t.name);
+        let rname = |id: u32| rune_info(id).map_or("Rune", |r| r.name);
+        let prim_runes = rp
+            .primary
+            .iter()
+            .map(|&id| rname(id))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let sec_runes = rp
+            .secondary
+            .iter()
+            .map(|&id| rname(id))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let sk = b.skill_order;
+        Some(format!(
+            "Chercio Build (16.24.1) — {} {role_name}{variant_tag}\nStart: {starter} | Summoners: {} + {}\nSkills: {} > {} > {} (Lv1-3: {} · {} · {})\nRunes: {prim_tree} ({prim_runes}) / {sec_tree} ({sec_runes}) | Shards: {} / {} / {}\nItems: {} ({}g)",
+            CHAMPIONS[b.champ_id].en,
+            b.summoners[0].label(),
+            b.summoners[1].label(),
+            sk.max_order[0],
+            sk.max_order[1],
+            sk.max_order[2],
+            sk.start[0],
+            sk.start[1],
+            sk.start[2],
+            rp.shards.0.label(),
+            rp.shards.1.label(),
+            rp.shards.2.label(),
+            path.join(" → "),
+            b.total_gold,
+        ))
+    }
     fn recompute(&mut self) {
         let mask = self.ban_mask();
         self.blue_profile = self.draft.analyze_team(true);
         self.red_profile = self.draft.analyze_team(false);
         self.ban_ideas = self.draft.suggest_bans(self.blue, &mask, 5);
         self.win_plan = self.draft.win_condition(self.blue);
-        self.choices = self.draft.suggest(
+        self.choices = self.draft.suggest_with_pool(
             self.blue,
             self.role,
             &mask,
             self.sample.as_ref(),
             self.filter,
+            &self.my_pool,
             5,
         );
+        self.compare_ids
+            .retain(|id| self.choices.iter().any(|c| c.id == *id));
         self.recompute_build();
     }
     fn recompute_build(&mut self) {
@@ -342,9 +443,17 @@ impl Board {
             .or_else(|| self.draft.picks()[self.target()])
             .or_else(|| self.choices.first().map(|c| c.id));
         self.active_build = champ.map(|id| {
-            let build_role = self.draft.role_of(self.blue, id).unwrap_or(self.role);
-            self.draft
-                .recommend_build(self.blue, build_role, id, self.core_sample.as_ref())
+            let build_role = self
+                .build_role_override
+                .or_else(|| self.draft.role_of(self.blue, id))
+                .unwrap_or(self.role);
+            self.draft.recommend_build_variant(
+                self.blue,
+                build_role,
+                id,
+                self.build_variant,
+                self.core_sample.as_ref(),
+            )
         });
     }
     fn set_ban(&mut self, slot: usize, id: Option<usize>) -> bool {
@@ -382,6 +491,8 @@ impl Board {
                     return;
                 }
                 self.build_champ = None;
+                self.build_role_override = None;
+                self.build_variant = BuildVariant::Primary;
             }
             Open(i) => {
                 self.settings = false;
@@ -429,10 +540,40 @@ impl Board {
             }
             InspectBuild(champ_id) => {
                 if champ_id < CHAMPIONS.len() {
+                    if self.build_champ != Some(champ_id) {
+                        self.build_role_override = None;
+                        self.build_variant = BuildVariant::Primary;
+                    }
                     self.build_champ = Some(champ_id);
                     self.right_tab = DraftRightTab::Build;
                     self.recompute_build();
                 }
+                return;
+            }
+            SetBuildRole(role) => {
+                self.build_role_override = Some(role);
+                self.build_variant = BuildVariant::Primary;
+                self.recompute_build();
+                return;
+            }
+            SetBuildVariant(variant) => {
+                self.build_variant = variant;
+                self.recompute_build();
+                return;
+            }
+            ToggleCompare(id) => {
+                if let Some(pos) = self.compare_ids.iter().position(|&c| c == id) {
+                    self.compare_ids.remove(pos);
+                } else {
+                    if self.compare_ids.len() >= 2 {
+                        self.compare_ids.remove(0);
+                    }
+                    self.compare_ids.push(id);
+                }
+                return;
+            }
+            ClearCompare => {
+                self.compare_ids.clear();
                 return;
             }
             Expand(i) => {
@@ -443,21 +584,29 @@ impl Board {
             Side => {
                 self.blue = !self.blue;
                 self.build_champ = None;
+                self.build_role_override = None;
+                self.build_variant = BuildVariant::Primary;
             }
             Clear => {
                 self.draft = Draft::default();
                 self.bans = [None; 10];
                 self.build_champ = None;
+                self.build_role_override = None;
+                self.build_variant = BuildVariant::Primary;
             }
             ClearBans => self.bans = [None; 10],
             Reset => {
                 self.draft = Draft::example();
                 self.bans = [None; 10];
                 self.build_champ = None;
+                self.build_role_override = None;
+                self.build_variant = BuildVariant::Primary;
             }
             Select(role) => {
                 self.role = role;
                 self.build_champ = None;
+                self.build_role_override = None;
+                self.build_variant = BuildVariant::Primary;
             }
             Pick(id) => {
                 let Some(target) = self.editing else { return };
@@ -470,10 +619,14 @@ impl Board {
                         if (slot < 5) == self.blue {
                             if let Some(champ_id) = id {
                                 self.build_champ = Some(champ_id);
+                                self.build_role_override = None;
+                                self.build_variant = BuildVariant::Primary;
                             } else if let Some(cur) = self.build_champ
                                 && self.draft.role_of(self.blue, cur).is_none()
                             {
                                 self.build_champ = None;
+                                self.build_role_override = None;
+                                self.build_variant = BuildVariant::Primary;
                             }
                         }
                     }
@@ -685,6 +838,56 @@ mod tests {
         let top_build = b.active_build.as_ref().unwrap();
         assert_eq!(top_build.champ_id, index(86).unwrap()); // Garen
         assert_eq!(top_build.role, Role::Top);
+    }
+
+    #[test]
+    fn my_pool_filter_prioritizes_player_champions() {
+        let mut b = Board::new(ThemeMode::Dark, None);
+        let jinx = index(222).unwrap();
+        let kaisa = index(145).unwrap();
+        b.set_my_pool_keys(&[222, 145]);
+        b.apply(SetFilter(DraftFilter::MyPool));
+        assert_eq!(b.choices.len(), 2);
+        assert!(b.choices.iter().all(|c| c.id == jinx || c.id == kaisa));
+
+        b.set_my_pool_keys(&[]);
+        assert_eq!(b.filter, DraftFilter::BestFit);
+    }
+
+    #[test]
+    fn build_role_override_variant_and_compare_work() {
+        let mut b = Board::new(ThemeMode::Dark, None);
+        let talon = index(91).unwrap();
+        b.apply(InspectBuild(talon));
+        assert_eq!(b.active_build.as_ref().unwrap().role, Role::Bottom);
+        b.apply(SetBuildRole(Role::Jungle));
+        assert_eq!(b.active_build.as_ref().unwrap().role, Role::Jungle);
+        assert!(matches!(
+            b.active_build.as_ref().unwrap().starter,
+            1101..=1103
+        ));
+
+        let kaisa = index(145).unwrap();
+        b.apply(InspectBuild(kaisa));
+        assert_eq!(b.build_variant, BuildVariant::Primary);
+        b.apply(SetBuildVariant(BuildVariant::Alternate));
+        assert_eq!(
+            b.active_build.as_ref().unwrap().variant,
+            BuildVariant::Alternate
+        );
+        let summary = b.copy_build_text().unwrap();
+        assert!(summary.contains("Chercio Build (16.24.1)"));
+        assert!(summary.contains("Skills:"));
+
+        let c0 = b.choices[0].id;
+        let c1 = b.choices[1].id;
+        b.apply(ToggleCompare(c0));
+        b.apply(ToggleCompare(c1));
+        assert_eq!(b.compare_ids, vec![c0, c1]);
+        b.apply(ToggleCompare(c0));
+        assert_eq!(b.compare_ids, vec![c1]);
+        b.apply(ClearCompare);
+        assert!(b.compare_ids.is_empty());
     }
 
     #[test]

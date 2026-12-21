@@ -97,7 +97,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         ARCH_CRIT,
         48,
     ), // Lord Dominik's Regards
-    im(3046, 0, IT_CRIT | IT_AS, ARCH_CRIT | ARCH_AD_JUGG, 45), // Phantom Dancer
+    im(3046, 0, IT_CRIT | IT_AS, ARCH_CRIT, 45),               // Phantom Dancer
     im(
         3085,
         0,
@@ -135,13 +135,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         45,
     ), // Immortal Shieldbow
     im(6675, 0, IT_CRIT | IT_AS, ARCH_CRIT, 45),               // Navori Flickerblade
-    im(
-        6676,
-        0,
-        IT_CRIT | IT_AD | IT_LETHALITY,
-        ARCH_CRIT | ARCH_AD_ASSASSIN,
-        48,
-    ), // The Collector
+    im(6676, 0, IT_CRIT | IT_AD | IT_LETHALITY, ARCH_CRIT, 48), // The Collector
     // --- On-Hit / Hybrid / AD Defense ---
     im(
         6672,
@@ -161,7 +155,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         3153,
         0,
         IT_AD | IT_AS | IT_ONHIT | IT_HP_SHRED | IT_SELF_HEAL_AMP,
-        ARCH_ONHIT | ALL_FIGHTER,
+        ARCH_ONHIT,
         52,
     ), // Blade of The Ruined King
     im(
@@ -182,7 +176,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         3115,
         0,
         IT_AP | IT_AS | IT_ONHIT | IT_HYBRID_AP,
-        ARCH_AP_BRUISER | ARCH_AP_ASSASSIN | ARCH_AP_BURN,
+        ARCH_AP_ASSASSIN | ARCH_AP_BURN,
         48,
     ), // Nashor's Tooth
     im(
@@ -200,13 +194,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         40,
     ), // Guardian Angel
     // --- Caster ADC / Lethality / AD Assassin ---
-    im(
-        3004,
-        GRP_TEAR,
-        IT_AD | IT_MANA,
-        ARCH_CASTER_ADC | ARCH_AD_ASSASSIN,
-        50,
-    ), // Manamune
+    im(3004, GRP_TEAR, IT_AD | IT_MANA, ARCH_CASTER_ADC, 50), // Manamune
     im(
         3142,
         0,
@@ -232,7 +220,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         6694,
         GRP_ARMOR_PEN,
         IT_AD | IT_ARMOR_PEN,
-        ARCH_AD_ASSASSIN | ARCH_CASTER_ADC | ARCH_AD_BRUISER,
+        ARCH_AD_ASSASSIN | ARCH_CASTER_ADC,
         48,
     ), // Serylda's Grudge
     im(
@@ -249,7 +237,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         ARCH_AD_ASSASSIN,
         42,
     ), // Edge of Night
-    im(6696, 0, IT_AD | IT_LETHALITY, ARCH_AD_ASSASSIN, 44), // Axiom Arc
+    im(6696, 0, IT_AD | IT_LETHALITY, ARCH_AD_ASSASSIN, 44),  // Axiom Arc
     im(
         6697,
         0,
@@ -257,7 +245,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         ARCH_AD_ASSASSIN,
         45,
     ), // Hubris
-    im(3179, 0, IT_AD | IT_LETHALITY, ARCH_AD_ASSASSIN, 46), // Umbral Glaive
+    im(3179, 0, IT_AD | IT_LETHALITY, ARCH_AD_ASSASSIN, 46),  // Umbral Glaive
     im(
         3156,
         GRP_LIFELINE,
@@ -386,16 +374,10 @@ pub const ITEM_META: &[ItemMeta] = &[
         6653,
         0,
         IT_AP | IT_HP | IT_HP_SHRED,
-        ARCH_AP_BURN | ARCH_AP_BRUISER | ARCH_AP_SUP | ARCH_TANK,
+        ARCH_AP_BURN | ARCH_AP_BRUISER | ARCH_AP_SUP,
         52,
     ), // Liandry's Torment
-    im(
-        4645,
-        0,
-        IT_AP | IT_ANTI_SHIELD,
-        ALL_AP_CARRY | ARCH_AP_BRUISER,
-        52,
-    ), // Shadowflame
+    im(4645, 0, IT_AP | IT_ANTI_SHIELD, ALL_AP_CARRY, 52), // Shadowflame
     im(4646, 0, IT_AP, ARCH_AP_BURST | ARCH_AP_ASSASSIN, 47), // Stormsurge
     im(
         3100,
@@ -432,19 +414,13 @@ pub const ITEM_META: &[ItemMeta] = &[
         ARCH_AP_BURN | ARCH_AP_BRUISER | ARCH_AP_SUP,
         44,
     ), // Rylai's Crystal Scepter
-    im(3089, 0, IT_AP | IT_CAPSTONE, ALL_AP, 56),             // Rabadon's Deathcap
-    im(
-        3135,
-        GRP_MAGIC_PEN,
-        IT_AP | IT_MAGIC_PEN,
-        ALL_AP_CARRY | ARCH_AP_BRUISER,
-        46,
-    ), // Void Staff
+    im(3089, 0, IT_AP | IT_CAPSTONE, ALL_AP_CARRY, 56),    // Rabadon's Deathcap
+    im(3135, GRP_MAGIC_PEN, IT_AP | IT_MAGIC_PEN, ALL_AP_CARRY, 46), // Void Staff
     im(
         3137,
         GRP_MAGIC_PEN,
         IT_AP | IT_MAGIC_PEN | IT_HEAL_SHIELD,
-        ALL_AP_CARRY | ARCH_AP_BRUISER,
+        ALL_AP_CARRY,
         45,
     ), // Cryptbloom
     im(
@@ -452,7 +428,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         GRP_MAGIC_PEN,
         IT_AP | IT_HP | IT_MAGIC_PEN,
         ARCH_AP_BRUISER | ARCH_AP_BURN,
-        44,
+        48,
     ), // Bloodletter's Curse
     im(
         3157,
@@ -511,14 +487,14 @@ pub const ITEM_META: &[ItemMeta] = &[
         3075,
         GRP_ANTI_HEAL,
         IT_HP | IT_ARMOR | IT_ANTI_HEAL,
-        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP,
+        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP | ARCH_AP_BRUISER,
         42,
     ), // Thornmail
     im(
         3143,
         0,
         IT_HP | IT_ARMOR | IT_ANTI_CRIT | IT_DEFENSIVE,
-        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP,
+        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP | ARCH_AP_BRUISER,
         38,
     ), // Randuin's Omen
     im(
@@ -532,14 +508,14 @@ pub const ITEM_META: &[ItemMeta] = &[
         2504,
         0,
         IT_HP | IT_MR | IT_ANTI_AP | IT_DEFENSIVE,
-        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP,
+        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP | ARCH_AP_BRUISER,
         44,
     ), // Kaenic Rookern
     im(
         4401,
         0,
         IT_HP | IT_MR | IT_ANTI_AP | IT_DEFENSIVE,
-        ARCH_TANK | ARCH_AD_JUGG,
+        ARCH_TANK | ARCH_AD_JUGG | ARCH_AP_BRUISER,
         38,
     ), // Force of Nature
     im(
@@ -553,7 +529,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         3742,
         0,
         IT_HP | IT_ARMOR,
-        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP,
+        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP | ARCH_AP_BRUISER,
         40,
     ), // Dead Man's Plate
     im(3083, 0, IT_HP, ARCH_TANK | ARCH_TANK_SUP, 36),       // Warmog's Armor
@@ -561,7 +537,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         8020,
         0,
         IT_HP | IT_MR | IT_ANTI_AP,
-        ARCH_TANK | ARCH_TANK_SUP,
+        ARCH_TANK | ARCH_TANK_SUP | ARCH_AP_BRUISER,
         38,
     ), // Abyssal Mask
     im(
@@ -614,7 +590,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         3146,
         0,
         IT_AP | IT_AD | IT_SELF_HEAL_AMP | IT_HYBRID_AP,
-        ARCH_AP_ASSASSIN | ARCH_AP_BRUISER,
+        ARCH_AP_ASSASSIN,
         49,
     ), // Hextech Gunblade
     im(
@@ -628,7 +604,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         2510,
         GRP_SPELLBLADE,
         IT_AP | IT_HP | IT_AS | IT_HYBRID_AP,
-        ARCH_AP_BRUISER | ARCH_AP_ASSASSIN,
+        ARCH_AP_ASSASSIN,
         49,
     ), // Dusk and Dawn
     im(2520, 0, IT_AD | IT_LETHALITY, ARCH_AD_ASSASSIN, 51),  // Bastionbreaker

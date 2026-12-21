@@ -70,6 +70,26 @@ interface RiotParticipant {
   totalDamageDealtToChampions?: number;
   totalDamageTaken?: number;
   goldEarned?: number;
+  gameEndedInEarlySurrender?: boolean;
+  item0?: number;
+  item1?: number;
+  item2?: number;
+  item3?: number;
+  item4?: number;
+  item5?: number;
+  perks?: {
+    styles?: Array<{
+      style?: number;
+      selections?: Array<{ perk?: number }>;
+    }>;
+  };
+}
+
+interface RiotLeagueList {
+  entries?: Array<{
+    puuid?: string;
+    leaguePoints?: number;
+  }>;
 }
 
 interface RiotTeamObjective {
@@ -90,6 +110,8 @@ interface RiotMatch {
   metadata?: { matchId?: string };
   info?: {
     queueId?: number;
+    mapId?: number;
+    gameVersion?: string;
     gameEndTimestamp?: number;
     gameStartTimestamp?: number;
     gameDuration?: number;
@@ -696,6 +718,237 @@ async function handleItemIcon(
   return response;
 }
 
+const META_TIER2_BOOTS = new Set<number>([3006, 3009, 3020, 3047, 3111, 3158]);
+const META_NON_LEGENDARIES = new Set<number>([
+  1001, 2003, 2010, 2031, 2033, 2055, 2138, 2139, 2140, 2420, 2421, 2422, 2508, 3010, 3011, 3012,
+  3024, 3044, 3051, 3057, 3066, 3067, 3070, 3076, 3077, 3082, 3086, 3108, 3113, 3114, 3123, 3133,
+  3134, 3140, 3144, 3145, 3147, 3155, 3191, 3211, 3340, 3363, 3364, 3801, 3802, 3803, 3865, 3866,
+  3867, 3869, 3870, 3871, 3876, 3877, 3916, 4630, 4632, 4642, 6660, 6670, 6690,
+]);
+
+function isCandidateMetaLegendary(id: number): boolean {
+  return id >= 2000 && id < 10000 && !META_TIER2_BOOTS.has(id) && !META_NON_LEGENDARIES.has(id);
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function addWeighted(map: Map<string, Map<number, number>>, bucket: string, key: number, w: number): void {
+  if (key <= 0) return;
+  let inner = map.get(bucket);
+  if (!inner) {
+    inner = new Map<number, number>();
+    map.set(bucket, inner);
+  }
+  inner.set(key, (inner.get(key) ?? 0) + w);
+}
+
+function pickTopKey(map: Map<string, Map<number, number>>, bucket: string): number {
+  const inner = map.get(bucket);
+  if (!inner) return 0;
+  let bestKey = 0;
+  let bestScore = -1;
+  for (const [k, v] of inner.entries()) {
+    if (v > bestScore || (v === bestScore && k < bestKey)) {
+      bestKey = k;
+      bestScore = v;
+    }
+  }
+  return bestKey;
+}
+
+async function handleMetaBuilds(
+  url: URL,
+  env: WorkerEnv,
+  ctx: ExecutionContext,
+  fetchImpl: typeof fetch,
+  cache: Cache | null,
+): Promise<Response> {
+  const rawPlatform = (url.searchParams.get("platform") ?? "EUW1").trim().toUpperCase();
+  const regional = PLATFORM_REGIONS[rawPlatform];
+  if (!regional) {
+    return jsonResponse({ error: "invalid_platform", message: "Unsupported Riot platform." }, 400);
+  }
+  const cacheKey = new Request(`https://chercio-cache.internal/meta-builds/${regional}`);
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const headers = new Headers(hit.headers);
+      headers.set("x-cache", "HIT");
+      return new Response(hit.body, { status: hit.status, headers });
+    }
+  }
+  const apiKey = env.RIOT_API_KEY?.trim();
+  if (!apiKey) {
+    return jsonResponse(
+      { error: "server_unconfigured", message: "RIOT_API_KEY secret is not set on the proxy." },
+      503,
+    );
+  }
+
+  const platHost = `https://${rawPlatform.toLowerCase()}.api.riotgames.com`;
+  const regHost = `https://${regional}.api.riotgames.com`;
+  const league = await riotFetch<RiotLeagueList>(
+    `${platHost}/lol/league/v4/challengerleagues/by-queue/RANKED_SOLO_5x5`,
+    apiKey,
+    fetchImpl,
+  );
+  const puuids = (league.entries ?? [])
+    .filter((e): e is { puuid: string; leaguePoints?: number } => typeof e.puuid === "string" && e.puuid.length > 0)
+    .sort((a, b) => (b.leaguePoints ?? 0) - (a.leaguePoints ?? 0))
+    .slice(0, 12)
+    .map((e) => e.puuid);
+
+  const matchIdSet = new Set<string>();
+  for (const puuid of puuids) {
+    try {
+      const ids = await riotFetch<string[]>(
+        `${regHost}/lol/match/v5/matches/by-puuid/${encodeURIComponent(puuid)}/ids?queue=420&start=0&count=4`,
+        apiKey,
+        fetchImpl,
+      );
+      if (Array.isArray(ids)) {
+        for (const id of ids) {
+          if (MATCH_ID_RE.test(id)) {
+            matchIdSet.add(id);
+            if (matchIdSet.size >= 24) break;
+          }
+        }
+      }
+    } catch {
+      // Skip individual player errors to keep subrequest budget resilient.
+    }
+    if (matchIdSet.size >= 24) break;
+  }
+
+  const matches: RiotMatch[] = [];
+  for (const mid of matchIdSet) {
+    try {
+      const m = await riotFetch<RiotMatch>(
+        `${regHost}/lol/match/v5/matches/${encodeURIComponent(mid)}`,
+        apiKey,
+        fetchImpl,
+      );
+      matches.push(m);
+    } catch {
+      // Skip transient match fetch errors.
+    }
+  }
+
+  const games = new Map<string, number>();
+  const pairWeights = new Map<string, Map<string, number>>();
+  const thirdWeights = new Map<string, Map<number, number>>();
+  const bootsWeights = new Map<string, Map<number, number>>();
+  const ksWeights = new Map<string, Map<number, number>>();
+  const secWeights = new Map<string, Map<number, number>>();
+
+  const processMatches = (requirePatch: boolean): number => {
+    let validMatches = 0;
+    for (const match of matches) {
+      const info = match.info;
+      const participants = info?.participants;
+      if (!info || !Array.isArray(participants) || participants.length !== 10) continue;
+      if (info.queueId !== 420 || info.mapId !== 11 || (info.gameDuration ?? 0) < 900) continue;
+      if (requirePatch && !String(info.gameVersion ?? "").startsWith("16.24.")) continue;
+      if (participants.some((p) => p.gameEndedInEarlySurrender)) continue;
+      validMatches += 1;
+      for (const p of participants) {
+        const cid = p.championId ?? 0;
+        if (cid <= 0) continue;
+        const pos = roleOrder(normalizePosition(p));
+        if (pos >= 5) continue;
+        const slots = [p.item0 ?? 0, p.item1 ?? 0, p.item2 ?? 0, p.item3 ?? 0, p.item4 ?? 0, p.item5 ?? 0];
+        let boots = 0;
+        const legendaries: number[] = [];
+        for (const iid of slots) {
+          if (META_TIER2_BOOTS.has(iid) && boots === 0) {
+            boots = iid;
+          } else if (isCandidateMetaLegendary(iid) && !legendaries.includes(iid)) {
+            legendaries.push(iid);
+          }
+        }
+        if (legendaries.length < 2) continue;
+        const styles = p.perks?.styles ?? [];
+        const keystone = styles[0]?.selections?.[0]?.perk ?? 0;
+        const secTree = styles[1]?.style ?? 0;
+        // Mild internal tie-break weight (no win-rate uplift claims emitted).
+        const w = 1 + (p.win ? 0.25 : 0);
+        const bucket = `${cid} ${pos}`;
+        games.set(bucket, (games.get(bucket) ?? 0) + 1);
+        const pairKey = `${legendaries[0]} ${legendaries[1]}`;
+        let pw = pairWeights.get(bucket);
+        if (!pw) {
+          pw = new Map<string, number>();
+          pairWeights.set(bucket, pw);
+        }
+        pw.set(pairKey, (pw.get(pairKey) ?? 0) + w);
+        if (legendaries[2]) addWeighted(thirdWeights, bucket, legendaries[2], w);
+        if (boots > 0) addWeighted(bootsWeights, bucket, boots, w);
+        if (keystone > 0) addWeighted(ksWeights, bucket, keystone, w);
+        if (secTree > 0) addWeighted(secWeights, bucket, secTree, w);
+      }
+    }
+    return validMatches;
+  };
+
+  let validMatches = processMatches(true);
+  if (validMatches === 0) {
+    validMatches = processMatches(false);
+  }
+  if (validMatches === 0) {
+    return jsonResponse(
+      { error: "no_matches", message: "No eligible ranked matches returned from Riot API." },
+      502,
+    );
+  }
+
+  const buckets = Array.from(games.keys()).sort((a, b) => {
+    const [ca, ra] = a.split(" ").map(Number);
+    const [cb, rb] = b.split(" ").map(Number);
+    return ca - cb || ra - rb;
+  });
+  const rows = [`CHERCIO_BUILDS2 16.24 ${regional.toUpperCase()} ${validMatches}`];
+  for (const bucket of buckets) {
+    const pw = pairWeights.get(bucket);
+    if (!pw || pw.size === 0) continue;
+    let bestPair = "";
+    let bestScore = -1;
+    for (const [pairKey, score] of pw.entries()) {
+      if (score > bestScore || (score === bestScore && pairKey < bestPair)) {
+        bestPair = pairKey;
+        bestScore = score;
+      }
+    }
+    const g = games.get(bucket) ?? 0;
+    const item3 = pickTopKey(thirdWeights, bucket);
+    const boots = pickTopKey(bootsWeights, bucket);
+    const keystone = pickTopKey(ksWeights, bucket);
+    const secTree = pickTopKey(secWeights, bucket);
+    rows.push(`${bucket} ${g} ${bestPair} ${item3} ${boots} ${keystone} ${secTree}`);
+  }
+  const body = `${rows.join("\n")}\n`;
+  const digest = await sha256Hex(body);
+  const payload = `${digest}\n${body}`;
+
+  const response = new Response(payload, {
+    status: 200,
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "cache-control": "public, max-age=21600",
+      "x-content-type-options": "nosniff",
+      "x-cache": "MISS",
+    },
+  });
+  if (cache) {
+    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  }
+  logEvent({ route: "meta-builds", platform: rawPlatform, regional, validMatches, rows: buckets.length });
+  return response;
+}
+
 export async function handleRequest(
   request: Request,
   env: WorkerEnv,
@@ -725,6 +978,9 @@ export async function handleRequest(
     }
     if (url.pathname === "/api/v1/item-icon") {
       return await handleItemIcon(url, ctx, fetchImpl, cache);
+    }
+    if (url.pathname === "/api/v1/meta-builds") {
+      return await handleMetaBuilds(url, env, ctx, fetchImpl, cache);
     }
     return jsonResponse({ error: "not_found", message: "Unknown endpoint." }, 404);
   } catch (err) {

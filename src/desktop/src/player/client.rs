@@ -219,6 +219,12 @@ fn parse_rank(node: &Json) -> Option<RankEntry> {
     })
 }
 
+pub fn fetch_meta_builds(base_url: &str, platform: Platform) -> Option<String> {
+    let url = format!("{base_url}/api/v1/meta-builds?platform={}", platform.code());
+    let (status, body) = http_get(&url).ok()?;
+    (status == 200 && body.contains("CHERCIO_BUILDS2")).then_some(body)
+}
+
 pub fn fetch_player(
     base_url: &str,
     platform: Platform,

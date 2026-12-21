@@ -11,7 +11,7 @@ fn checksum(data: &str) -> String {
     hex
 }
 
-fn parse(text: &str) -> Option<CoreBuildSample> {
+pub fn parse(text: &str) -> Option<CoreBuildSample> {
     let (digest, body) = text.split_once('\n')?;
     if checksum(body) != digest {
         return None;
@@ -123,6 +123,35 @@ fn read(path: &Path) -> Option<CoreBuildSample> {
         return None;
     }
     parse(&text)
+}
+
+pub fn is_stale(max_age_secs: u64) -> bool {
+    let Some(path) = std::env::home_dir().map(|h| h.join(".chercio/builds.pack")) else {
+        return false;
+    };
+    let Ok(meta) = std::fs::metadata(path) else {
+        return true;
+    };
+    let Ok(modified) = meta.modified() else {
+        return true;
+    };
+    modified
+        .elapsed()
+        .is_ok_and(|age| age.as_secs() >= max_age_secs)
+}
+
+pub fn save_verified(text: &str) -> Option<CoreBuildSample> {
+    let parsed = parse(text)?;
+    let dir = std::env::home_dir()?.join(".chercio");
+    std::fs::create_dir_all(&dir).ok()?;
+    let path = dir.join("builds.pack");
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text.as_bytes()).ok()?;
+    if path.exists() {
+        let _ = std::fs::copy(&path, path.with_extension("previous"));
+    }
+    std::fs::rename(&tmp, &path).ok()?;
+    Some(parsed)
 }
 
 pub fn load() -> Option<CoreBuildSample> {

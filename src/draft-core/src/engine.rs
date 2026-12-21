@@ -13,14 +13,16 @@ pub enum DraftFilter {
     NeedAp,
     NeedEngage,
     TankShred,
+    MyPool,
 }
 
-pub const DRAFT_FILTERS: [DraftFilter; 5] = [
+pub const DRAFT_FILTERS: [DraftFilter; 6] = [
     DraftFilter::BestFit,
     DraftFilter::SafeBlind,
     DraftFilter::NeedAp,
     DraftFilter::NeedEngage,
     DraftFilter::TankShred,
+    DraftFilter::MyPool,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -396,11 +398,26 @@ impl Draft {
         filter: DraftFilter,
         limit: usize,
     ) -> Vec<DraftPick> {
+        self.suggest_with_pool(blue, role, bans, sample, filter, &[], limit)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn suggest_with_pool(
+        &self,
+        blue: bool,
+        role: Role,
+        bans: &Bans,
+        sample: Option<&Sample>,
+        filter: DraftFilter,
+        my_pool: &[usize],
+        limit: usize,
+    ) -> Vec<DraftPick> {
         if limit == 0 {
             return Vec::new();
         }
         let target = role.slot(blue);
         let role_idx = role as usize;
+        let use_pool_filter = filter == DraftFilter::MyPool && !my_pool.is_empty();
         let max_share = CHAMPIONS
             .iter()
             .map(|c| c.rates[role_idx])
@@ -510,11 +527,14 @@ impl Draft {
             if bans[id] || self.picks().contains(&Some(id)) {
                 continue;
             }
+            if use_pool_filter && !my_pool.contains(&id) {
+                continue;
+            }
             let share = champ.rates[role_idx];
             let observed = sample
                 .and_then(|s| s.counts.get(id))
                 .map_or(0, |r| r[role_idx]);
-            if share == 0 && observed < 10 {
+            if !use_pool_filter && share == 0 && observed < 10 {
                 continue;
             }
 
@@ -764,7 +784,7 @@ impl Draft {
                 / 100;
 
             let filtered_fit = match filter {
-                DraftFilter::BestFit => base_fit,
+                DraftFilter::BestFit | DraftFilter::MyPool => base_fit,
                 DraftFilter::SafeBlind => {
                     let safe_rating = if prof.tags.has(BLIND_SAFE) { 92 } else { 32 }
                         + if prof.waveclear >= 2 { 6 } else { 0 };
@@ -867,6 +887,17 @@ impl Draft {
         }
 
         ranked.sort_by_key(|r| (r.0, r.1, r.2));
+        if ranked.is_empty() && use_pool_filter {
+            return self.suggest_with_pool(
+                blue,
+                role,
+                bans,
+                sample,
+                DraftFilter::BestFit,
+                &[],
+                limit,
+            );
+        }
         ranked.into_iter().take(limit).map(|r| r.3).collect()
     }
 

@@ -18,9 +18,10 @@ use crate::{
     },
 };
 use draft_core::{
-    BanReason, BuildReason, BuildSlotKind, CHAMPIONS, CompArchetype, CompWarning, DRAFT_FILTERS,
-    DamageKind, DraftFilter, DraftReason, DraftRisk, EnemyFocus, GamePhase, ROLES, Role,
-    RunePageReason, champion_profile, item_info, rune_info, rune_tree_info,
+    BanReason, BuildReason, BuildSlotKind, BuildVariant, CHAMPIONS, CompArchetype, CompWarning,
+    DRAFT_FILTERS, DamageKind, DraftFilter, DraftReason, DraftRisk, EnemyFocus, GamePhase,
+    MatchupThreat, ROLES, Role, RunePageReason, champion_profile, item_info, rune_info,
+    rune_tree_info,
 };
 use gpui::{prelude::*, *};
 use strings::Label::{self, *};
@@ -46,6 +47,8 @@ pub struct Lab {
     loading_rune_icons: HashSet<u32>,
     animate: bool,
     copied_draft: bool,
+    copied_build: bool,
+    syncing_meta: bool,
     query: String,
     page: usize,
     page_tab: AppPage,
@@ -504,6 +507,9 @@ impl Lab {
             crate::sample::load(),
             crate::builds_pack::load(),
         );
+        if !settings.my_pool.is_empty() {
+            board.set_my_pool_keys(&settings.my_pool);
+        }
         board.settings = open_settings;
         let mut query = String::new();
         let mut player = None;
@@ -540,6 +546,8 @@ impl Lab {
             loading_rune_icons: HashSet::new(),
             animate: false,
             copied_draft: false,
+            copied_build: false,
+            syncing_meta: false,
             focus,
             search_focus,
         };
@@ -547,6 +555,9 @@ impl Lab {
             let (name_ent, _) = this.ensure_player_inputs(window, cx);
             let fh = name_ent.read(cx).focus_handle().clone();
             window.focus(&fh, cx);
+        }
+        if persist && crate::builds_pack::is_stale(6 * 3600) {
+            this.sync_meta_builds(cx);
         }
         this
     }
@@ -692,6 +703,34 @@ impl Lab {
             Some(i) => CHAMPIONS[i].en,
         }
     }
+    fn sync_meta_builds(&mut self, cx: &mut Context<Self>) {
+        if self.syncing_meta {
+            return;
+        }
+        let Some(base_url) = player_client::resolve_proxy_url(self.settings.proxy_url.as_deref())
+        else {
+            return;
+        };
+        let platform = self.settings.default_platform;
+        self.syncing_meta = true;
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
+            let sample = bg
+                .spawn(async move {
+                    let body = player_client::fetch_meta_builds(&base_url, platform)?;
+                    crate::builds_pack::save_verified(&body)
+                })
+                .await;
+            let _ = this.update(cx, |lab, cx| {
+                lab.syncing_meta = false;
+                if let Some(pack) = sample {
+                    lab.board.set_core_sample(pack);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
     fn filter_label(&self, filter: DraftFilter) -> &'static str {
         match filter {
             DraftFilter::BestFit => self.t(FilterBestFit),
@@ -699,6 +738,7 @@ impl Lab {
             DraftFilter::NeedAp => self.t(FilterNeedAp),
             DraftFilter::NeedEngage => self.t(FilterNeedEngage),
             DraftFilter::TankShred => self.t(FilterTankShred),
+            DraftFilter::MyPool => self.t(FilterMyPool),
         }
     }
     fn archetype_label(&self, arch: CompArchetype) -> &'static str {
@@ -870,6 +910,7 @@ impl Lab {
     }
     fn dispatch(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         self.copied_draft = false;
+        self.copied_build = false;
         if action == Action::Resize {
             window.resize(dimensions(window.viewport_size().width >= px(820.)));
         }
@@ -910,7 +951,19 @@ impl Lab {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let p = self.palette();
-        let is_accept = matches!(action, Action::Accept(_));
+        let is_solid = match action {
+            Action::Accept(_) => true,
+            Action::SetFilter(f) => f == self.board.filter,
+            Action::InspectBuild(id) => {
+                self.board.right_tab == DraftRightTab::Build
+                    && self
+                        .board
+                        .active_build
+                        .as_ref()
+                        .is_some_and(|b| b.champ_id == id)
+            }
+            _ => false,
+        };
         let tab_enabled = !self.board.settings;
         row()
             .id(id)
@@ -926,11 +979,11 @@ impl Lab {
             .border_color(rgb(p.border))
             .cursor_pointer()
             .hover(move |s| {
-                s.bg(rgb(if is_accept {
-                    p.accent_hover
+                if is_solid {
+                    s.bg(rgb(p.accent_hover)).border_color(rgb(p.accent_hover))
                 } else {
-                    p.surface_hover
-                }))
+                    s.bg(rgb(p.surface_hover))
+                }
             })
             .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
             .on_click(cx.listener(move |this, _, w, cx| this.dispatch(action, w, cx)))
@@ -1897,6 +1950,14 @@ impl Lab {
             BuildReason::SnowballSwap => "High-tempo swap when ahead".to_owned(),
             BuildReason::TechSwap => "Flex tech alternative".to_owned(),
             BuildReason::ScalingCapstone => "High-value late scaling slot".to_owned(),
+            BuildReason::AllyEnchanterSynergy(id) => {
+                format!("Amps {} shields & healing + MR", self.name(Some(id)))
+            }
+            BuildReason::TeamMrShred(id) => {
+                format!("Shreds MR for {} + team", self.name(Some(id)))
+            }
+            BuildReason::SoloFrontlineDefense => "Frontline durability for team comp".to_owned(),
+            BuildReason::TeamArmorShred => "Shreds armor for allied AD damage".to_owned(),
         }
     }
     fn build_kind_badge(&self, kind: BuildSlotKind) -> &'static str {
@@ -2040,6 +2101,170 @@ impl Lab {
             }
             root = root.child(chips);
         }
+
+        // Role override bar + optional playstyle toggle + Sync meta + Copy build
+        let mut role_bar = row()
+            .p(px(2.))
+            .gap(px(2.))
+            .rounded_md()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(p.border));
+        for role in ROLES {
+            let active = role == build.role;
+            role_bar = role_bar.child(
+                self.button(("brole", role as usize), Action::SetBuildRole(role), cx)
+                    .h(px(24.))
+                    .px(px(6.))
+                    .gap(px(3.))
+                    .rounded_sm()
+                    .text_xs()
+                    .border_color(rgb(if active { p.accent_border } else { p.surface }))
+                    .bg(rgb(if active {
+                        if self.board.theme == ThemeMode::Light {
+                            p.bg
+                        } else {
+                            p.elevated
+                        }
+                    } else {
+                        p.surface
+                    }))
+                    .text_color(rgb(if active { p.accent } else { p.muted }))
+                    .when(active, |d| d.font_weight(FontWeight::MEDIUM))
+                    .child(lane_icon(
+                        role,
+                        10.,
+                        if active { p.accent } else { p.muted },
+                    ))
+                    .when(!compact, |d| d.child(self.role(role))),
+            );
+        }
+        let has_proxy =
+            player_client::resolve_proxy_url(self.settings.proxy_url.as_deref()).is_some();
+        let tab_enabled = !self.board.settings;
+        let copy_build_btn = row()
+            .id("copy-build")
+            .when(tab_enabled, |d| d.tab_index(0))
+            .when(!tab_enabled, |d| d.tab_stop(false))
+            .role(gpui::Role::Button)
+            .cursor_pointer()
+            .h(px(28.))
+            .px(px(8.))
+            .rounded_md()
+            .bg(rgb(if self.copied_build {
+                p.accent_soft
+            } else {
+                p.surface
+            }))
+            .border_1()
+            .border_color(rgb(if self.copied_build {
+                p.accent_border
+            } else {
+                p.border
+            }))
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(if self.copied_build { p.accent } else { p.muted }))
+            .hover(move |s| s.bg(rgb(p.surface_hover)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                if let Some(txt) = this.board.copy_build_text() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(txt));
+                    this.copied_build = true;
+                    cx.notify();
+                }
+            }))
+            .child(self.t(if self.copied_build {
+                CopiedBuildBtn
+            } else {
+                CopyBuildBtn
+            }));
+        let mut build_controls = row()
+            .flex_wrap()
+            .justify_between()
+            .gap(px(6.))
+            .child(role_bar);
+        if let Some((prim_lbl, alt_lbl)) = build.variant_labels {
+            let p_act = build.variant == BuildVariant::Primary;
+            let a_act = build.variant == BuildVariant::Alternate;
+            let v_seg = |id: &'static str,
+                         lbl: &'static str,
+                         active: bool,
+                         target: BuildVariant,
+                         cx: &mut Context<Self>| {
+                self.button(id, Action::SetBuildVariant(target), cx)
+                    .aria_selected(active)
+                    .h(px(24.))
+                    .px(px(7.))
+                    .rounded_sm()
+                    .text_xs()
+                    .border_color(rgb(if active { p.accent_border } else { p.surface }))
+                    .bg(rgb(if active {
+                        if self.board.theme == ThemeMode::Light {
+                            p.bg
+                        } else {
+                            p.elevated
+                        }
+                    } else {
+                        p.surface
+                    }))
+                    .text_color(rgb(if active { p.accent } else { p.muted }))
+                    .when(active, |d| d.font_weight(FontWeight::MEDIUM))
+                    .child(lbl)
+            };
+            build_controls = build_controls.child(
+                row()
+                    .p(px(2.))
+                    .gap(px(2.))
+                    .rounded_md()
+                    .bg(rgb(p.surface))
+                    .border_1()
+                    .border_color(rgb(p.border))
+                    .child(v_seg(
+                        "bvar-primary",
+                        prim_lbl,
+                        p_act,
+                        BuildVariant::Primary,
+                        cx,
+                    ))
+                    .child(v_seg(
+                        "bvar-alt",
+                        alt_lbl,
+                        a_act,
+                        BuildVariant::Alternate,
+                        cx,
+                    )),
+            );
+        }
+        let mut right_actions = row().gap(px(6.));
+        if has_proxy {
+            let syncing = self.syncing_meta;
+            right_actions = right_actions.child(
+                row()
+                    .id("sync-meta-builds")
+                    .when(tab_enabled && !syncing, |d| d.tab_index(0))
+                    .when(!tab_enabled || syncing, |d| d.tab_stop(false))
+                    .role(gpui::Role::Button)
+                    .cursor_pointer()
+                    .h(px(28.))
+                    .px(px(8.))
+                    .rounded_md()
+                    .bg(rgb(p.surface))
+                    .border_1()
+                    .border_color(rgb(p.border))
+                    .text_xs()
+                    .text_color(rgb(p.muted))
+                    .hover(move |s| s.bg(rgb(p.surface_hover)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.sync_meta_builds(cx);
+                        cx.notify();
+                    }))
+                    .child(self.t(if syncing { SyncingMetaBtn } else { SyncMetaBtn })),
+            );
+        }
+        right_actions = right_actions.child(copy_build_btn);
+        build_controls = build_controls.child(right_actions);
+        root = root.child(build_controls);
 
         let source_text = if build.observed_games > 0 {
             format!("Match-V5 · {} games", build.observed_games)
@@ -2218,6 +2443,144 @@ impl Lab {
                 d.child(tr)
             });
         root = root.child(hero);
+
+        // Direct Lane / Jungle Matchup Card (1v1 or Bot/Sup 2v2)
+        if let Some(m) = build.matchup {
+            let (threat_lbl, tip_txt, spark) = match m.threat {
+                MatchupThreat::HeavyPoke => (
+                    "Heavy poke",
+                    "Protect HP before objectives; value sustain runes & starter.",
+                    true,
+                ),
+                MatchupThreat::EarlyAllIn => (
+                    "Early all-in",
+                    "Respect level 2–3 spike and track flash/ignite timers.",
+                    true,
+                ),
+                MatchupThreat::HeavySustain => (
+                    "Heavy sustain",
+                    "Play around anti-heal component before extended skirmishes.",
+                    false,
+                ),
+                MatchupThreat::FrontlineTank => (
+                    "Frontline tank",
+                    "Look for armor/magic pen slot before mid-game dragon fights.",
+                    false,
+                ),
+                MatchupThreat::HardEngageCc => (
+                    "Hard engage",
+                    "Hold spacing/cleanse for enemy primary engage cooldown.",
+                    true,
+                ),
+                MatchupThreat::ScalingCarry => (
+                    "Scaling carry",
+                    "Punish weak early tempo and push plates/river priority.",
+                    false,
+                ),
+                MatchupThreat::EvenSkill => (
+                    "Skill matchup",
+                    "Trade around key cooldowns and wave/camp timing.",
+                    false,
+                ),
+            };
+            let vs_text = if let (Some(ap), Some(ep)) = (m.ally_partner, m.enemy_partner) {
+                format!(
+                    "{} + {} vs {} + {}",
+                    self.name(Some(build.champ_id)),
+                    self.name(Some(ap)),
+                    self.name(Some(m.opponent)),
+                    self.name(Some(ep))
+                )
+            } else {
+                format!(
+                    "{} vs {}",
+                    self.name(Some(build.champ_id)),
+                    self.name(Some(m.opponent))
+                )
+            };
+            let mut tags = row().flex_wrap().gap(px(4.)).child(
+                row()
+                    .gap(px(4.))
+                    .px(px(6.))
+                    .py(px(1.))
+                    .rounded_sm()
+                    .bg(rgb(p.accent_soft))
+                    .text_size(px(10.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(p.text))
+                    .when(spark, |d| d.child(dot(p.brand_spark, 4.)))
+                    .child(threat_lbl),
+            );
+            if m.range_disadvantage {
+                tags = tags.child(
+                    div()
+                        .px(px(5.))
+                        .py(px(1.))
+                        .rounded_sm()
+                        .bg(rgb(p.elevated))
+                        .text_size(px(10.))
+                        .text_color(rgb(p.muted))
+                        .child("Outranged"),
+                );
+            }
+            if m.enemy_early_stronger {
+                tags = tags.child(
+                    div()
+                        .px(px(5.))
+                        .py(px(1.))
+                        .rounded_sm()
+                        .bg(rgb(p.elevated))
+                        .text_size(px(10.))
+                        .text_color(rgb(p.muted))
+                        .child("Respect early"),
+                );
+            }
+            root = root.child(
+                row()
+                    .justify_between()
+                    .gap_2()
+                    .px_3()
+                    .py(px(7.))
+                    .rounded_lg()
+                    .bg(rgb(p.surface))
+                    .border_1()
+                    .border_color(rgb(p.border))
+                    .child(
+                        row()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_2()
+                            .child(self.portrait(m.opponent, 26., cx))
+                            .when_some(m.enemy_partner, |d, ep| d.child(self.portrait(ep, 22., cx)))
+                            .child(
+                                column()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap(px(1.))
+                                    .child(
+                                        row().gap(px(6.)).child(
+                                            div()
+                                                .text_xs()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgb(p.text))
+                                                .child(format!(
+                                                    "{}: {vs_text}",
+                                                    self.t(MatchupTitle)
+                                                )),
+                                        ),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(rgb(p.muted))
+                                            .text_ellipsis()
+                                            .child(tip_txt),
+                                    ),
+                            ),
+                    )
+                    .child(tags),
+            );
+        }
 
         // Visual 6-item build path strip + total gold
         let mut path_ids = vec![build.core[0].id, build.core[1].id, build.boots.id];
@@ -2558,6 +2921,54 @@ impl Lab {
                 ),
         );
 
+        // Skill Max Order strip (e.g., Max W → Q → E  ·  Lv 1–3: W · Q · E)
+        let sk = build.skill_order;
+        let skill_chip = |ch: char, primary: bool| {
+            div()
+                .size(px(20.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_sm()
+                .bg(rgb(if primary { p.accent_fill } else { p.elevated }))
+                .border_1()
+                .border_color(rgb(if primary { p.accent_fill } else { p.border }))
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(if primary { p.accent_text } else { p.text }))
+                .child(ch.to_string())
+        };
+        root = root.child(
+            row()
+                .justify_between()
+                .px_3()
+                .py(px(6.))
+                .rounded_lg()
+                .bg(rgb(p.surface))
+                .border_1()
+                .border_color(rgb(p.border))
+                .child(
+                    row()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(p.muted))
+                                .child(self.t(SkillOrderTitle)),
+                        )
+                        .child(skill_chip(sk.max_order[0], true))
+                        .child(div().text_xs().text_color(rgb(p.muted)).child("→"))
+                        .child(skill_chip(sk.max_order[1], false))
+                        .child(div().text_xs().text_color(rgb(p.muted)).child("→"))
+                        .child(skill_chip(sk.max_order[2], false)),
+                )
+                .child(div().text_xs().text_color(rgb(p.muted)).child(format!(
+                    "Lv 1–3: {} · {} · {}",
+                    sk.start[0], sk.start[1], sk.start[2]
+                ))),
+        );
+
         // 1. Core Items (1-2)
         root = root.child(
             column()
@@ -2749,6 +3160,15 @@ impl Lab {
         let mut filters = row().flex_wrap().gap_1();
         for (fi, &filter) in DRAFT_FILTERS.iter().enumerate() {
             let active = filter == self.board.filter;
+            let text = if filter == DraftFilter::MyPool && !self.board.my_pool.is_empty() {
+                format!(
+                    "{} ({})",
+                    self.filter_label(filter),
+                    self.board.my_pool.len()
+                )
+            } else {
+                self.filter_label(filter).to_owned()
+            };
             filters = filters.child(
                 self.button(("filter", fi), Action::SetFilter(filter), cx)
                     .aria_selected(active)
@@ -2760,10 +3180,124 @@ impl Lab {
                     .bg(rgb(if active { p.accent_fill } else { p.surface }))
                     .text_color(rgb(if active { p.accent_text } else { p.muted }))
                     .when(active, |d| d.font_weight(FontWeight::MEDIUM))
-                    .child(self.filter_label(filter)),
+                    .child(text),
             );
         }
         list = list.child(filters);
+
+        // Side-by-Side Pick Compare card when 2 candidates are selected
+        if self.board.compare_ids.len() == 2 {
+            let a_id = self.board.compare_ids[0];
+            let b_id = self.board.compare_ids[1];
+            if let (Some(pa), Some(pb)) = (
+                self.board.choices.iter().find(|c| c.id == a_id),
+                self.board.choices.iter().find(|c| c.id == b_id),
+            ) {
+                let da = self.board.preview_choice(a_id);
+                let db = self.board.preview_choice(b_id);
+                let mk_col = |pick: &draft_core::DraftPick,
+                              delta: &draft_core::CompDelta,
+                              other_score: u8,
+                              cx: &mut Context<Self>| {
+                    let lead = pick.fit_score >= other_score;
+                    column()
+                        .flex_1()
+                        .min_w_0()
+                        .p_2()
+                        .gap(px(4.))
+                        .rounded_md()
+                        .bg(rgb(p.elevated))
+                        .border_1()
+                        .border_color(rgb(if lead { p.accent_border } else { p.border }))
+                        .child(
+                            row()
+                                .justify_between()
+                                .child(
+                                    row()
+                                        .gap(px(6.))
+                                        .child(self.portrait(pick.id, 26., cx))
+                                        .child(
+                                            div()
+                                                .text_sm()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgb(p.text))
+                                                .child(self.name(Some(pick.id))),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .px(px(6.))
+                                        .py(px(1.))
+                                        .rounded_full()
+                                        .bg(rgb(if lead { p.accent_soft } else { p.surface }))
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(if lead { p.accent } else { p.text }))
+                                        .child(format!("{}", pick.fit_score)),
+                                ),
+                        )
+                        .child(div().text_xs().text_color(rgb(p.muted)).child(format!(
+                            "Comp {} · Cnt {} · Syn {} · Meta {}",
+                            pick.breakdown.comp,
+                            pick.breakdown.counter,
+                            pick.breakdown.synergy,
+                            pick.breakdown.viability
+                        )))
+                        .child(div().text_xs().text_color(rgb(p.text)).child(format!(
+                            "AD {}%→{}% · Front {:+} · Eng {:+}",
+                            delta.ad_before,
+                            delta.ad_after,
+                            delta.frontline_delta,
+                            delta.engage_delta
+                        )))
+                        .child(
+                            self.button(("cmp-pick", pick.id), Action::Accept(pick.id), cx)
+                                .h_7()
+                                .bg(rgb(p.accent_fill))
+                                .border_color(rgb(p.accent_fill))
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(p.accent_text))
+                                .child(format!("Pick {}", self.name(Some(pick.id)))),
+                        )
+                };
+                list = list.child(
+                    column()
+                        .p_2()
+                        .gap_2()
+                        .rounded_lg()
+                        .bg(rgb(p.surface))
+                        .border_1()
+                        .border_color(rgb(p.accent_border))
+                        .child(
+                            row()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.text))
+                                        .child(self.t(CompareTitle)),
+                                )
+                                .child(
+                                    self.button("cmp-clear", Action::ClearCompare, cx)
+                                        .h_6()
+                                        .px_2()
+                                        .text_xs()
+                                        .text_color(rgb(p.muted))
+                                        .child("Clear"),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .gap_2()
+                                .when(compact, |d| d.flex_col())
+                                .child(mk_col(pa, &da, pb.fit_score, cx))
+                                .child(mk_col(pb, &db, pa.fit_score, cx)),
+                        ),
+                );
+            }
+        }
 
         if self.board.choices.is_empty() {
             return list.child(div().text_color(rgb(p.muted)).child(self.t(Label::Empty)));
@@ -2899,7 +3433,20 @@ impl Lab {
                                         .child(
                                             heading(name).when(open && !compact, |d| d.text_xl()),
                                         )
-                                        .child(dmg_badge),
+                                        .child(dmg_badge)
+                                        .when(self.board.my_pool.contains(&pick.id), |d| {
+                                            d.child(
+                                                div()
+                                                    .px(px(5.))
+                                                    .py(px(1.))
+                                                    .rounded_sm()
+                                                    .bg(rgb(p.accent_soft))
+                                                    .text_size(px(10.))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(rgb(p.accent))
+                                                    .child(self.t(PoolBadge)),
+                                            )
+                                        }),
                                 )
                                 .when(!open && !compact, |d| {
                                     if let Some(preview) = top_reason_preview {
@@ -3111,7 +3658,24 @@ impl Lab {
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(p.text))
                                     .child(self.t(ViewBuild)),
-                            ),
+                            )
+                            .child({
+                                let in_cmp = self.board.compare_ids.contains(&pick.id);
+                                self.button(("cmp", pick.id), Action::ToggleCompare(pick.id), cx)
+                                    .aria_selected(in_cmp)
+                                    .h_9()
+                                    .px_3()
+                                    .text_sm()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .border_color(rgb(if in_cmp {
+                                        p.accent_border
+                                    } else {
+                                        p.border
+                                    }))
+                                    .bg(rgb(if in_cmp { p.accent_soft } else { p.surface }))
+                                    .text_color(rgb(if in_cmp { p.accent } else { p.muted }))
+                                    .child(self.t(if in_cmp { ComparingBtn } else { CompareBtn }))
+                            }),
                     );
                 card = card.child(reveal(details, self.animate));
             }
@@ -4381,6 +4945,23 @@ impl Render for Lab {
                     }
                 }
                 match k.key.as_str() {
+                    "1" | "2" | "3" | "4" | "5" | "!" | "@" | "#" | "$" | "%"
+                        if k.modifiers.shift
+                            && this.board.editing.is_none()
+                            && !this.board.settings
+                            && !k.modifiers.control
+                            && !k.modifiers.platform
+                            && !k.modifiers.alt =>
+                    {
+                        let ridx = match k.key.as_str() {
+                            "1" | "!" => 0,
+                            "2" | "@" => 1,
+                            "3" | "#" => 2,
+                            "4" | "$" => 3,
+                            _ => 4,
+                        };
+                        this.dispatch(Action::Select(ROLES[ridx]), w, cx)
+                    }
                     "1" | "2" | "3" | "4" | "5"
                         if this.board.editing.is_none()
                             && !this.board.settings
@@ -4394,6 +4975,45 @@ impl Render for Lab {
                             w,
                             cx,
                         )
+                    }
+                    "b" if this.board.editing.is_none()
+                        && !this.board.settings
+                        && !k.modifiers.control
+                        && !k.modifiers.platform
+                        && !k.modifiers.alt =>
+                    {
+                        let next_tab = if this.board.right_tab == DraftRightTab::Build {
+                            DraftRightTab::Picks
+                        } else {
+                            DraftRightTab::Build
+                        };
+                        this.dispatch(Action::SetRightTab(next_tab), w, cx);
+                    }
+                    "s" if this.board.editing.is_none()
+                        && !this.board.settings
+                        && !k.modifiers.control
+                        && !k.modifiers.platform
+                        && !k.modifiers.alt =>
+                    {
+                        this.dispatch(Action::Side, w, cx);
+                    }
+                    "c" if (k.modifiers.control || k.modifiers.platform)
+                        && this.board.editing.is_none()
+                        && !this.board.settings =>
+                    {
+                        if this.board.right_tab == DraftRightTab::Build {
+                            if let Some(txt) = this.board.copy_build_text() {
+                                cx.write_to_clipboard(ClipboardItem::new_string(txt));
+                                this.copied_build = true;
+                                cx.notify();
+                            }
+                        } else {
+                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                this.board.copy_summary_text(),
+                            ));
+                            this.copied_draft = true;
+                            cx.notify();
+                        }
                     }
                     "escape" => this.dispatch(Action::Cancel, w, cx),
                     "z" if (k.modifiers.control || k.modifiers.platform)
