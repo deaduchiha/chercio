@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"
      role="img" aria-labelledby="title">
   <title id="title">Chercio Rift Split symbol (small size, dark background)</title>
-  <path fill="#F25C2A" d="M 58.5 37.5 L 72 24 H 184 L 232 72 V 94 H 180 L 162 76 H 97 Z"/>
-  <path fill="#F4F4F5" d="M 37.5 58.5 L 76 97 V 162 L 94 180 H 162 L 180 162 H 232 V 184 L 184 232 H 72 L 24 184 V 72 Z"/>
+  <path fill="#ff4d2e" d="M 58.5 37.5 L 72 24 H 184 L 232 72 V 94 H 180 L 162 76 H 97 Z"/>
+  <path fill="#fafafa" d="M 37.5 58.5 L 76 97 V 162 L 94 180 H 162 L 180 162 H 232 V 184 L 184 232 H 72 L 24 184 V 72 Z"/>
 </svg>

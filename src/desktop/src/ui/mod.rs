@@ -1,6 +1,6 @@
 mod player;
 mod portraits;
-use std::{sync::Arc, time::Duration};
+use std::{cell::RefCell, sync::Arc, time::Duration};
 mod strings;
 mod text_input;
 mod theme;
@@ -28,7 +28,7 @@ pub struct Lab {
     board: Board,
     settings: AppSettings,
     persist: bool,
-    icons: Vec<Arc<RenderImage>>,
+    icons: RefCell<Vec<Option<Arc<RenderImage>>>>,
     animate: bool,
     query: String,
     page: usize,
@@ -150,20 +150,47 @@ fn nikzad_mark(size_px: f32, color: u32) -> Div {
         .size_full(),
     )
 }
-fn grid_icon(color: u32) -> Div {
-    let cell = || {
-        div()
-            .size(px(6.))
-            .rounded(px(2.))
-            .border_1()
-            .border_color(rgb(color))
-    };
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(2.))
-        .child(div().flex().gap(px(2.)).child(cell()).child(cell()))
-        .child(div().flex().gap(px(2.)).child(cell()).child(cell()))
+fn settings_icon(color: u32) -> Div {
+    div().size(px(16.)).flex_none().child(
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let cx = bounds.origin.x + px(8.);
+                let cy = bounds.origin.y + px(8.);
+                let circle_path = |r: f32, stroke: f32, segs: usize| {
+                    let mut b = PathBuilder::stroke(px(stroke));
+                    for i in 0..segs {
+                        let a = (i as f32) * std::f32::consts::TAU / (segs as f32);
+                        let p = point(cx + px(r * a.cos()), cy + px(r * a.sin()));
+                        if i == 0 {
+                            b.move_to(p);
+                        } else {
+                            b.line_to(p);
+                        }
+                    }
+                    b.close();
+                    b.build()
+                };
+                if let Ok(outer) = circle_path(4.6, 1.5, 32) {
+                    window.paint_path(outer, rgb(color));
+                }
+                let mut teeth = PathBuilder::stroke(px(2.0));
+                for i in 0..8 {
+                    let a = (i as f32) * std::f32::consts::FRAC_PI_4;
+                    let (cos_a, sin_a) = (a.cos(), a.sin());
+                    teeth.move_to(point(cx + px(4.8 * cos_a), cy + px(4.8 * sin_a)));
+                    teeth.line_to(point(cx + px(7.0 * cos_a), cy + px(7.0 * sin_a)));
+                }
+                if let Ok(path) = teeth.build() {
+                    window.paint_path(path, rgb(color));
+                }
+                if let Ok(hub) = circle_path(2.0, 1.4, 24) {
+                    window.paint_path(hub, rgb(color));
+                }
+            },
+        )
+        .size_full(),
+    )
 }
 fn kbd(text: &'static str, p: Palette) -> Div {
     div()
@@ -300,7 +327,7 @@ impl Lab {
             proxy_input,
             proxy_feedback: None,
             _proxy_subscription: proxy_subscription,
-            icons: portraits::load(cx),
+            icons: RefCell::new(portraits::empty()),
             animate: false,
             focus,
             search_focus,
@@ -474,7 +501,7 @@ impl Lab {
                     p.surface_hover
                 }))
             })
-            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
             .on_click(cx.listener(move |this, _, w, cx| this.dispatch(action, w, cx)))
             .on_key_down(cx.listener(move |this, e: &KeyDownEvent, w, cx| {
                 if matches!(e.keystroke.key.as_str(), "enter" | "space") {
@@ -504,7 +531,7 @@ impl Lab {
             .border_color(rgb(p.border))
             .cursor_pointer()
             .hover(move |s| s.bg(rgb(hover_bg)))
-            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
             .on_click(cx.listener(move |this, _, w, cx| this.dispatch(action, w, cx)))
             .on_key_down(cx.listener(move |this, e: &KeyDownEvent, w, cx| {
                 if matches!(e.keystroke.key.as_str(), "enter" | "space") {
@@ -513,25 +540,33 @@ impl Lab {
                 }
             }))
     }
-    fn portrait(&self, id: usize, edge: f32) -> Div {
+    fn portrait(&self, id: usize, edge: f32, cx: &App) -> Div {
+        let image = portraits::get(&mut self.icons.borrow_mut(), id, cx);
         div()
             .size(px(edge))
             .flex_none()
             .rounded_lg()
             .overflow_hidden()
-            .child(img(self.icons[id].clone()).size_full())
+            .child(img(image).size_full())
     }
     fn team(&self, first: usize, compact: bool, cx: &mut Context<Self>) -> Div {
         let p = self.palette();
-        let (label, color, soft, border_tint) = if first == 0 {
-            (Blue, p.blue, p.blue_soft, p.blue_border)
+        let is_blue = first == 0;
+        let (label, badge_text, color, soft, border_tint) = if is_blue {
+            (Blue, self.t(BlueBadge), p.blue, p.blue_soft, p.blue_border)
         } else {
-            (Red, p.red, p.red_soft, p.red_border)
+            (Red, self.t(RedBadge), p.red, p.red_soft, p.red_border)
         };
-        let count = self.board.draft.picks()[first..first + 5]
-            .iter()
-            .flatten()
-            .count();
+        let picks = self.board.draft.picks();
+        let count = picks[first..first + 5].iter().flatten().count();
+        let pips = row().gap(px(3.)).children((first..first + 5).map(|idx| {
+            let filled = picks[idx].is_some();
+            div()
+                .w(px(8.))
+                .h(px(4.))
+                .rounded_full()
+                .bg(rgb(if filled { color } else { p.border }))
+        }));
         let badge = row()
             .justify_between()
             .child(
@@ -539,18 +574,38 @@ impl Lab {
                     .gap_2()
                     .text_color(rgb(color))
                     .font_weight(FontWeight::MEDIUM)
-                    .child(dot(color, 8.))
+                    .child(
+                        div()
+                            .size(px(18.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .when(is_blue, |d| d.rounded_full())
+                            .when(!is_blue, |d| d.rounded_sm())
+                            .bg(rgb(soft))
+                            .border_1()
+                            .border_color(rgb(border_tint))
+                            .text_xs()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(color))
+                            .child(badge_text),
+                    )
                     .child(self.t(label)),
             )
             .child(
-                div()
-                    .text_sm()
-                    .text_color(rgb(p.muted))
-                    .child(format!("{count}/5")),
+                row().gap_2().child(pips).child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(p.muted))
+                        .child(format!("{count}/5")),
+                ),
             );
         let mut slots = column().when(compact, |d| d.flex_row().gap_1());
         for i in first..first + 5 {
-            let pick = self.board.draft.picks()[i];
+            let pick = picks[i];
+            let is_next =
+                pick.is_none() && is_blue == self.board.blue && ROLES[i % 5] == self.board.role;
             let mut slot = self
                 .button(("slot", i), Action::Open(i), cx)
                 .aria_label(format!(
@@ -565,10 +620,13 @@ impl Lab {
                 .when(compact, |d| d.flex_1().px_0().justify_center())
                 .when(pick.is_none(), |d| {
                     d.bg(rgb(soft)).border_color(rgb(border_tint))
+                })
+                .when(is_next && !compact, |d| {
+                    d.border_l_2().border_color(rgb(p.accent)).shadow_sm()
                 });
             let edge = if compact { 40. } else { 50. };
             slot = slot.child(if let Some(id) = pick {
-                self.portrait(id, edge)
+                self.portrait(id, edge, cx)
             } else {
                 div()
                     .size(px(edge))
@@ -582,12 +640,33 @@ impl Lab {
             if !compact {
                 slot = slot.child(
                     column()
+                        .flex_1()
+                        .min_w_0()
                         .gap_0()
                         .child(
-                            div()
-                                .text_color(rgb(p.muted))
-                                .text_xs()
-                                .child(self.role(ROLES[i % 5])),
+                            row()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .text_color(rgb(p.muted))
+                                        .text_xs()
+                                        .child(self.role(ROLES[i % 5])),
+                                )
+                                .when(is_next, |d| {
+                                    d.child(
+                                        div()
+                                            .px(px(6.))
+                                            .py(px(1.))
+                                            .rounded_sm()
+                                            .bg(rgb(p.accent_soft))
+                                            .border_1()
+                                            .border_color(rgb(p.accent_border))
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgb(p.accent))
+                                            .child(self.t(NextPick)),
+                                    )
+                                }),
                         )
                         .child(
                             div()
@@ -680,6 +759,7 @@ impl Lab {
                             } else {
                                 52.
                             },
+                            cx,
                         ))
                         .child(heading(name).when(open && !compact, |d| d.text_2xl())),
                 )
@@ -930,7 +1010,7 @@ impl Lab {
             .border_1()
             .border_color(rgb(if search_focused { p.accent } else { p.border }))
             .cursor(CursorStyle::IBeam)
-            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, w, cx| {
@@ -1104,7 +1184,7 @@ impl Lab {
                             .text_sm()
                             .text_color(rgb(p.text))
                             .hover(move |s| s.bg(rgb(p.surface_hover)))
-                            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                            .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
                             .on_click(cx.listener(|this, _, w, cx| {
                                 this.query.clear();
                                 this.page = 0;
@@ -1156,7 +1236,7 @@ impl Lab {
                 let mut child = row()
                     .flex_1()
                     .min_w_0()
-                    .child(self.portrait(id, if compact { 34. } else { 48. }))
+                    .child(self.portrait(id, if compact { 34. } else { 48. }, cx))
                     .child(
                         column()
                             .flex_1()
@@ -1354,7 +1434,9 @@ impl Lab {
                                             .text_color(rgb(p.muted))
                                             .cursor_pointer()
                                             .hover(move |s| s.bg(rgb(p.surface_hover)))
-                                            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                            .focus_visible(move |s| {
+                                                s.border_color(rgb(p.accent)).shadow_sm()
+                                            })
                                             .on_click(cx.listener(|this, _, w, cx| {
                                                 this.proxy_input.update(cx, |ti, cx| {
                                                     ti.clear(w, cx);
@@ -1377,6 +1459,8 @@ impl Lab {
         };
 
         let card = column()
+            .tab_group()
+            .tab_stop(false)
             .absolute()
             .top(px(if compact { 52. } else { 68. }))
             .right(px(if compact { 12. } else { 24. }))
@@ -1393,11 +1477,23 @@ impl Lab {
                 row()
                     .justify_between()
                     .child(
-                        div()
-                            .text_base()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(p.text))
-                            .child(self.t(Settings)),
+                        row()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.text))
+                                    .child(self.t(Settings)),
+                            )
+                            .child(kbd(
+                                if cfg!(target_os = "macos") {
+                                    "⌘,"
+                                } else {
+                                    "Ctrl,"
+                                },
+                                p,
+                            )),
                     )
                     .child(
                         self.popover_button("settings-close", Action::Cancel, p.surface_hover, cx)
@@ -1558,7 +1654,7 @@ impl Render for Lab {
                             p.surface_hover
                         }))
                     })
-                    .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                    .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
                     .on_click(cx.listener(move |this, _, w, cx| this.switch_page(target, w, cx)))
                     .on_key_down(cx.listener(move |this, e: &KeyDownEvent, w, cx| {
                         if matches!(e.keystroke.key.as_str(), "enter" | "space") {
@@ -1590,7 +1686,7 @@ impl Render for Lab {
                     .child(
                         row()
                             .gap_2()
-                            .child(brand_mark(24., p.text, p.accent))
+                            .child(brand_mark(24., p.text, p.brand_spark))
                             .child(heading(self.t(Title)).text_xl()),
                     )
                     .when(!compact, |d| d.child(nav_bar)),
@@ -1607,17 +1703,21 @@ impl Render for Lab {
                     .child(
                         self.button("settings", Action::Settings, cx)
                             .aria_label(self.t(Settings))
+                            .aria_selected(self.board.settings)
                             .h_8()
-                            .w_8()
-                            .p_0()
+                            .when(compact, |d| d.w_8().p_0())
+                            .when(!compact, |d| d.px_3().gap_2().text_sm())
                             .when(self.board.settings, |d| {
-                                d.bg(rgb(p.accent_soft)).border_color(rgb(p.accent))
+                                d.bg(rgb(p.accent_soft))
+                                    .border_color(rgb(p.accent))
+                                    .text_color(rgb(p.accent))
                             })
-                            .child(grid_icon(if self.board.settings {
+                            .child(settings_icon(if self.board.settings {
                                 p.accent
                             } else {
                                 p.text
-                            })),
+                            }))
+                            .when(!compact, |d| d.child(self.t(Settings))),
                     ),
             );
         let body = if self.page_tab == AppPage::Player {
@@ -1684,17 +1784,23 @@ impl Render for Lab {
             .when(compact, |d| d.p_3().gap_2().text_size(px(14.)))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
                 let k = &e.keystroke;
-                if (k.modifiers.control || k.modifiers.platform) && !this.board.settings {
-                    match k.key.as_str() {
-                        "1" => {
-                            this.switch_page(AppPage::Draft, w, cx);
-                            return;
+                if k.modifiers.control || k.modifiers.platform {
+                    if matches!(k.key.as_str(), "," | "comma") {
+                        this.dispatch(Action::Settings, w, cx);
+                        return;
+                    }
+                    if !this.board.settings {
+                        match k.key.as_str() {
+                            "1" => {
+                                this.switch_page(AppPage::Draft, w, cx);
+                                return;
+                            }
+                            "2" => {
+                                this.switch_page(AppPage::Player, w, cx);
+                                return;
+                            }
+                            _ => (),
                         }
-                        "2" => {
-                            this.switch_page(AppPage::Player, w, cx);
-                            return;
-                        }
-                        _ => (),
                     }
                 }
                 if this.page_tab == AppPage::Player && !this.board.settings {
@@ -1900,7 +2006,7 @@ impl Render for Lab {
                                 p.surface_hover
                             }))
                         })
-                        .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                        .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
                         .on_click(
                             cx.listener(move |this, _, w, cx| this.switch_page(target, w, cx)),
                         )
@@ -1948,7 +2054,7 @@ impl Render for Lab {
                     .text_sm()
                     .text_color(rgb(p.muted))
                     .child(
-                        row().child(dot(p.accent, 6.)).child(
+                        row().child(dot(p.brand_spark, 6.)).child(
                             self.board
                                 .sample
                                 .as_ref()

@@ -305,16 +305,30 @@ impl Lab {
             state.sync_favorite_rank(&cached);
             state.profile = Some(cached);
             state.matches.clear();
+            state.refreshing = false;
             state.phase = LoadPhase::Ready;
             self.spawn_next_match_batch(req_gen, cx);
             cx.notify();
             return;
         }
 
-        state.phase = LoadPhase::LoadingProfile;
-        state.profile = None;
-        state.matches.clear();
-        state.loading_matches = false;
+        let stale_refresh = refresh
+            && state.profile.as_ref().is_some_and(|p| {
+                p.platform == platform
+                    && p.game_name.eq_ignore_ascii_case(&name)
+                    && p.tag_line.eq_ignore_ascii_case(&tag)
+            });
+
+        if stale_refresh {
+            state.refreshing = true;
+            state.phase = LoadPhase::Ready;
+        } else {
+            state.refreshing = false;
+            state.phase = LoadPhase::LoadingProfile;
+            state.profile = None;
+            state.matches.clear();
+            state.loading_matches = false;
+        }
         cx.notify();
 
         let bg = cx.background_executor().clone();
@@ -331,11 +345,13 @@ impl Lab {
                 if state.request_gen != req_gen {
                     return;
                 }
+                state.refreshing = false;
                 match result {
                     Ok(profile) => {
                         state.put_cached_profile(&profile);
                         state.sync_favorite_rank(&profile);
                         state.profile = Some(profile);
+                        state.matches.clear();
                         state.phase = LoadPhase::Ready;
                         lab.spawn_next_match_batch(req_gen, cx);
                     }
@@ -543,7 +559,7 @@ impl Lab {
         card
     }
 
-    fn match_card(&self, m: &MatchSummary, compact: bool) -> Div {
+    fn match_card(&self, m: &MatchSummary, compact: bool, cx: &App) -> Div {
         let p = self.palette();
         let (bar_color, result_label, result_tint) = if m.remake {
             (p.muted, self.t(RemakeText), p.surface)
@@ -568,7 +584,7 @@ impl Lab {
 
         let portrait_edge = if compact { 38. } else { 44. };
         let avatar = if let Some(idx) = m.champ_idx() {
-            self.portrait(idx, portrait_edge)
+            self.portrait(idx, portrait_edge, cx)
         } else {
             div()
                 .size(px(portrait_edge))
@@ -1507,7 +1523,7 @@ impl Lab {
                     .children(champs.into_iter().map(|c| {
                         let wr = (c.wins * 100).checked_div(c.games).unwrap_or(0);
                         let icon = if let Some(idx) = c.champ_idx {
-                            self.portrait(idx, 32.)
+                            self.portrait(idx, 32., cx)
                         } else {
                             div()
                                 .size(px(32.))
@@ -1625,7 +1641,7 @@ impl Lab {
                 ))),
         );
         for m in &state.matches {
-            matches_col = matches_col.child(self.match_card(m, compact));
+            matches_col = matches_col.child(self.match_card(m, compact, cx));
         }
         if state.loading_matches {
             matches_col = matches_col.child(
@@ -1751,6 +1767,21 @@ impl Lab {
                         .child(if is_fav { "★" } else { "☆" })
                         .child(self.t(if is_fav { FavoritedBtn } else { FavoriteBtn })),
                 )
+                .when(state.refreshing, |d| {
+                    d.child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_md()
+                            .bg(rgb(p.accent_soft))
+                            .border_1()
+                            .border_color(rgb(p.accent_border))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.accent))
+                            .child(self.t(UpdatingTag)),
+                    )
+                })
                 .child(
                     row()
                         .id("player-refresh")
