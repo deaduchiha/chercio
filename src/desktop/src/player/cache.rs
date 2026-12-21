@@ -1,0 +1,400 @@
+use super::{
+    FavoritePlayer, MatchSummary, Platform, client,
+    json::{Json, escape_json_str},
+};
+use crate::model::ThemeMode;
+use sha2::{Digest, Sha256};
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+const MAX_CACHE_BYTES: u64 = 32 * 1024;
+const MAX_SETTINGS_BYTES: u64 = 8 * 1024;
+const MAX_FAVORITES_BYTES: u64 = 16 * 1024;
+pub const MAX_FAVORITES: usize = 12;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppSettings {
+    pub theme: ThemeMode,
+    pub proxy_url: Option<String>,
+    pub default_platform: Platform,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: ThemeMode::Dark,
+            proxy_url: None,
+            default_platform: Platform::Euw1,
+        }
+    }
+}
+
+fn app_dir() -> Option<PathBuf> {
+    Some(std::env::home_dir()?.join(".chercio"))
+}
+
+fn cache_dir() -> Option<PathBuf> {
+    Some(app_dir()?.join("cache/matches"))
+}
+
+fn puuid_tag(puuid: &str) -> String {
+    use std::fmt::Write;
+    let digest = Sha256::digest(puuid.as_bytes());
+    let mut hex = String::with_capacity(12);
+    for byte in &digest[..6] {
+        write!(&mut hex, "{byte:02x}").unwrap();
+    }
+    hex
+}
+
+fn safe_segment(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+fn atomic_write(dir: &Path, path: &Path, body: &str) {
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, body.as_bytes()).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+fn read_capped(path: &Path, cap: u64) -> Option<String> {
+    let mut text = String::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(cap + 1)
+        .read_to_string(&mut text)
+        .ok()?;
+    (text.len() as u64 <= cap).then_some(text)
+}
+
+fn match_path(dir: &Path, regional: &str, match_id: &str, puuid: &str) -> Option<PathBuf> {
+    if !safe_segment(regional) || !safe_segment(match_id) || puuid.is_empty() {
+        return None;
+    }
+    Some(dir.join(format!("{regional}_{match_id}_{}.json", puuid_tag(puuid))))
+}
+
+pub fn serialize_match(m: &MatchSummary) -> String {
+    format!(
+        "{{\"id\":{},\"queueId\":{},\"gameEndMs\":{},\"durationSecs\":{},\"win\":{},\"remake\":{},\"championId\":{},\"championName\":{},\"position\":{},\"kills\":{},\"deaths\":{},\"assists\":{},\"cs\":{},\"vision\":{},\"damageShare\":{},\"killParticipation\":{},\"goldEarned\":{}}}",
+        escape_json_str(&m.id),
+        m.queue_id,
+        m.game_end_ms,
+        m.duration_secs,
+        m.win,
+        m.remake,
+        m.champion_id,
+        escape_json_str(&m.champion_name),
+        escape_json_str(&m.position),
+        m.kills,
+        m.deaths,
+        m.assists,
+        m.cs,
+        m.vision,
+        m.damage_share,
+        m.kill_participation,
+        m.gold_earned
+    )
+}
+
+pub fn parse_match_json(doc: &Json) -> Option<MatchSummary> {
+    let id = doc.get("id")?.as_str()?.to_owned();
+    if id.is_empty() {
+        return None;
+    }
+    Some(MatchSummary {
+        id,
+        queue_id: doc.get("queueId").and_then(Json::as_u64).unwrap_or(0) as u32,
+        game_end_ms: doc.get("gameEndMs").and_then(Json::as_u64).unwrap_or(0),
+        duration_secs: doc.get("durationSecs").and_then(Json::as_u64).unwrap_or(0) as u32,
+        win: doc.get("win").and_then(Json::as_bool).unwrap_or(false),
+        remake: doc.get("remake").and_then(Json::as_bool).unwrap_or(false),
+        champion_id: doc.get("championId").and_then(Json::as_u64).unwrap_or(0) as u16,
+        champion_name: doc
+            .get("championName")
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        position: doc
+            .get("position")
+            .and_then(Json::as_str)
+            .unwrap_or("")
+            .to_owned(),
+        kills: doc.get("kills").and_then(Json::as_u64).unwrap_or(0) as u16,
+        deaths: doc.get("deaths").and_then(Json::as_u64).unwrap_or(0) as u16,
+        assists: doc.get("assists").and_then(Json::as_u64).unwrap_or(0) as u16,
+        cs: doc.get("cs").and_then(Json::as_u64).unwrap_or(0) as u16,
+        vision: doc.get("vision").and_then(Json::as_u64).unwrap_or(0) as u16,
+        damage_share: doc
+            .get("damageShare")
+            .and_then(Json::as_u64)
+            .unwrap_or(0)
+            .min(100) as u8,
+        kill_participation: doc
+            .get("killParticipation")
+            .and_then(Json::as_u64)
+            .unwrap_or(0)
+            .min(100) as u8,
+        gold_earned: doc.get("goldEarned").and_then(Json::as_u64).unwrap_or(0) as u32,
+    })
+}
+
+pub fn load_match_in(
+    dir: &Path,
+    regional: &str,
+    match_id: &str,
+    puuid: &str,
+) -> Option<MatchSummary> {
+    let path = match_path(dir, regional, match_id, puuid)?;
+    let text = read_capped(&path, MAX_CACHE_BYTES)?;
+    let doc = Json::parse(&text)?;
+    let parsed = parse_match_json(&doc)?;
+    (parsed.id == match_id).then_some(parsed)
+}
+
+pub fn save_match_in(dir: &Path, regional: &str, puuid: &str, summary: &MatchSummary) {
+    let Some(path) = match_path(dir, regional, &summary.id, puuid) else {
+        return;
+    };
+    atomic_write(dir, &path, &serialize_match(summary));
+}
+
+pub fn load_match(regional: &str, match_id: &str, puuid: &str) -> Option<MatchSummary> {
+    load_match_in(&cache_dir()?, regional, match_id, puuid)
+}
+
+pub fn save_match(regional: &str, puuid: &str, summary: &MatchSummary) {
+    if let Some(dir) = cache_dir() {
+        save_match_in(&dir, regional, puuid, summary);
+    }
+}
+
+pub fn load_settings_in(dir: &Path) -> AppSettings {
+    let path = dir.join("settings.json");
+    let Some(text) = read_capped(&path, MAX_SETTINGS_BYTES) else {
+        return AppSettings::default();
+    };
+    let Some(doc) = Json::parse(&text) else {
+        return AppSettings::default();
+    };
+    let theme = match doc.get("theme").and_then(Json::as_str) {
+        Some("light") => ThemeMode::Light,
+        _ => ThemeMode::Dark,
+    };
+    let proxy_url = doc
+        .get("proxyUrl")
+        .and_then(Json::as_str)
+        .and_then(client::validate_proxy_url);
+    let default_platform = doc
+        .get("defaultPlatform")
+        .and_then(Json::as_str)
+        .and_then(Platform::from_code)
+        .unwrap_or(Platform::Euw1);
+    AppSettings {
+        theme,
+        proxy_url,
+        default_platform,
+    }
+}
+
+pub fn save_settings_in(dir: &Path, settings: &AppSettings) {
+    let theme_str = match settings.theme {
+        ThemeMode::Light => "light",
+        ThemeMode::Dark => "dark",
+    };
+    let proxy_json = match settings.proxy_url.as_deref() {
+        Some(url) => escape_json_str(url),
+        None => "null".to_owned(),
+    };
+    let body = format!(
+        "{{\"version\":1,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{}}}",
+        escape_json_str(theme_str),
+        proxy_json,
+        escape_json_str(settings.default_platform.code()),
+    );
+    atomic_write(dir, &dir.join("settings.json"), &body);
+}
+
+pub fn load_settings() -> AppSettings {
+    app_dir().map(|d| load_settings_in(&d)).unwrap_or_default()
+}
+
+pub fn save_settings(settings: &AppSettings) {
+    if let Some(dir) = app_dir() {
+        save_settings_in(&dir, settings);
+    }
+}
+
+pub fn load_favorites_in(dir: &Path) -> Vec<FavoritePlayer> {
+    let path = dir.join("favorites.json");
+    let Some(text) = read_capped(&path, MAX_FAVORITES_BYTES) else {
+        return Vec::new();
+    };
+    let Some(doc) = Json::parse(&text) else {
+        return Vec::new();
+    };
+    let Some(arr) = doc.as_arr() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for item in arr.iter().take(MAX_FAVORITES) {
+        let Some(platform) = item
+            .get("platform")
+            .and_then(Json::as_str)
+            .and_then(Platform::from_code)
+        else {
+            continue;
+        };
+        let Some(game_name) = item.get("gameName").and_then(Json::as_str) else {
+            continue;
+        };
+        let Some(tag_line) = item.get("tagLine").and_then(Json::as_str) else {
+            continue;
+        };
+        if game_name.is_empty() || tag_line.is_empty() {
+            continue;
+        }
+        out.push(FavoritePlayer {
+            platform,
+            game_name: game_name.to_owned(),
+            tag_line: tag_line.to_owned(),
+            tier: item
+                .get("tier")
+                .and_then(Json::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+            rank: item
+                .get("rank")
+                .and_then(Json::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+            lp: item.get("lp").and_then(Json::as_u64).map(|n| n as u32),
+        });
+    }
+    out
+}
+
+pub fn save_favorites_in(dir: &Path, favorites: &[FavoritePlayer]) {
+    let items: Vec<String> = favorites
+        .iter()
+        .take(MAX_FAVORITES)
+        .map(|f| {
+            let tier = f
+                .tier
+                .as_deref()
+                .map(escape_json_str)
+                .unwrap_or_else(|| "null".to_owned());
+            let rank = f
+                .rank
+                .as_deref()
+                .map(escape_json_str)
+                .unwrap_or_else(|| "null".to_owned());
+            let lp = f
+                .lp
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "null".to_owned());
+            format!(
+                "{{\"platform\":{},\"gameName\":{},\"tagLine\":{},\"tier\":{},\"rank\":{},\"lp\":{}}}",
+                escape_json_str(f.platform.code()),
+                escape_json_str(&f.game_name),
+                escape_json_str(&f.tag_line),
+                tier,
+                rank,
+                lp,
+            )
+        })
+        .collect();
+    let body = format!("[{}]", items.join(","));
+    atomic_write(dir, &dir.join("favorites.json"), &body);
+}
+
+pub fn load_favorites() -> Vec<FavoritePlayer> {
+    app_dir().map(|d| load_favorites_in(&d)).unwrap_or_default()
+}
+
+pub fn save_favorites(favorites: &[FavoritePlayer]) {
+    if let Some(dir) = app_dir() {
+        save_favorites_in(&dir, favorites);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_match_cache_atomically() {
+        let dir = std::env::temp_dir().join(format!("chercio-cache-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let sample = MatchSummary {
+            id: "EUW1_123456".to_owned(),
+            queue_id: 420,
+            game_end_ms: 1_766_200_000_000,
+            duration_secs: 1845,
+            win: true,
+            remake: false,
+            champion_id: 145,
+            champion_name: "Kai'Sa".to_owned(),
+            position: "BOTTOM".to_owned(),
+            kills: 10,
+            deaths: 3,
+            assists: 7,
+            cs: 238,
+            vision: 26,
+            damage_share: 31,
+            kill_participation: 68,
+            gold_earned: 15800,
+        };
+        save_match_in(&dir, "europe", "test-puuid-abc", &sample);
+        let loaded = load_match_in(&dir, "europe", "EUW1_123456", "test-puuid-abc").unwrap();
+        assert_eq!(loaded, sample);
+        assert!(load_match_in(&dir, "europe", "EUW1_123456", "different-puuid").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn round_trips_settings_and_favorites_safely() {
+        let dir =
+            std::env::temp_dir().join(format!("chercio-settings-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(load_settings_in(&dir), AppSettings::default());
+        assert!(load_favorites_in(&dir).is_empty());
+
+        let settings = AppSettings {
+            theme: ThemeMode::Light,
+            proxy_url: Some("https://proxy.example.workers.dev".to_owned()),
+            default_platform: Platform::Me1,
+        };
+        save_settings_in(&dir, &settings);
+        assert_eq!(load_settings_in(&dir), settings);
+
+        let favs = vec![FavoritePlayer {
+            platform: Platform::Kr,
+            game_name: "Faker".to_owned(),
+            tag_line: "KR1".to_owned(),
+            tier: Some("CHALLENGER".to_owned()),
+            rank: Some("I".to_owned()),
+            lp: Some(1240),
+        }];
+        save_favorites_in(&dir, &favs);
+        assert_eq!(load_favorites_in(&dir), favs);
+
+        // Corrupt files fall back cleanly instead of panicking.
+        std::fs::write(dir.join("settings.json"), "{broken").unwrap();
+        std::fs::write(dir.join("favorites.json"), "not-an-array").unwrap();
+        assert_eq!(load_settings_in(&dir), AppSettings::default());
+        assert!(load_favorites_in(&dir).is_empty());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

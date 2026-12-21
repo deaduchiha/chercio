@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 644 192" width="644" height="192"
+     role="img" aria-labelledby="title">
+  <title id="title">Chercio wordmark (reversed)</title>
+  <g id="wordmark" transform="translate(38.3,-20.5)">
+    <path fill="#F4F4F5" d="M 76.7 104.56 A 44 44 0 1 0 76.7 163.44 L 62.58 150.73 A 25 25 0 1 1 62.58 117.27 Z"/>
+    <path fill="#F4F4F5" d="M 92.7 56 H 111.7 V 95.09 A 38 38 0 0 1 168.7 128 V 176 H 149.7 V 128 A 19 19 0 0 0 111.7 128 V 176 H 92.7 Z"/>
+    <path fill="#F4F4F5" fill-rule="evenodd" d="M 270.96 142 A 44 44 0 1 0 262.37 161.09 L 247.4 149.39 A 25 25 0 0 1 204.01 142 Z M 251.38 126 A 25 25 0 0 0 204.01 126 Z"/>
+    <path fill="#F4F4F5" d="M 289.7 92 H 308.7 V 96.33 A 38 38 0 0 1 341.7 91.94 V 113.27 A 19 19 0 0 0 308.7 128 V 176 H 289.7 Z"/>
+    <path fill="#F4F4F5" d="M 427.4 104.56 A 44 44 0 1 0 427.4 163.44 L 413.28 150.73 A 25 25 0 1 1 413.28 117.27 Z"/>
+    <rect fill="#F4F4F5" x="444.4" y="92" width="19" height="84"/>
+    <circle fill="#F4F4F5" cx="453.9" cy="66" r="11"/>
+    <path fill="#F4F4F5" fill-rule="evenodd" d="M 523.4 90 A 44 44 0 1 1 523.39 90 Z M 523.4 109 A 25 25 0 1 0 523.41 109 Z"/>
+  </g>
+</svg>

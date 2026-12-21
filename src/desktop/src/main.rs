@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod model;
+mod player;
 mod sample;
 mod ui;
 use gpui::{prelude::*, *};
@@ -8,8 +9,21 @@ use std::borrow::Cow;
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let flag = |name: &str| args.iter().any(|a| a == name);
-    let fa = flag("--preview-fa");
     let compact = flag("--preview-compact");
+    let light = flag("--preview-light");
+    let open_settings = flag("--preview-settings");
+    let preview_player = flag("--preview-player");
+    let preview_player_servers = flag("--preview-player-servers");
+    let initial_page = if preview_player {
+        ui::AppPage::Player
+    } else {
+        ui::AppPage::Draft
+    };
+    let initial_slot = flag("--preview-picker").then_some(3);
+    let initial_query = args
+        .iter()
+        .position(|a| a == "--preview-query")
+        .map(|i| args.get(i + 1).expect("Expected query text").clone());
     let smoke = flag("--smoke-test");
     let path = args
         .iter()
@@ -18,6 +32,14 @@ fn main() {
     if path.is_some() && !cfg!(feature = "preview") {
         panic!("Use --features preview for PNG capture")
     }
+    let persist = !smoke && path.is_none();
+    let theme_override = if smoke {
+        Some(model::ThemeMode::Dark)
+    } else if light {
+        Some(model::ThemeMode::Light)
+    } else {
+        None
+    };
     if smoke {
         std::thread::spawn(|| {
             std::thread::sleep(std::time::Duration::from_secs(30));
@@ -55,7 +77,19 @@ fn main() {
             ..Default::default()
         };
         let open = cx.open_window(options, move |w, cx| {
-            let lab = cx.new(|cx| ui::Lab::new(fa, w, cx));
+            let lab = cx.new(|cx| {
+                ui::Lab::new(
+                    theme_override,
+                    open_settings,
+                    initial_slot,
+                    initial_query,
+                    initial_page,
+                    preview_player_servers,
+                    persist,
+                    w,
+                    cx,
+                )
+            });
             if smoke || path.is_some() {
                 let view = lab.clone();
                 w.on_next_frame(move |w, _| {
@@ -74,26 +108,232 @@ fn main() {
                                 .expect("Write PNG")
                         }
                         if smoke {
-                            w.dispatch_keystroke(Keystroke::parse("tab").unwrap(), cx);
-                            w.dispatch_keystroke(Keystroke::parse("enter").unwrap(), cx);
-                            if view.read(cx).persian() == fa {
-                                eprintln!("Keyboard locale toggle failed");
+                            let step = view.clone();
+                            let start_theme = step.read(cx).theme();
+                            if !preview_player && step.read(cx).player_initialized() {
+                                eprintln!("Player state should be lazily initialized");
                                 std::process::exit(2);
                             }
-                            w.dispatch_keystroke(Keystroke::parse("5").unwrap(), cx);
-                            if view.read(cx).editing() != Some(4) {
-                                eprintln!("Slot shortcut failed");
-                                std::process::exit(2)
+                            // Tab from root: nav-draft -> nav-player -> size -> settings, then open Settings.
+                            for _ in 0..4 {
+                                w.dispatch_keystroke(Keystroke::parse("tab").unwrap(), cx);
+                            }
+                            w.dispatch_keystroke(Keystroke::parse("enter").unwrap(), cx);
+                            if !step.read(cx).settings_open() {
+                                eprintln!("Settings popover did not open");
+                                std::process::exit(2);
                             }
                             w.on_next_frame(move |w, _| {
                                 w.on_next_frame(move |w, cx| {
-                                    w.dispatch_keystroke(Keystroke::parse("escape").unwrap(), cx);
-                                    if view.read(cx).editing().is_some() {
-                                        eprintln!("Picker did not close");
-                                        std::process::exit(2)
+                                    // Inside Settings: tab past close button to theme-light and toggle theme.
+                                    w.dispatch_keystroke(Keystroke::parse("tab").unwrap(), cx);
+                                    w.dispatch_keystroke(Keystroke::parse("tab").unwrap(), cx);
+                                    w.dispatch_keystroke(Keystroke::parse("enter").unwrap(), cx);
+                                    if step.read(cx).theme() == start_theme {
+                                        eprintln!("Theme toggle inside settings failed");
+                                        std::process::exit(2);
                                     }
-                                    println!("GPUI keyboard and picker checks passed");
-                                    cx.quit()
+                                    w.dispatch_keystroke(Keystroke::parse("escape").unwrap(), cx);
+                                    if step.read(cx).settings_open() {
+                                        eprintln!("Settings popover did not close on Escape");
+                                        std::process::exit(2);
+                                    }
+                                    w.on_next_frame(move |w, _| {
+                                        w.on_next_frame(move |w, cx| {
+                                            w.dispatch_keystroke(
+                                                Keystroke::parse("5").unwrap(),
+                                                cx,
+                                            );
+                                            if step.read(cx).editing() != Some(4) {
+                                                eprintln!("Slot shortcut failed");
+                                                std::process::exit(2)
+                                            }
+                                            if !step.read(cx).search_focused(w) {
+                                                eprintln!("Search input was not auto-focused");
+                                                std::process::exit(2)
+                                            }
+                                            w.on_next_frame(move |w, _| {
+                                                w.on_next_frame(move |w, cx| {
+                                                    for key in ["t", "a", "n", "k"] {
+                                                        w.dispatch_keystroke(
+                                                            Keystroke::parse(key).unwrap(),
+                                                            cx,
+                                                        );
+                                                    }
+                                                    if step.read(cx).query() != "tank" {
+                                                        eprintln!("Search typing failed");
+                                                        std::process::exit(2)
+                                                    }
+                                                    w.dispatch_keystroke(
+                                                        Keystroke::parse("escape").unwrap(),
+                                                        cx,
+                                                    );
+                                                    if !step.read(cx).query().is_empty()
+                                                        || step.read(cx).editing() != Some(4)
+                                                    {
+                                                        eprintln!(
+                                                            "First Escape did not clear search query"
+                                                        );
+                                                        std::process::exit(2)
+                                                    }
+                                                    w.dispatch_keystroke(
+                                                        Keystroke::parse("escape").unwrap(),
+                                                        cx,
+                                                    );
+                                                    if step.read(cx).editing().is_some() {
+                                                        eprintln!("Picker did not close");
+                                                        std::process::exit(2)
+                                                    }
+                                                    // Verify lazy Player Lookup page switch, native TextInput IME typing, smart # jump, and Favorites.
+                                                    w.dispatch_keystroke(
+                                                        Keystroke::parse("ctrl-2").unwrap(),
+                                                        cx,
+                                                    );
+                                                    if !step.read(cx).on_player_page()
+                                                        || !step.read(cx).player_initialized()
+                                                    {
+                                                        eprintln!(
+                                                            "Lazy player page switch failed"
+                                                        );
+                                                        std::process::exit(2);
+                                                    }
+                                                    if !step.read(cx).player_name_focused(w, cx) {
+                                                        eprintln!(
+                                                            "Player game-name input was not auto-focused"
+                                                        );
+                                                        std::process::exit(2);
+                                                    }
+                                                    w.on_next_frame(move |w, _| {
+                                                        w.on_next_frame(move |w, cx| {
+                                                            for key in
+                                                                ["F", "a", "k", "e", "r", "#"]
+                                                            {
+                                                                w.dispatch_keystroke(
+                                                                    Keystroke::parse(key).unwrap(),
+                                                                    cx,
+                                                                );
+                                                            }
+                                                            if step.read(cx).player_name(cx)
+                                                                != "Faker"
+                                                            {
+                                                                eprintln!(
+                                                                    "Native text input typing failed: {:?}",
+                                                                    step.read(cx).player_name(cx)
+                                                                );
+                                                                std::process::exit(2);
+                                                            }
+                                                            w.on_next_frame(move |w, _| {
+                                                                w.on_next_frame(move |w, cx| {
+                                                                    if !step
+                                                                        .read(cx)
+                                                                        .player_tag_focused(w, cx)
+                                                                    {
+                                                                        eprintln!(
+                                                                            "Smart # jump to tag input failed"
+                                                                        );
+                                                                        std::process::exit(2);
+                                                                    }
+                                                                    for key in ["K", "R", "1"] {
+                                                                        w.dispatch_keystroke(
+                                                                            Keystroke::parse(key)
+                                                                                .unwrap(),
+                                                                            cx,
+                                                                        );
+                                                                    }
+                                                                    if step.read(cx).player_tag(cx)
+                                                                        != "KR1"
+                                                                    {
+                                                                        eprintln!(
+                                                                            "Tag input typing failed: {:?}",
+                                                                            step.read(cx)
+                                                                                .player_tag(cx)
+                                                                        );
+                                                                        std::process::exit(2);
+                                                                    }
+                                                                    step.update(cx, |lab, cx| {
+                                                                        lab.toggle_current_favorite_for_test(w, cx);
+                                                                    });
+                                                                    if step
+                                                                        .read(cx)
+                                                                        .player_favorite_count()
+                                                                        != 1
+                                                                    {
+                                                                        eprintln!(
+                                                                            "Pinning favorite player failed"
+                                                                        );
+                                                                        std::process::exit(2);
+                                                                    }
+                                                                    w.dispatch_keystroke(
+                                                                        Keystroke::parse("ctrl-a")
+                                                                            .unwrap(),
+                                                                        cx,
+                                                                    );
+                                                                    w.dispatch_keystroke(
+                                                                        Keystroke::parse(
+                                                                            "backspace",
+                                                                        )
+                                                                        .unwrap(),
+                                                                        cx,
+                                                                    );
+                                                                    if !step
+                                                                        .read(cx)
+                                                                        .player_tag(cx)
+                                                                        .is_empty()
+                                                                    {
+                                                                        eprintln!(
+                                                                            "Select-all + backspace on tag failed"
+                                                                        );
+                                                                        std::process::exit(2);
+                                                                    }
+                                                                    w.dispatch_keystroke(
+                                                                        Keystroke::parse(
+                                                                            "backspace",
+                                                                        )
+                                                                        .unwrap(),
+                                                                        cx,
+                                                                    );
+                                                                    w.on_next_frame(move |w, _| {
+                                                                        w.on_next_frame(
+                                                                            move |w, cx| {
+                                                                                if !step
+                                                                                    .read(cx)
+                                                                                    .player_name_focused(
+                                                                                        w, cx,
+                                                                                    )
+                                                                                {
+                                                                                    eprintln!(
+                                                                                        "Backspace on empty tag did not jump back to name"
+                                                                                    );
+                                                                                    std::process::exit(2);
+                                                                                }
+                                                                                w.dispatch_keystroke(
+                                                                                    Keystroke::parse("ctrl-1").unwrap(),
+                                                                                    cx,
+                                                                                );
+                                                                                if step
+                                                                                    .read(cx)
+                                                                                    .on_player_page()
+                                                                                {
+                                                                                    eprintln!(
+                                                                                        "Switch back to Draft failed"
+                                                                                    );
+                                                                                    std::process::exit(2);
+                                                                                }
+                                                                                println!(
+                                                                                    "GPUI production checks passed (settings, picker, native input, favorites)"
+                                                                                );
+                                                                                cx.quit()
+                                                                            },
+                                                                        )
+                                                                    });
+                                                                })
+                                                            });
+                                                        })
+                                                    });
+                                                })
+                                            });
+                                        })
+                                    });
                                 })
                             });
                             return;
