@@ -10,9 +10,17 @@ use std::{
 };
 
 const MAX_CACHE_BYTES: u64 = 64 * 1024;
+const MAX_ICON_BYTES: u64 = 256 * 1024;
 const MAX_SETTINGS_BYTES: u64 = 8 * 1024;
 const MAX_FAVORITES_BYTES: u64 = 16 * 1024;
 pub const MAX_FAVORITES: usize = 12;
+const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+pub fn is_valid_png(bytes: &[u8]) -> bool {
+    bytes.len() >= PNG_SIGNATURE.len()
+        && bytes.len() as u64 <= MAX_ICON_BYTES
+        && bytes[..8] == PNG_SIGNATURE
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppSettings {
@@ -37,6 +45,76 @@ fn app_dir() -> Option<PathBuf> {
 
 fn cache_dir() -> Option<PathBuf> {
     Some(app_dir()?.join("cache/matches"))
+}
+
+fn profile_icons_dir() -> Option<PathBuf> {
+    Some(app_dir()?.join("cache/profileicons"))
+}
+
+fn item_icons_dir() -> Option<PathBuf> {
+    Some(app_dir()?.join("cache/itemicons"))
+}
+
+fn rune_icons_dir() -> Option<PathBuf> {
+    Some(app_dir()?.join("cache/runeicons"))
+}
+
+pub fn load_item_icon(item_id: u32) -> Option<Vec<u8>> {
+    load_profile_icon_in(&item_icons_dir()?, item_id)
+}
+
+pub fn save_item_icon(item_id: u32, bytes: &[u8]) {
+    if let Some(dir) = item_icons_dir() {
+        save_profile_icon_in(&dir, item_id, bytes);
+    }
+}
+
+pub fn load_rune_icon(rune_id: u32) -> Option<Vec<u8>> {
+    load_profile_icon_in(&rune_icons_dir()?, rune_id)
+}
+
+pub fn save_rune_icon(rune_id: u32, bytes: &[u8]) {
+    if let Some(dir) = rune_icons_dir() {
+        save_profile_icon_in(&dir, rune_id, bytes);
+    }
+}
+
+pub fn load_profile_icon_in(dir: &Path, icon_id: u32) -> Option<Vec<u8>> {
+    if icon_id == 0 {
+        return None;
+    }
+    let path = dir.join(format!("{icon_id}.png"));
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_ICON_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    is_valid_png(&bytes).then_some(bytes)
+}
+
+pub fn save_profile_icon_in(dir: &Path, icon_id: u32, bytes: &[u8]) {
+    if icon_id == 0 || !is_valid_png(bytes) {
+        return;
+    }
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let path = dir.join(format!("{icon_id}.png"));
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, bytes).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+pub fn load_profile_icon(icon_id: u32) -> Option<Vec<u8>> {
+    load_profile_icon_in(&profile_icons_dir()?, icon_id)
+}
+
+pub fn save_profile_icon(icon_id: u32, bytes: &[u8]) {
+    if let Some(dir) = profile_icons_dir() {
+        save_profile_icon_in(&dir, icon_id, bytes);
+    }
 }
 
 fn puuid_tag(puuid: &str) -> String {
@@ -535,6 +613,55 @@ mod tests {
         assert_eq!(load_settings_in(&dir), AppSettings::default());
         assert!(load_favorites_in(&dir).is_empty());
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn round_trips_profile_icon_png_and_rejects_invalid_bytes() {
+        let dir = std::env::temp_dir().join(format!("chercio-icon-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let valid_png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+        save_profile_icon_in(&dir, 29, &valid_png);
+        assert_eq!(
+            load_profile_icon_in(&dir, 29).as_deref(),
+            Some(&valid_png[..])
+        );
+        assert!(load_profile_icon_in(&dir, 0).is_none());
+
+        save_profile_icon_in(&dir, 30, b"not-a-png");
+        assert!(load_profile_icon_in(&dir, 30).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn item_icon_cache_round_trips_and_validates_png() {
+        let dir =
+            std::env::temp_dir().join(format!("chercio-item-icon-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let valid_png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 9, 8, 7, 6];
+        save_profile_icon_in(&dir, 6672, &valid_png);
+        assert_eq!(
+            load_profile_icon_in(&dir, 6672).as_deref(),
+            Some(&valid_png[..])
+        );
+        save_profile_icon_in(&dir, 3031, b"bad");
+        assert!(load_profile_icon_in(&dir, 3031).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rune_icon_cache_round_trips_and_validates_png() {
+        let dir =
+            std::env::temp_dir().join(format!("chercio-rune-icon-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let valid_png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 4, 3, 2, 1];
+        save_profile_icon_in(&dir, 8008, &valid_png);
+        assert_eq!(
+            load_profile_icon_in(&dir, 8008).as_deref(),
+            Some(&valid_png[..])
+        );
+        save_profile_icon_in(&dir, 8112, b"bad");
+        assert!(load_profile_icon_in(&dir, 8112).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

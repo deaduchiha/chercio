@@ -1,4 +1,9 @@
-use draft_core::{CHAMPIONS, Champion, Draft, NO_BANS, Recommendation, Role, Sample};
+use draft_core::{
+    ANTI_DIVE, AOE_WOMBO, BLIND_SAFE, BanSuggestion, Bans, CHAMPIONS, Champion, CompArchetype,
+    CompDelta, CoreBuildSample, DamageKind, Draft, DraftFilter, DraftPick, ENCHANTER, HYPERCARRY,
+    KNOCKUP, MatchBuild, NO_BANS, POKE, Role, SPLIT_PUSH, Sample, TANK_SHRED, TeamProfile, WinPlan,
+    champion_profile,
+};
 
 fn normalize_query(text: &str) -> String {
     text.chars()
@@ -7,7 +12,7 @@ fn normalize_query(text: &str) -> String {
         .collect()
 }
 
-fn champion_keywords(c: &Champion) -> Vec<&'static str> {
+fn champion_keywords(id: usize, c: &Champion) -> Vec<&'static str> {
     let mut kws = Vec::new();
     for tag in c.tags {
         match *tag {
@@ -31,6 +36,49 @@ fn champion_keywords(c: &Champion) -> Vec<&'static str> {
         if c.rates[idx] > 0 {
             kws.extend(role_kws.iter().copied());
         }
+    }
+    let prof = champion_profile(id);
+    if prof.engage >= 2 {
+        kws.push("engage");
+    }
+    if prof.peel >= 2 {
+        kws.push("peel");
+    }
+    if prof.frontline >= 2 {
+        kws.push("frontline");
+    }
+    if prof.waveclear >= 3 {
+        kws.push("waveclear");
+    }
+    if prof.damage_kind() == DamageKind::Hybrid {
+        kws.push("hybrid");
+    }
+    if prof.tags.has(ANTI_DIVE) {
+        kws.extend(["antidive", "disengage"]);
+    }
+    if prof.tags.has(TANK_SHRED) {
+        kws.extend(["antitank", "shred"]);
+    }
+    if prof.tags.has(KNOCKUP) {
+        kws.push("knockup");
+    }
+    if prof.tags.has(POKE) {
+        kws.push("poke");
+    }
+    if prof.tags.has(BLIND_SAFE) {
+        kws.push("blind");
+    }
+    if prof.tags.has(ENCHANTER) {
+        kws.push("enchanter");
+    }
+    if prof.tags.has(HYPERCARRY) {
+        kws.push("hypercarry");
+    }
+    if prof.tags.has(AOE_WOMBO) {
+        kws.push("wombo");
+    }
+    if prof.tags.has(SPLIT_PUSH) {
+        kws.push("split");
     }
     kws
 }
@@ -57,7 +105,7 @@ pub fn filter_champions(query: &str) -> Vec<usize> {
             } else if en.contains(tok) {
                 1
             } else if tok.chars().count() >= 2 {
-                let list = kws.get_or_insert_with(|| champion_keywords(c));
+                let list = kws.get_or_insert_with(|| champion_keywords(id, c));
                 if list.iter().any(|kw| kw.starts_with(tok)) {
                     2
                 } else {
@@ -86,15 +134,33 @@ pub enum ThemeMode {
     Dark,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EditTarget {
+    Pick(usize),
+    Ban(usize),
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum DraftRightTab {
+    #[default]
+    Picks,
+    Build,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Open(usize),
+    OpenBan(usize),
     Pick(Option<usize>),
     Cancel,
     Clear,
+    ClearBans,
     Reset,
     Side,
     SetTheme(ThemeMode),
+    SetFilter(DraftFilter),
+    SetRightTab(DraftRightTab),
+    InspectBuild(usize),
     Settings,
     Expand(usize),
     Resize,
@@ -106,30 +172,68 @@ pub enum Action {
 pub struct Board {
     pub role: Role,
     pub sample: Option<Sample>,
+    pub core_sample: Option<CoreBuildSample>,
     pub draft: Draft,
+    pub bans: [Option<usize>; 10],
+    pub filter: DraftFilter,
+    pub right_tab: DraftRightTab,
+    pub build_champ: Option<usize>,
+    pub active_build: Option<MatchBuild>,
     pub blue: bool,
     pub theme: ThemeMode,
     pub settings: bool,
-    pub choices: Vec<Recommendation>,
-    pub editing: Option<usize>,
+    pub choices: Vec<DraftPick>,
+    pub ban_ideas: Vec<BanSuggestion>,
+    pub win_plan: Option<WinPlan>,
+    pub blue_profile: TeamProfile,
+    pub red_profile: TeamProfile,
+    pub editing: Option<EditTarget>,
     pub expanded: Option<usize>,
     pub rejected: bool,
-    history: std::collections::VecDeque<Draft>,
+    history: std::collections::VecDeque<(Draft, [Option<usize>; 10])>,
 }
 
 impl Board {
+    #[cfg(test)]
     pub fn new(theme: ThemeMode, sample: Option<Sample>) -> Self {
+        Self::with_core_sample(theme, sample, None)
+    }
+    pub fn with_core_sample(
+        theme: ThemeMode,
+        sample: Option<Sample>,
+        core_sample: Option<CoreBuildSample>,
+    ) -> Self {
         let draft = Draft::example();
+        let bans = [None; 10];
+        let filter = DraftFilter::BestFit;
         let role = Role::Bottom;
-        let choices = draft.recommend(true, role, &NO_BANS, sample.as_ref());
+        let choices = draft.suggest(true, role, &NO_BANS, sample.as_ref(), filter, 5);
+        let ban_ideas = draft.suggest_bans(true, &NO_BANS, 5);
+        let win_plan = draft.win_condition(true);
+        let blue_profile = draft.analyze_team(true);
+        let red_profile = draft.analyze_team(false);
+        let default_build_id =
+            draft.picks()[role.slot(true)].or_else(|| choices.first().map(|c| c.id));
+        let active_build =
+            default_build_id.map(|id| draft.recommend_build(true, role, id, core_sample.as_ref()));
         Self {
             draft,
+            bans,
+            filter,
+            right_tab: DraftRightTab::Picks,
+            build_champ: None,
+            active_build,
             role,
             sample,
+            core_sample,
             blue: true,
             theme,
             settings: false,
             choices,
+            ban_ideas,
+            win_plan,
+            blue_profile,
+            red_profile,
             editing: None,
             expanded: Some(0),
             rejected: false,
@@ -139,30 +243,154 @@ impl Board {
     pub fn can_undo(&self) -> bool {
         !self.history.is_empty()
     }
+    pub fn has_bans(&self) -> bool {
+        self.bans.iter().any(Option::is_some)
+    }
+    pub fn is_banned(&self, id: usize) -> bool {
+        self.bans.contains(&Some(id))
+    }
+    pub fn ban_mask(&self) -> Bans {
+        let mut mask = NO_BANS;
+        for id in self.bans.iter().copied().flatten() {
+            if id < mask.len() {
+                mask[id] = true;
+            }
+        }
+        mask
+    }
     pub fn target(&self) -> usize {
         self.role.slot(self.blue)
+    }
+    pub fn preview_choice(&self, champ_id: usize) -> CompDelta {
+        self.draft.preview_pick(self.blue, self.role, champ_id)
+    }
+    pub fn copy_summary_text(&self) -> String {
+        let fmt_team = |start: usize| {
+            const ROLE_NAMES: [&str; 5] = ["Top", "JG", "Mid", "Bot", "Sup"];
+            (0..5)
+                .map(|i| {
+                    let name = self.draft.picks()[start + i]
+                        .map(|id| CHAMPIONS[id].en)
+                        .unwrap_or("—");
+                    format!("{}: {}", ROLE_NAMES[i], name)
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let fmt_bans = |start: usize| {
+            let list: Vec<&str> = self.bans[start..start + 5]
+                .iter()
+                .copied()
+                .flatten()
+                .map(|id| CHAMPIONS[id].en)
+                .collect();
+            if list.is_empty() {
+                "None".to_owned()
+            } else {
+                list.join(", ")
+            }
+        };
+        let arch = |a: CompArchetype| match a {
+            CompArchetype::HardEngage => "Hard engage",
+            CompArchetype::FrontToBack => "Front-to-back",
+            CompArchetype::Pick => "Pick comp",
+            CompArchetype::PokeSiege => "Poke & siege",
+            CompArchetype::ProtectCarry => "Protect carry",
+            CompArchetype::Balanced => "Balanced",
+        };
+        let top_picks: Vec<String> = self
+            .choices
+            .iter()
+            .take(3)
+            .map(|c| format!("{} ({})", CHAMPIONS[c.id].en, c.fit_score))
+            .collect();
+        format!(
+            "Chercio Draft Summary (16.24.1)\nBlue ({} · AD {}% / AP {}%): {}\nBlue Bans: {}\nRed ({} · AD {}% / AP {}%): {}\nRed Bans: {}\nTop Suggested: {}",
+            arch(self.blue_profile.archetype),
+            self.blue_profile.ad_pct,
+            self.blue_profile.ap_pct,
+            fmt_team(0),
+            fmt_bans(0),
+            arch(self.red_profile.archetype),
+            self.red_profile.ad_pct,
+            self.red_profile.ap_pct,
+            fmt_team(5),
+            fmt_bans(5),
+            top_picks.join(" · ")
+        )
+    }
+    fn recompute(&mut self) {
+        let mask = self.ban_mask();
+        self.blue_profile = self.draft.analyze_team(true);
+        self.red_profile = self.draft.analyze_team(false);
+        self.ban_ideas = self.draft.suggest_bans(self.blue, &mask, 5);
+        self.win_plan = self.draft.win_condition(self.blue);
+        self.choices = self.draft.suggest(
+            self.blue,
+            self.role,
+            &mask,
+            self.sample.as_ref(),
+            self.filter,
+            5,
+        );
+        self.recompute_build();
+    }
+    fn recompute_build(&mut self) {
+        let champ = self
+            .build_champ
+            .filter(|&id| id < CHAMPIONS.len())
+            .or_else(|| self.draft.picks()[self.target()])
+            .or_else(|| self.choices.first().map(|c| c.id));
+        self.active_build = champ.map(|id| {
+            let build_role = self.draft.role_of(self.blue, id).unwrap_or(self.role);
+            self.draft
+                .recommend_build(self.blue, build_role, id, self.core_sample.as_ref())
+        });
+    }
+    fn set_ban(&mut self, slot: usize, id: Option<usize>) -> bool {
+        if slot >= 10 {
+            return false;
+        }
+        if let Some(champ_id) = id
+            && (champ_id >= CHAMPIONS.len()
+                || (self.bans[slot] != Some(champ_id) && self.bans.contains(&Some(champ_id)))
+                || self.draft.picks().contains(&Some(champ_id)))
+        {
+            return false;
+        }
+        self.bans[slot] = id;
+        true
     }
     pub fn apply(&mut self, action: Action) {
         use Action::*;
         self.rejected = false;
-        let before = self.draft.clone();
+        let before = (self.draft.clone(), self.bans);
         match action {
             Undo => {
-                let Some(previous) = self.history.pop_back() else {
+                let Some((prev_draft, prev_bans)) = self.history.pop_back() else {
                     return;
                 };
-                self.draft = previous;
+                self.draft = prev_draft;
+                self.bans = prev_bans;
             }
             Accept(id) => {
                 let slot = self.target();
-                if !self.choices.iter().any(|r| r.id == id) || !self.draft.set_pick(slot, Some(id))
+                if self.is_banned(id)
+                    || !self.choices.iter().any(|r| r.id == id)
+                    || !self.draft.set_pick(slot, Some(id))
                 {
                     return;
                 }
+                self.build_champ = None;
             }
             Open(i) => {
                 self.settings = false;
-                self.editing = Some(i);
+                self.editing = Some(EditTarget::Pick(i));
+                return;
+            }
+            OpenBan(i) => {
+                self.settings = false;
+                self.editing = Some(EditTarget::Ban(i));
                 return;
             }
             Cancel => {
@@ -184,34 +412,90 @@ impl Board {
                 self.theme = mode;
                 return;
             }
+            SetFilter(filter) => {
+                if self.filter != filter {
+                    self.filter = filter;
+                    self.recompute();
+                    self.expanded = Some(0);
+                }
+                return;
+            }
+            SetRightTab(tab) => {
+                self.right_tab = tab;
+                if tab == DraftRightTab::Build {
+                    self.recompute_build();
+                }
+                return;
+            }
+            InspectBuild(champ_id) => {
+                if champ_id < CHAMPIONS.len() {
+                    self.build_champ = Some(champ_id);
+                    self.right_tab = DraftRightTab::Build;
+                    self.recompute_build();
+                }
+                return;
+            }
             Expand(i) => {
                 self.expanded = (self.expanded != Some(i)).then_some(i);
                 return;
             }
             Resize => return,
-            Side => self.blue = !self.blue,
-            Clear => self.draft = Draft::default(),
-            Reset => self.draft = Draft::example(),
-            Select(role) => self.role = role,
+            Side => {
+                self.blue = !self.blue;
+                self.build_champ = None;
+            }
+            Clear => {
+                self.draft = Draft::default();
+                self.bans = [None; 10];
+                self.build_champ = None;
+            }
+            ClearBans => self.bans = [None; 10],
+            Reset => {
+                self.draft = Draft::example();
+                self.bans = [None; 10];
+                self.build_champ = None;
+            }
+            Select(role) => {
+                self.role = role;
+                self.build_champ = None;
+            }
             Pick(id) => {
-                let Some(slot) = self.editing else { return };
-                if !self.draft.set_pick(slot, id) {
-                    self.rejected = true;
-                    return;
+                let Some(target) = self.editing else { return };
+                match target {
+                    EditTarget::Pick(slot) => {
+                        if id.is_some_and(|i| self.is_banned(i)) || !self.draft.set_pick(slot, id) {
+                            self.rejected = true;
+                            return;
+                        }
+                        if (slot < 5) == self.blue {
+                            if let Some(champ_id) = id {
+                                self.build_champ = Some(champ_id);
+                            } else if let Some(cur) = self.build_champ
+                                && self.draft.role_of(self.blue, cur).is_none()
+                            {
+                                self.build_champ = None;
+                            }
+                        }
+                    }
+                    EditTarget::Ban(slot) => {
+                        if !self.set_ban(slot, id) {
+                            self.rejected = true;
+                            return;
+                        }
+                    }
                 }
             }
         }
         self.editing = None;
         self.settings = false;
-        if before != self.draft && action != Undo {
+        let changed = before.0 != self.draft || before.1 != self.bans;
+        if changed && action != Undo {
             if self.history.len() == 32 {
                 self.history.pop_front();
             }
             self.history.push_back(before);
         }
-        self.choices = self
-            .draft
-            .recommend(self.blue, self.role, &NO_BANS, self.sample.as_ref());
+        self.recompute();
         self.expanded = Some(0);
     }
 }
@@ -219,7 +503,7 @@ impl Board {
 #[cfg(test)]
 mod tests {
     use super::{Action::*, *};
-    use draft_core::ROLES;
+    use draft_core::{ROLES, SummonerSpell, index};
 
     #[test]
     fn exact_slot_on_each_side_and_undo() {
@@ -245,7 +529,7 @@ mod tests {
         b.apply(Open(3));
         b.apply(Pick(Some(id)));
         assert!(b.rejected);
-        assert_eq!(b.editing, Some(3));
+        assert_eq!(b.editing, Some(EditTarget::Pick(3)));
         b.apply(Cancel);
         b.apply(Accept(id));
         assert_eq!(b.draft, Draft::example());
@@ -281,9 +565,126 @@ mod tests {
         assert!(b.settings);
         b.apply(Open(2));
         assert!(!b.settings);
-        assert_eq!(b.editing, Some(2));
+        assert_eq!(b.editing, Some(EditTarget::Pick(2)));
         assert_eq!(b.draft, Draft::example());
         assert!(!b.can_undo());
+    }
+
+    #[test]
+    fn bans_exclude_candidates_and_undo_restores() {
+        let mut b = Board::new(ThemeMode::Dark, None);
+        let top_pick = b.choices[0].id;
+        b.apply(OpenBan(0));
+        b.apply(Pick(Some(top_pick)));
+        assert!(b.has_bans());
+        assert!(b.is_banned(top_pick));
+        assert!(b.choices.iter().all(|c| c.id != top_pick));
+
+        // Cannot pick a banned champion
+        b.apply(Open(3));
+        b.apply(Pick(Some(top_pick)));
+        assert!(b.rejected);
+        b.apply(Cancel);
+
+        // Undo restores bans
+        b.apply(Undo);
+        assert!(!b.has_bans());
+        assert!(b.choices.iter().any(|c| c.id == top_pick));
+
+        // ClearBans clears only bans
+        b.apply(OpenBan(5));
+        b.apply(Pick(Some(top_pick)));
+        assert!(b.has_bans());
+        b.apply(ClearBans);
+        assert!(!b.has_bans());
+        assert_eq!(b.draft, Draft::example());
+    }
+
+    #[test]
+    fn filter_updates_suggestions_without_mutating_draft() {
+        let mut b = Board::new(ThemeMode::Dark, None);
+        assert_eq!(b.blue_profile.picked, 4);
+        assert_eq!(b.red_profile.picked, 5);
+        assert_eq!(b.ban_ideas.len(), 5);
+        assert!(b.win_plan.is_some());
+        let summary = b.copy_summary_text();
+        assert!(summary.contains("Chercio Draft Summary"));
+        assert!(summary.contains("Blue ("));
+        assert!(summary.contains("Red ("));
+        b.apply(SetFilter(DraftFilter::NeedAp));
+        assert_eq!(b.filter, DraftFilter::NeedAp);
+        assert_eq!(b.draft, Draft::example());
+        assert!(!b.can_undo());
+        assert_eq!(b.choices.len(), 5);
+    }
+
+    #[test]
+    fn filter_champions_supports_tactical_traits() {
+        let engage = filter_champions("engage");
+        assert!(!engage.is_empty());
+        assert!(engage.iter().all(|&id| champion_profile(id).engage >= 2));
+
+        let anti_dive = filter_champions("anti-dive");
+        assert!(!anti_dive.is_empty());
+        assert!(anti_dive.iter().any(|&id| CHAMPIONS[id].en == "Poppy"));
+
+        let knockup = filter_champions("knockup");
+        assert!(!knockup.is_empty());
+        assert!(knockup.iter().any(|&id| CHAMPIONS[id].en == "Malphite"));
+    }
+
+    #[test]
+    fn build_tab_and_inspect_track_enemy_changes() {
+        let mut b = Board::new(ThemeMode::Dark, None);
+        assert_eq!(b.right_tab, DraftRightTab::Picks);
+        let top_pick = b.choices[0].id;
+        b.apply(InspectBuild(top_pick));
+        assert_eq!(b.right_tab, DraftRightTab::Build);
+        assert_eq!(b.active_build.as_ref().unwrap().champ_id, top_pick);
+
+        b.apply(SetRightTab(DraftRightTab::Picks));
+        assert_eq!(b.right_tab, DraftRightTab::Picks);
+        assert_eq!(b.draft, Draft::example());
+        assert!(!b.can_undo());
+    }
+
+    #[test]
+    fn jungle_pick_and_inspect_always_use_jungle_role_and_pet() {
+        let mut b = Board::new(ThemeMode::Dark, None);
+        assert_eq!(b.role, Role::Bottom);
+
+        let vi = index(254).unwrap(); // Blue Jungle slot 1
+        b.apply(InspectBuild(vi));
+        let vi_build = b.active_build.as_ref().unwrap();
+        assert_eq!(vi_build.role, Role::Jungle);
+        assert!(matches!(vi_build.starter, 1101..=1103));
+        assert_ne!(vi_build.starter, 1054);
+        assert_eq!(vi_build.summoners[1], SummonerSpell::Smite);
+
+        let lulu = index(117).unwrap(); // Blue Support slot 4
+        b.apply(InspectBuild(lulu));
+        let lulu_build = b.active_build.as_ref().unwrap();
+        assert_eq!(lulu_build.role, Role::Support);
+        assert_eq!(lulu_build.starter, 3865); // World Atlas
+
+        let amumu = index(32).unwrap();
+        b.apply(Open(1));
+        b.apply(Pick(Some(amumu)));
+        assert_eq!(b.role, Role::Bottom);
+        let amumu_build = b.active_build.as_ref().unwrap();
+        assert_eq!(amumu_build.champ_id, amumu);
+        assert_eq!(amumu_build.role, Role::Jungle);
+        assert_eq!(amumu_build.starter, 1103); // Mosstomper Seedling
+        assert_eq!(
+            amumu_build.summoners,
+            [SummonerSpell::Flash, SummonerSpell::Smite]
+        );
+
+        b.apply(Select(Role::Top));
+        assert_eq!(b.build_champ, None);
+        let top_build = b.active_build.as_ref().unwrap();
+        assert_eq!(top_build.champ_id, index(86).unwrap()); // Garen
+        assert_eq!(top_build.role, Role::Top);
     }
 
     #[test]

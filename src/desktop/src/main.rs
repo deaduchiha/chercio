@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod builds_pack;
 mod model;
 mod player;
 mod sample;
@@ -14,6 +15,9 @@ fn main() {
     let open_settings = flag("--preview-settings");
     let preview_player = flag("--preview-player");
     let preview_player_details = flag("--preview-player-details");
+    let preview_build = cfg!(feature = "preview") && flag("--preview-build");
+    #[cfg(not(feature = "preview"))]
+    let _ = preview_build;
     let preview_tall = cfg!(feature = "preview") && flag("--preview-tall");
     let preview_player_servers = flag("--preview-player-servers");
     let initial_page = if preview_player || preview_player_details {
@@ -100,6 +104,10 @@ fn main() {
                 #[cfg(feature = "preview")]
                 if preview_player_details {
                     lab.load_synthetic_player_preview(w, cx);
+                }
+                #[cfg(feature = "preview")]
+                if preview_build {
+                    lab.open_build_preview(cx);
                 }
                 lab
             });

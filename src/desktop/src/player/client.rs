@@ -1,7 +1,12 @@
 use super::{
-    MatchSummary, Platform, PlayerProfile, RankEntry, cache::parse_match_json, json::Json,
+    MatchSummary, Platform, PlayerProfile, RankEntry,
+    cache::{is_valid_png, parse_match_json},
+    json::Json,
 };
-use std::process::Command;
+use std::{process::Command, sync::OnceLock};
+
+const FALLBACK_DDRAGON_VERSION: &str = "16.24.1";
+const MAX_ICON_FETCH_BYTES: usize = 262_144;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClientError {
@@ -90,6 +95,98 @@ fn http_get(url: &str) -> Result<(u16, String), ClientError> {
         .parse::<u16>()
         .map_err(|_| ClientError::InvalidResponse)?;
     Ok((status, body.to_owned()))
+}
+
+fn http_get_bytes(url: &str, max_bytes: usize) -> Option<Vec<u8>> {
+    let bin = if cfg!(windows) { "curl.exe" } else { "curl" };
+    let cap = max_bytes.to_string();
+    let output = Command::new(bin)
+        .args([
+            "--silent",
+            "--fail",
+            "--connect-timeout",
+            "5",
+            "--max-time",
+            "10",
+            "--max-filesize",
+            &cap,
+            url,
+        ])
+        .output()
+        .ok()?;
+    if !output.status.success() || output.stdout.is_empty() || output.stdout.len() > max_bytes {
+        return None;
+    }
+    Some(output.stdout)
+}
+
+fn resolve_ddragon_version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            if let Ok((200, body)) =
+                http_get("https://ddragon.leagueoflegends.com/api/versions.json")
+                && let Some(doc) = Json::parse(&body)
+                && let Some(first) = doc
+                    .as_arr()
+                    .and_then(|arr| arr.first())
+                    .and_then(Json::as_str)
+                && !first.is_empty()
+                && first.len() <= 20
+                && first.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+            {
+                return first.to_owned();
+            }
+            FALLBACK_DDRAGON_VERSION.to_owned()
+        })
+        .as_str()
+}
+
+pub fn fetch_profile_icon(base_url: Option<&str>, icon_id: u32) -> Option<Vec<u8>> {
+    if icon_id == 0 {
+        return None;
+    }
+    if let Some(base) = base_url {
+        let proxy_url = format!("{base}/api/v1/profile-icon?id={icon_id}");
+        if let Some(bytes) = http_get_bytes(&proxy_url, MAX_ICON_FETCH_BYTES)
+            && is_valid_png(&bytes)
+        {
+            return Some(bytes);
+        }
+    }
+    let version = resolve_ddragon_version();
+    let ddragon_url =
+        format!("https://ddragon.leagueoflegends.com/cdn/{version}/img/profileicon/{icon_id}.png");
+    let bytes = http_get_bytes(&ddragon_url, MAX_ICON_FETCH_BYTES)?;
+    is_valid_png(&bytes).then_some(bytes)
+}
+
+pub fn fetch_item_icon(base_url: Option<&str>, item_id: u32) -> Option<Vec<u8>> {
+    if item_id == 0 {
+        return None;
+    }
+    if let Some(base) = base_url {
+        let proxy_url = format!("{base}/api/v1/item-icon?id={item_id}");
+        if let Some(bytes) = http_get_bytes(&proxy_url, MAX_ICON_FETCH_BYTES)
+            && is_valid_png(&bytes)
+        {
+            return Some(bytes);
+        }
+    }
+    let version = resolve_ddragon_version();
+    let ddragon_url =
+        format!("https://ddragon.leagueoflegends.com/cdn/{version}/img/item/{item_id}.png");
+    let bytes = http_get_bytes(&ddragon_url, MAX_ICON_FETCH_BYTES)?;
+    is_valid_png(&bytes).then_some(bytes)
+}
+
+pub fn fetch_rune_icon(icon_path: &str) -> Option<Vec<u8>> {
+    if icon_path.is_empty() || icon_path.contains("..") {
+        return None;
+    }
+    let url = format!("https://ddragon.leagueoflegends.com/cdn/img/{icon_path}");
+    let bytes = http_get_bytes(&url, MAX_ICON_FETCH_BYTES)?;
+    is_valid_png(&bytes).then_some(bytes)
 }
 
 fn map_status(status: u16, body: &str) -> ClientError {

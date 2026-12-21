@@ -1,4 +1,15 @@
 #![forbid(unsafe_code)]
+mod builds;
+mod engine;
+mod item_meta;
+mod runes;
+mod tactics;
+pub use builds::*;
+pub use engine::*;
+pub use item_meta::*;
+pub use runes::*;
+pub use tactics::*;
+
 pub struct Champion {
     pub key: u16,
     pub en: &'static str,
@@ -61,6 +72,12 @@ impl Draft {
     }
     pub fn picks(&self) -> &[Option<usize>; 10] {
         &self.0
+    }
+    pub fn role_of(&self, blue: bool, champ_id: usize) -> Option<Role> {
+        let start = if blue { 0 } else { 5 };
+        (0..5)
+            .find(|&i| self.0[start + i] == Some(champ_id))
+            .map(|i| ROLES[i])
     }
     pub fn set_pick(&mut self, slot: usize, id: Option<usize>) -> bool {
         if slot >= 10

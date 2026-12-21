@@ -386,7 +386,6 @@ pub struct RecentForm {
     pub avg_csm: f32,
     pub avg_dmg_share: f32,
     pub top_dmg_count: usize,
-    pub top_champ_idx: Option<usize>,
     pub outcomes: Vec<Option<bool>>,
 }
 
@@ -703,7 +702,6 @@ impl PlayerState {
             dmg_share += u32::from(m.damage_share);
         }
         let counted = (wins + losses).max(1) as f32;
-        let top_champ_idx = self.champ_summaries().first().and_then(|c| c.champ_idx);
         Some(RecentForm {
             wins,
             losses,
@@ -714,7 +712,6 @@ impl PlayerState {
             avg_csm: csm / counted,
             avg_dmg_share: dmg_share as f32 / counted,
             top_dmg_count,
-            top_champ_idx,
             outcomes,
         })
     }

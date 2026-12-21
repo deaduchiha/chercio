@@ -293,3 +293,110 @@ test("matches endpoint trims match payloads, caches immutably, and propagates 42
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get("retry-after"), "37");
 });
+
+test("profile-icon endpoint validates id, proxies PNG from Data Dragon, and caches", async () => {
+  const { ctx, pending } = makeCtx();
+  const cache = makeMemoryCache();
+  const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+  let iconCalls = 0;
+
+  const bad = await handleRequest(
+    new Request("https://proxy.example/api/v1/profile-icon?id=abc"),
+    TEST_ENV,
+    ctx,
+    fetch,
+    cache,
+  );
+  assert.equal(bad.status, 400);
+
+  const fakeFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/api/versions.json")) {
+      return Response.json(["16.24.1", "16.23.1"]);
+    }
+    if (url.endsWith("/cdn/16.24.1/img/profileicon/29.png")) {
+      iconCalls += 1;
+      return new Response(fakePng, { status: 200, headers: { "content-type": "image/png" } });
+    }
+    return new Response("unexpected", { status: 404 });
+  };
+
+  const first = await handleRequest(
+    new Request("https://proxy.example/api/v1/profile-icon?id=29"),
+    TEST_ENV,
+    ctx,
+    fakeFetch,
+    cache,
+  );
+  await Promise.all(pending);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("content-type"), "image/png");
+  assert.equal(first.headers.get("x-cache"), "MISS");
+  assert.equal(iconCalls, 1);
+  assert.deepEqual(new Uint8Array(await first.arrayBuffer()), fakePng);
+
+  const second = await handleRequest(
+    new Request("https://proxy.example/api/v1/profile-icon?id=29"),
+    TEST_ENV,
+    ctx,
+    async () => {
+      throw new Error("Should hit edge cache");
+    },
+    cache,
+  );
+  assert.equal(second.status, 200);
+  assert.equal(second.headers.get("x-cache"), "HIT");
+});
+
+test("item-icon endpoint validates id, proxies PNG from Data Dragon, and caches", async () => {
+  const { ctx, pending } = makeCtx();
+  const cache = makeMemoryCache();
+  const fakePng = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x02, 0x03]);
+  let calls = 0;
+
+  const bad = await handleRequest(
+    new Request("https://proxy.example/api/v1/item-icon?id=bad"),
+    TEST_ENV,
+    ctx,
+    fetch,
+    cache,
+  );
+  assert.equal(bad.status, 400);
+
+  const fakeFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/api/versions.json")) {
+      return Response.json(["16.24.1"]);
+    }
+    if (url.endsWith("/cdn/16.24.1/img/item/6672.png")) {
+      calls += 1;
+      return new Response(fakePng, { status: 200, headers: { "content-type": "image/png" } });
+    }
+    return new Response("unexpected", { status: 404 });
+  };
+
+  const first = await handleRequest(
+    new Request("https://proxy.example/api/v1/item-icon?id=6672"),
+    TEST_ENV,
+    ctx,
+    fakeFetch,
+    cache,
+  );
+  await Promise.all(pending);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get("content-type"), "image/png");
+  assert.equal(first.headers.get("x-cache"), "MISS");
+  assert.equal(calls, 1);
+
+  const second = await handleRequest(
+    new Request("https://proxy.example/api/v1/item-icon?id=6672"),
+    TEST_ENV,
+    ctx,
+    async () => {
+      throw new Error("Should hit edge cache");
+    },
+    cache,
+  );
+  assert.equal(second.status, 200);
+  assert.equal(second.headers.get("x-cache"), "HIT");
+});

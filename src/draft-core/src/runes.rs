@@ -1,0 +1,502 @@
+use crate::builds::{BuildArchetype, EnemyThreatSummary, KIT_MANALESS, KIT_MELEE, Keystone};
+use crate::tactics::{POKE, champion_profile};
+use crate::{CHAMPIONS, Role};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RuneTreeInfo {
+    pub id: u32,
+    pub name: &'static str,
+    pub icon: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RuneInfo {
+    pub id: u32,
+    pub tree_id: u32,
+    pub row: u8,
+    pub name: &'static str,
+    pub icon: &'static str,
+}
+
+macro_rules! rune_trees {
+    ($(($id:literal, $name:literal, $icon:literal)),+ ,) => {
+        pub const RUNE_TREES: &[RuneTreeInfo] = &[
+            $(RuneTreeInfo { id: $id, name: $name, icon: $icon }),+
+        ];
+    }
+}
+
+macro_rules! runes {
+    ($(($id:literal, $tree:literal, $row:literal, $name:literal, $icon:literal)),+ ,) => {
+        pub const RUNES: &[RuneInfo] = &[
+            $(RuneInfo { id: $id, tree_id: $tree, row: $row, name: $name, icon: $icon }),+
+        ];
+    }
+}
+
+include!("../../../assets/runes/16.24.1/runes.in");
+
+pub fn rune_tree_info(id: u32) -> Option<&'static RuneTreeInfo> {
+    RUNE_TREES
+        .binary_search_by_key(&id, |t| t.id)
+        .ok()
+        .map(|i| &RUNE_TREES[i])
+}
+
+pub fn rune_info(id: u32) -> Option<&'static RuneInfo> {
+    RUNES
+        .binary_search_by_key(&id, |r| r.id)
+        .ok()
+        .map(|i| &RUNES[i])
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OffenseShard {
+    AttackSpeed,
+    AdaptiveForce,
+    AbilityHaste,
+}
+
+impl OffenseShard {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AttackSpeed => "+10% AS",
+            Self::AdaptiveForce => "+9 Adaptive",
+            Self::AbilityHaste => "+8 Haste",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlexShard {
+    AdaptiveForce,
+    MoveSpeed,
+    ScalingHealth,
+}
+
+impl FlexShard {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AdaptiveForce => "+9 Adaptive",
+            Self::MoveSpeed => "+2.5% MS",
+            Self::ScalingHealth => "Scaling HP",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DefenseShard {
+    FlatHealth,
+    TenacitySlowResist,
+    ScalingHealth,
+}
+
+impl DefenseShard {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::FlatHealth => "+65 HP",
+            Self::TenacitySlowResist => "+10% Tenacity",
+            Self::ScalingHealth => "Scaling HP",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunePageReason {
+    StandardKitOptimal,
+    CutDownVsTanks(usize),
+    ResolveSecondWindVsPoke(usize),
+    ResolveBonePlatingVsBurst(usize),
+    TenacityShardVsCc(usize),
+    EarlyHpVsAllIn(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunePage {
+    pub primary_tree: u32,
+    pub primary: [u32; 4],
+    pub secondary_tree: u32,
+    pub secondary: [u32; 2],
+    pub shards: (OffenseShard, FlexShard, DefenseShard),
+    pub adapted: bool,
+    pub reason: RunePageReason,
+}
+
+fn keystone_to_tree_and_id(ks: Keystone) -> (u32, u32) {
+    match ks {
+        Keystone::PressTheAttack => (8000, 8005),
+        Keystone::LethalTempo => (8000, 8008),
+        Keystone::Conqueror => (8000, 8010),
+        Keystone::FleetFootwork => (8000, 8021),
+        Keystone::Electrocute => (8100, 8112),
+        Keystone::DarkHarvest => (8100, 8128),
+        Keystone::HailOfBlades => (8100, 9923),
+        Keystone::SummonAery => (8200, 8214),
+        Keystone::ArcaneComet => (8200, 8229),
+        Keystone::PhaseRush => (8200, 8230),
+        Keystone::GlacialAugment => (8300, 8351),
+        Keystone::FirstStrike => (8300, 8369),
+        Keystone::GraspOfTheUndying => (8400, 8437),
+        Keystone::Aftershock => (8400, 8439),
+        Keystone::Guardian => (8400, 8465),
+    }
+}
+
+/// Generates a legal, matchup-adapted 9-slot patch 16.24.1 Rune Page for any champion.
+#[allow(clippy::too_many_arguments)]
+pub fn recommend_rune_page(
+    champ_id: usize,
+    role: Role,
+    arch: BuildArchetype,
+    kit_flags: u16,
+    base_keystone: Keystone,
+    keystone_override: Option<u32>,
+    sec_tree_override: Option<u32>,
+    enemy_laner: Option<usize>,
+    threats: &EnemyThreatSummary,
+) -> RunePage {
+    let key = CHAMPIONS[champ_id].key;
+    let manaless = (kit_flags & KIT_MANALESS) != 0;
+    let melee = (kit_flags & KIT_MELEE) != 0;
+
+    // 1. Primary Tree & Keystone (Garen uses Conqueror + Sorcery Celerity/Axiom by default)
+    let (mut primary_tree, mut keystone_id) = if key == 86 {
+        (8000, 8010)
+    } else if let Some(ov) = keystone_override
+        && let Some(ri) = rune_info(ov)
+        && ri.row == 0
+    {
+        (ri.tree_id, ri.id)
+    } else {
+        keystone_to_tree_and_id(base_keystone)
+    };
+
+    // Guard against mismatched override if missing, and swap lane-only Grasp in Jungle
+    if rune_info(keystone_id).is_none() {
+        let pair = keystone_to_tree_and_id(base_keystone);
+        primary_tree = pair.0;
+        keystone_id = pair.1;
+    }
+    if role == Role::Jungle && keystone_id == 8437 && keystone_override.is_none() {
+        keystone_id = 8439; // Aftershock (Grasp cannot proc on jungle monsters)
+    }
+
+    let tank_heavy = threats.armor_stack >= 42 || threats.hp_stack >= 50;
+    let laner_is_poke = enemy_laner.is_some_and(|e| champion_profile(e).tags.has(POKE));
+    let laner_is_burst = enemy_laner.is_some_and(|e| champion_profile(e).dive >= 3);
+
+    let mut adapted = false;
+    let mut reason = RunePageReason::StandardKitOptimal;
+
+    // 2. Primary Rows 1-3 (guaranteed valid in primary_tree, zero mana runes on manaless!)
+    let (p1, p2, p3) = match primary_tree {
+        // Precision (8000)
+        8000 => {
+            let r1 = if !manaless && matches!(key, 81 | 42 | 236 | 498 | 15 | 21 | 901) {
+                8009 // Presence of Mind
+            } else {
+                9111 // Triumph
+            };
+            let r2 = if matches!(
+                arch,
+                BuildArchetype::AdBruiser | BuildArchetype::AdJuggernaut
+            ) && matches!(key, 86 | 266 | 58 | 92 | 799 | 122 | 875 | 904)
+            {
+                9105 // Legend: Haste
+            } else {
+                9104 // Legend: Alacrity
+            };
+            let r3 = if matches!(
+                arch,
+                BuildArchetype::AdBruiser | BuildArchetype::AdJuggernaut
+            ) || matches!(key, 157 | 777 | 23)
+            {
+                8299 // Last Stand
+            } else if tank_heavy {
+                if let Some(tank) = threats.top_tank {
+                    adapted = true;
+                    reason = RunePageReason::CutDownVsTanks(tank);
+                }
+                8017 // Cut Down
+            } else {
+                8014 // Coup de Grace
+            };
+            (r1, r2, r3)
+        }
+        // Domination (8100)
+        8100 => {
+            let r1 = if role == Role::Jungle {
+                if matches!(
+                    arch,
+                    BuildArchetype::ApAssassin
+                        | BuildArchetype::AdAssassin
+                        | BuildArchetype::AdBruiser
+                        | BuildArchetype::AdJuggernaut
+                ) || matches!(key, 245 | 60 | 76 | 517 | 121 | 107 | 35 | 64 | 59 | 141)
+                {
+                    8143 // Sudden Impact
+                } else {
+                    8126 // Cheap Shot
+                }
+            } else if matches!(
+                arch,
+                BuildArchetype::ApAssassin | BuildArchetype::AdAssassin
+            ) || matches!(key, 103 | 7 | 893)
+            {
+                if key == 103 {
+                    8139 // Taste of Blood for Ahri lane sustain
+                } else {
+                    8143 // Sudden Impact
+                }
+            } else if matches!(key, 555 | 22 | 11) {
+                8126 // Cheap Shot
+            } else {
+                8139 // Taste of Blood
+            };
+            let r2 = if role == Role::Jungle || role == Role::Support {
+                8141 // Deep Ward
+            } else {
+                8140 // Grisly Mementos
+            };
+            let r3 = if matches!(key, 103 | 127 | 9 | 1 | 711 | 517 | 555 | 238 | 84 | 131) {
+                8106 // Ultimate Hunter
+            } else if role == Role::Jungle {
+                8105 // Relentless Hunter
+            } else {
+                8135 // Treasure Hunter
+            };
+            (r1, r2, r3)
+        }
+        // Sorcery (8200)
+        8200 => {
+            let r1 = if role == Role::Jungle {
+                if matches!(key, 30 | 9 | 63 | 143 | 56 | 32) {
+                    8224 // Axiom Arcanist
+                } else {
+                    8275 // Nimbus Cloak
+                }
+            } else if manaless {
+                if matches!(key, 120 | 8 | 27 | 79) {
+                    8275 // Nimbus Cloak
+                } else {
+                    8224 // Axiom Arcanist
+                }
+            } else if arch == BuildArchetype::AdBruiser || arch == BuildArchetype::AdJuggernaut {
+                8224 // Axiom Arcanist
+            } else {
+                8226 // Manaflow Band
+            };
+            let r2 = if matches!(key, 86 | 120 | 27 | 79 | 8) {
+                8234 // Celerity
+            } else if matches!(arch, BuildArchetype::CritAdc) {
+                8233 // Absolute Focus
+            } else {
+                8210 // Transcendence
+            };
+            let r3 = if role == Role::Jungle {
+                8232 // Waterwalking
+            } else if matches!(key, 69 | 13 | 136 | 112 | 8 | 45 | 147 | 37) {
+                8236 // Gathering Storm
+            } else {
+                8237 // Scorch
+            };
+            (r1, r2, r3)
+        }
+        // Inspiration (8300)
+        8300 => {
+            let r1 = if role == Role::Support && arch == BuildArchetype::TankSupport {
+                8306 // Hextech Flashtraption
+            } else if matches!(arch, BuildArchetype::AdAssassin | BuildArchetype::ApBurst) {
+                8321 // Cash Back
+            } else {
+                8304 // Magical Footwear
+            };
+            let r2 = if matches!(role, Role::Top | Role::Mid | Role::Bottom) && !manaless {
+                8345 // Biscuit Delivery
+            } else {
+                8313 // Triple Tonic
+            };
+            let r3 = if matches!(key, 22 | 516 | 113) {
+                8410 // Approach Velocity
+            } else {
+                8347 // Cosmic Insight
+            };
+            (r1, r2, r3)
+        }
+        // Resolve (8400)
+        _ => {
+            let r1 = if role == Role::Jungle {
+                if matches!(key, 72 | 78 | 254 | 77 | 106 | 59 | 98 | 131) {
+                    8401 // Shield Bash
+                } else {
+                    8463 // Font of Life
+                }
+            } else if role == Role::Support {
+                8463 // Font of Life
+            } else if matches!(key, 897 | 164 | 78 | 223 | 14) {
+                8401 // Shield Bash
+            } else {
+                8446 // Demolish
+            };
+            let r2 = if role == Role::Jungle {
+                8429 // Conditioning (no lane poke/burst pivot in Jungle)
+            } else if laner_is_poke {
+                if let Some(e) = enemy_laner {
+                    adapted = true;
+                    reason = RunePageReason::ResolveSecondWindVsPoke(e);
+                }
+                8444 // Second Wind
+            } else if laner_is_burst {
+                if let Some(e) = enemy_laner {
+                    adapted = true;
+                    reason = RunePageReason::ResolveBonePlatingVsBurst(e);
+                }
+                8473 // Bone Plating
+            } else {
+                8429 // Conditioning
+            };
+            let r3 = if arch == BuildArchetype::Enchanter {
+                8453 // Revitalize
+            } else if threats.reducible_cc >= 40 {
+                8242 // Unflinching
+            } else {
+                8451 // Overgrowth
+            };
+            (r1, r2, r3)
+        }
+    };
+
+    // 3. Secondary Tree & 2 Distinct-Row Runes
+    let explicit_sec =
+        sec_tree_override.filter(|&st| st != primary_tree && rune_tree_info(st).is_some());
+    let (mut sec_tree, mut s1, mut s2) = if let Some(st) = explicit_sec {
+        match st {
+            8000 => (8000, 9111, 9104), // Triumph + Legend: Alacrity
+            8100 if role == Role::Jungle => (8100, 8143, 8105), // Sudden Impact + Relentless Hunter
+            8100 => (8100, 8143, 8106), // Sudden Impact + Ultimate Hunter
+            8200 if role == Role::Jungle => (8200, 8233, 8232), // Absolute Focus + Waterwalking
+            8200 if !manaless => (8200, 8226, 8210), // Manaflow Band + Transcendence
+            8200 => (8200, 8224, 8210), // Axiom Arcanist + Transcendence
+            8300 => (8300, 8304, 8347), // Magical Footwear + Cosmic Insight
+            _ if role == Role::Jungle => (8400, 8429, 8451), // Conditioning + Overgrowth
+            _ => (8400, 8473, 8451),    // Bone Plating + Overgrowth
+        }
+    } else if role == Role::Jungle {
+        match primary_tree {
+            8000 => (8300, 8304, 8347), // Magical Footwear + Cosmic Insight
+            8100 if arch.is_ap() => (8200, 8233, 8232), // Absolute Focus + Waterwalking
+            8100 => (8300, 8304, 8347), // Magical Footwear + Cosmic Insight
+            8200 => (8300, 8304, 8347), // Magical Footwear + Cosmic Insight
+            8300 => (8200, 8234, 8232), // Celerity + Waterwalking
+            _ => (8300, 8304, 8347),    // Resolve -> Magical Footwear + Cosmic Insight
+        }
+    } else {
+        match (primary_tree, arch) {
+            // Garen signature: Celerity + Axiom Arcanist
+            (8000, BuildArchetype::AdJuggernaut) if key == 86 && role != Role::Jungle => {
+                (8200, 8224, 8234)
+            }
+            // Hypercarry ADCs (Jinx, Aphelios, Twitch, Zeri, Sivir, Tristana): Sorcery scaling
+            (8000, BuildArchetype::CritAdc) if matches!(key, 222 | 523 | 29 | 221 | 15 | 18) => {
+                (8200, 8233, 8236) // Absolute Focus + Gathering Storm
+            }
+            // Kai'Sa & other ADCs: Inspiration
+            (
+                8000,
+                BuildArchetype::OnHitAdc | BuildArchetype::CritAdc | BuildArchetype::CasterAdc,
+            ) => {
+                if manaless {
+                    (8300, 8304, 8347) // Magical Footwear + Cosmic Insight
+                } else {
+                    (8300, 8304, 8345) // Magical Footwear + Biscuit Delivery
+                }
+            }
+            // Bruisers / Fighters
+            (8000, _) => (8400, 8473, 8451), // Bone Plating + Overgrowth
+            // Ahri & Domination mages
+            (8100, _) if !manaless => (8200, 8226, 8210), // Manaflow Band + Transcendence
+            (8100, _) => (8400, 8444, 8451), // Manaless assassin -> Second Wind + Overgrowth
+            // Sorcery Enchanters
+            (8200, BuildArchetype::Enchanter) => (8400, 8473, 8453), // Bone Plating + Revitalize
+            // Sorcery Mages
+            (8200, _) => (8300, 8304, 8347), // Magical Footwear + Cosmic Insight
+            // Inspiration
+            (8300, _) if !manaless => (8200, 8226, 8210),
+            (8300, _) => (8400, 8473, 8451),
+            // Resolve Tanks / Tank Supports
+            (8400, BuildArchetype::TankSupport) => (8300, 8306, 8347), // Hexflash + Cosmic Insight
+            (8400, _) if !manaless => (8300, 8345, 8347),              // Biscuit + Cosmic Insight
+            _ => (8000, 9111, 9105),                                   // Triumph + Legend: Haste
+        }
+    };
+
+    // Dynamic matchup secondary pivot for squishy/melee laners (unless sample overrode secondary)
+    if explicit_sec.is_none()
+        && primary_tree != 8400
+        && matches!(role, Role::Top | Role::Mid)
+        && (melee || matches!(arch, BuildArchetype::ApBurst | BuildArchetype::AdAssassin))
+    {
+        if laner_is_poke && let Some(e) = enemy_laner {
+            sec_tree = 8400;
+            s1 = 8444; // Second Wind
+            s2 = 8451; // Overgrowth
+            adapted = true;
+            reason = RunePageReason::ResolveSecondWindVsPoke(e);
+        } else if laner_is_burst && let Some(e) = enemy_laner {
+            sec_tree = 8400;
+            s1 = 8473; // Bone Plating
+            s2 = 8451; // Overgrowth
+            adapted = true;
+            reason = RunePageReason::ResolveBonePlatingVsBurst(e);
+        }
+    }
+
+    // 4. Stat Shards (Offense, Flex, Defense)
+    let offense = match arch {
+        BuildArchetype::CritAdc | BuildArchetype::OnHitAdc | BuildArchetype::CasterAdc => {
+            OffenseShard::AttackSpeed
+        }
+        BuildArchetype::Enchanter | BuildArchetype::TankSupport => OffenseShard::AbilityHaste,
+        BuildArchetype::AdBruiser | BuildArchetype::AdJuggernaut
+            if role == Role::Jungle
+                || matches!(key, 24 | 39 | 48 | 19 | 56 | 234 | 254 | 62 | 5) =>
+        {
+            OffenseShard::AttackSpeed
+        }
+        _ => OffenseShard::AdaptiveForce,
+    };
+
+    let flex = if matches!(key, 86 | 120 | 27 | 77) {
+        FlexShard::MoveSpeed
+    } else if arch.is_tank() || arch == BuildArchetype::Enchanter {
+        FlexShard::ScalingHealth
+    } else {
+        FlexShard::AdaptiveForce
+    };
+
+    let defense = if threats.reducible_cc >= 40 {
+        if !adapted && let Some(e) = enemy_laner.or(threats.top_tank) {
+            adapted = true;
+            reason = RunePageReason::TenacityShardVsCc(e);
+        }
+        DefenseShard::TenacitySlowResist
+    } else if laner_is_burst {
+        if !adapted && let Some(e) = enemy_laner {
+            adapted = true;
+            reason = RunePageReason::EarlyHpVsAllIn(e);
+        }
+        DefenseShard::FlatHealth
+    } else {
+        DefenseShard::ScalingHealth
+    };
+
+    RunePage {
+        primary_tree,
+        primary: [keystone_id, p1, p2, p3],
+        secondary_tree: sec_tree,
+        secondary: [s1, s2],
+        shards: (offense, flex, defense),
+        adapted,
+        reason,
+    }
+}

@@ -24,6 +24,10 @@ const PLATFORM_REGIONS: Record<string, RegionalRoute> = {
 
 const VALID_REGIONALS = new Set<RegionalRoute>(["americas", "europe", "asia", "sea"]);
 const MATCH_ID_RE = /^[A-Z0-9]+_[0-9]+$/;
+const PROFILE_ICON_ID_RE = /^[0-9]{1,6}$/;
+const FALLBACK_DDRAGON_VERSION = "16.24.1";
+const DDRAGON_VERSION_RE = /^[0-9]+\.[0-9]+\.[0-9]+$/;
+let cachedDdragonVersion: { value: string; expiresAt: number } | null = null;
 
 interface RiotAccount {
   puuid?: string;
@@ -548,6 +552,150 @@ async function handleMatches(
   });
 }
 
+async function getLatestDdragonVersion(
+  ctx: ExecutionContext,
+  fetchImpl: typeof fetch,
+  cache: Cache | null,
+): Promise<string> {
+  const now = Date.now();
+  if (cachedDdragonVersion && cachedDdragonVersion.expiresAt > now) {
+    return cachedDdragonVersion.value;
+  }
+  const cacheKey = new Request("https://chercio-cache.internal/ddragon/version");
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const ver = (await hit.text()).trim();
+      if (DDRAGON_VERSION_RE.test(ver)) {
+        cachedDdragonVersion = { value: ver, expiresAt: now + 3_600_000 };
+        return ver;
+      }
+    }
+  }
+  try {
+    const res = await fetchImpl("https://ddragon.leagueoflegends.com/api/versions.json", {
+      headers: { Accept: "application/json" },
+    });
+    if (res.ok) {
+      const versions = (await res.json()) as unknown;
+      if (Array.isArray(versions) && typeof versions[0] === "string" && DDRAGON_VERSION_RE.test(versions[0])) {
+        const ver = versions[0];
+        cachedDdragonVersion = { value: ver, expiresAt: now + 3_600_000 };
+        if (cache) {
+          ctx.waitUntil(
+            cache.put(
+              cacheKey,
+              new Response(ver, {
+                status: 200,
+                headers: {
+                  "content-type": "text/plain; charset=utf-8",
+                  "cache-control": "public, max-age=3600",
+                },
+              }),
+            ),
+          );
+        }
+        return ver;
+      }
+    }
+  } catch {
+    // Fall back to known-good patch version.
+  }
+  return FALLBACK_DDRAGON_VERSION;
+}
+
+async function handleProfileIcon(
+  url: URL,
+  ctx: ExecutionContext,
+  fetchImpl: typeof fetch,
+  cache: Cache | null,
+): Promise<Response> {
+  const id = (url.searchParams.get("id") ?? "").trim();
+  if (!PROFILE_ICON_ID_RE.test(id)) {
+    return jsonResponse({ error: "invalid_icon_id", message: "Provide a numeric profile icon ID." }, 400);
+  }
+  const cacheKey = new Request(`https://chercio-cache.internal/profile-icon/${id}`);
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const headers = new Headers(hit.headers);
+      headers.set("x-cache", "HIT");
+      return new Response(hit.body, { status: hit.status, headers });
+    }
+  }
+  const version = await getLatestDdragonVersion(ctx, fetchImpl, cache);
+  const res = await fetchImpl(
+    `https://ddragon.leagueoflegends.com/cdn/${version}/img/profileicon/${id}.png`,
+  );
+  if (res.status === 404) {
+    return jsonResponse({ error: "not_found", message: "Profile icon not found." }, 404);
+  }
+  if (!res.ok) {
+    return jsonResponse({ error: "upstream_error", message: `Data Dragon returned HTTP ${res.status}.` }, 502);
+  }
+  const bytes = await res.arrayBuffer();
+  const response = new Response(bytes, {
+    status: 200,
+    headers: {
+      "content-type": "image/png",
+      "cache-control": "public, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+      "x-cache": "MISS",
+    },
+  });
+  if (cache) {
+    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  }
+  logEvent({ route: "profile-icon", id, version, cache: "MISS" });
+  return response;
+}
+
+async function handleItemIcon(
+  url: URL,
+  ctx: ExecutionContext,
+  fetchImpl: typeof fetch,
+  cache: Cache | null,
+): Promise<Response> {
+  const id = (url.searchParams.get("id") ?? "").trim();
+  if (!PROFILE_ICON_ID_RE.test(id)) {
+    return jsonResponse({ error: "invalid_item_id", message: "Provide a numeric item ID." }, 400);
+  }
+  const cacheKey = new Request(`https://chercio-cache.internal/item-icon/${id}`);
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const headers = new Headers(hit.headers);
+      headers.set("x-cache", "HIT");
+      return new Response(hit.body, { status: hit.status, headers });
+    }
+  }
+  const version = await getLatestDdragonVersion(ctx, fetchImpl, cache);
+  const res = await fetchImpl(
+    `https://ddragon.leagueoflegends.com/cdn/${version}/img/item/${id}.png`,
+  );
+  if (res.status === 404) {
+    return jsonResponse({ error: "not_found", message: "Item icon not found." }, 404);
+  }
+  if (!res.ok) {
+    return jsonResponse({ error: "upstream_error", message: `Data Dragon returned HTTP ${res.status}.` }, 502);
+  }
+  const bytes = await res.arrayBuffer();
+  const response = new Response(bytes, {
+    status: 200,
+    headers: {
+      "content-type": "image/png",
+      "cache-control": "public, max-age=31536000, immutable",
+      "x-content-type-options": "nosniff",
+      "x-cache": "MISS",
+    },
+  });
+  if (cache) {
+    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  }
+  logEvent({ route: "item-icon", id, version, cache: "MISS" });
+  return response;
+}
+
 export async function handleRequest(
   request: Request,
   env: WorkerEnv,
@@ -571,6 +719,12 @@ export async function handleRequest(
     }
     if (url.pathname === "/api/v1/matches") {
       return await handleMatches(url, env, ctx, fetchImpl, cache);
+    }
+    if (url.pathname === "/api/v1/profile-icon") {
+      return await handleProfileIcon(url, ctx, fetchImpl, cache);
+    }
+    if (url.pathname === "/api/v1/item-icon") {
+      return await handleItemIcon(url, ctx, fetchImpl, cache);
     }
     return jsonResponse({ error: "not_found", message: "Unknown endpoint." }, 404);
   } catch (err) {

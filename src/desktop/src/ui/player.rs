@@ -22,6 +22,20 @@ fn format_compact_num(value: u32) -> String {
     }
 }
 
+fn player_initials(game_name: &str) -> String {
+    let chars: String = game_name
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .take(2)
+        .collect::<String>()
+        .to_uppercase();
+    if chars.is_empty() {
+        "?".to_owned()
+    } else {
+        chars
+    }
+}
+
 fn format_tier(tier: &str) -> String {
     let mut chars = tier.chars();
     match chars.next() {
@@ -310,12 +324,14 @@ impl Lab {
         let req_gen = state.request_gen;
 
         if !refresh && let Some(cached) = state.get_cached_profile(platform, &name, &tag) {
+            let icon_id = cached.profile_icon_id;
             state.sync_favorite_rank(&cached);
             state.profile = Some(cached);
             state.matches.clear();
             state.expanded_match = None;
             state.refreshing = false;
             state.phase = LoadPhase::Ready;
+            self.ensure_profile_icon(icon_id, cx);
             self.spawn_next_match_batch(req_gen, cx);
             cx.notify();
             return;
@@ -358,11 +374,13 @@ impl Lab {
                 state.refreshing = false;
                 match result {
                     Ok(profile) => {
+                        let icon_id = profile.profile_icon_id;
                         state.put_cached_profile(&profile);
                         state.sync_favorite_rank(&profile);
                         state.profile = Some(profile);
                         state.matches.clear();
                         state.phase = LoadPhase::Ready;
+                        lab.ensure_profile_icon(icon_id, cx);
                         lab.spawn_next_match_batch(req_gen, cx);
                     }
                     Err(err) => {
@@ -379,6 +397,44 @@ impl Lab {
                     }
                 }
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn ensure_profile_icon(&mut self, icon_id: u32, cx: &mut Context<Self>) {
+        if icon_id == 0
+            || self.profile_icons.contains_key(&icon_id)
+            || self.loading_profile_icons.contains(&icon_id)
+        {
+            return;
+        }
+        self.loading_profile_icons.insert(icon_id);
+        let persist = self.persist;
+        let base_url = client::resolve_proxy_url(self.settings.proxy_url.as_deref());
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
+            let bytes = bg
+                .spawn(async move {
+                    if persist && let Some(hit) = cache::load_profile_icon(icon_id) {
+                        return Some(hit);
+                    }
+                    let fetched = client::fetch_profile_icon(base_url.as_deref(), icon_id)?;
+                    if persist {
+                        cache::save_profile_icon(icon_id, &fetched);
+                    }
+                    Some(fetched)
+                })
+                .await;
+            let _ = this.update(cx, |lab, cx| {
+                lab.loading_profile_icons.remove(&icon_id);
+                if let Some(png) = bytes
+                    && let Ok(rendered) =
+                        Image::from_bytes(ImageFormat::Png, png).to_image_data(cx.svg_renderer())
+                {
+                    lab.profile_icons.insert(icon_id, rendered);
+                    cx.notify();
+                }
             });
         })
         .detach();
@@ -2529,15 +2585,21 @@ impl Lab {
         };
 
         let form = state.recent_form();
+        let initials = player_initials(&profile.game_name);
         let avatar_box = div()
             .relative()
             .size(px(56.))
             .flex_none()
             .child(
-                if let Some(cidx) = form.as_ref().and_then(|f| f.top_champ_idx) {
-                    self.portrait(cidx, 56., cx)
+                if let Some(icon) = self.profile_icons.get(&profile.profile_icon_id) {
+                    div()
+                        .size(px(56.))
+                        .flex_none()
+                        .rounded_lg()
+                        .overflow_hidden()
                         .border_1()
                         .border_color(rgb(p.border))
+                        .child(img(icon.clone()).size_full())
                 } else {
                     div()
                         .size(px(56.))
@@ -2548,10 +2610,10 @@ impl Lab {
                         .bg(rgb(p.accent_soft))
                         .border_1()
                         .border_color(rgb(p.accent_border))
-                        .text_sm()
+                        .text_base()
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(p.accent))
-                        .child(format!("{}", profile.summoner_level))
+                        .child(initials)
                 },
             )
             .child(
