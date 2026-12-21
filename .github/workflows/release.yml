@@ -108,6 +108,17 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - name: Check Cargo.toml version matches tag
+        shell: bash
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          CARGO_VER="$(sed -nE 's/^version[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' src/desktop/Cargo.toml | head -n 1)"
+          if [[ "${CARGO_VER}" != "${TAG_VER}" ]]; then
+            echo "::warning::src/desktop/Cargo.toml version (${CARGO_VER}) does not match release tag (${TAG_VER})."
+          else
+            echo "Verified src/desktop/Cargo.toml version matches tag: ${TAG_VER}"
+          fi
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -119,6 +130,17 @@ jobs:
           cat *.sha256 | sort > SHA256SUMS.txt
           rm -f *.sha256
           ls -la
+      - name: Generate release manifest
+        id: manifest
+        shell: bash
+        run: |
+          python3 tools/generate-release-manifest.py \
+            --tag "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --assets-dir release-assets \
+            --out release-assets/release-manifest.json \
+            --github-output "$GITHUB_OUTPUT" \
+            --strict
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -127,7 +149,7 @@ jobs:
           body: |
             ## Chercio ${{ github.ref_name }}
 
-            Offline-first League of Legends draft companion and player lookup desktop app, built in Rust & GPUI.
+            Patch ${{ steps.manifest.outputs.patch }} · ${{ steps.manifest.outputs.champion_count }} Champions — Offline-first League of Legends draft companion and player lookup desktop app, built in Rust & GPUI.
 
             ### Downloads
             | Platform | File | Notes |
@@ -137,6 +159,7 @@ jobs:
             | Windows (x64 Installer) | `Chercio-*-windows-x64-setup.exe` | Inno Setup installer with Start Menu shortcut |
             | Windows (x64 Portable) | `Chercio-*-windows-x64.zip` | Unzip and run `Chercio.exe` |
             | Checksums | `SHA256SUMS.txt` | Verify download integrity |
+            | Manifest | `release-manifest.json` | Machine-readable metadata for `chercio.nikzad.dev` |
 
             ### First-Launch Notes (Unsigned Builds)
             - **macOS:** If Gatekeeper blocks opening, right-click `Chercio.app` → **Open** (or run `xattr -cr /Applications/Chercio.app`).
