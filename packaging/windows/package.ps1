@@ -41,7 +41,7 @@ Source & releases: https://github.com/deaduchiha/chercio
 Quick start:
   1. Run Chercio.exe (no account or login required for offline Draft Lab).
   2. Optional: open Settings to configure your Cloudflare Worker proxy URL for Player Lookup.
-  3. Optional: enable Settings -> League Client -> Live sync for read-only Champ Select sync
+  3. League Client Live Sync is always on and automatically connects read-only when League opens
      (no auto-lock, no auto-pick, no auto-ban, no overlays, no hidden lobby lookups).
 
 If Windows SmartScreen shows "Windows protected your PC" on an unsigned build:

@@ -50,6 +50,9 @@ pub struct Lab {
     copied_draft: bool,
     copied_build: bool,
     syncing_meta: bool,
+    show_guide: bool,
+    show_bans: bool,
+    comp_expanded: bool,
     lcu_status: LcuStatus,
     lcu_polling: bool,
     last_lcu_snapshot: Option<LcuSnapshot>,
@@ -209,6 +212,122 @@ fn settings_icon(color: u32) -> Div {
                 }
                 if let Ok(hub) = circle_path(2.0, 1.4, 24) {
                     window.paint_path(hub, rgb(color));
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+fn draft_icon(color: u32) -> Div {
+    div().size(px(14.)).flex_none().child(
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let o = bounds.origin;
+                let pt = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
+                let mut frame = PathBuilder::stroke(px(1.35));
+                frame.move_to(pt(1.5, 2.5));
+                frame.line_to(pt(12.5, 2.5));
+                frame.line_to(pt(12.5, 11.5));
+                frame.line_to(pt(1.5, 11.5));
+                frame.close();
+                if let Ok(path) = frame.build() {
+                    window.paint_path(path, rgb(color));
+                }
+                let mut split = PathBuilder::stroke(px(1.35));
+                split.move_to(pt(7.0, 2.5));
+                split.line_to(pt(7.0, 11.5));
+                split.move_to(pt(3.4, 5.5));
+                split.line_to(pt(5.3, 5.5));
+                split.move_to(pt(3.4, 8.3));
+                split.line_to(pt(5.3, 8.3));
+                split.move_to(pt(8.7, 5.5));
+                split.line_to(pt(10.6, 5.5));
+                split.move_to(pt(8.7, 8.3));
+                split.line_to(pt(10.6, 8.3));
+                if let Ok(path) = split.build() {
+                    window.paint_path(path, rgb(color));
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+fn players_icon(color: u32) -> Div {
+    div().size(px(14.)).flex_none().child(
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let o = bounds.origin;
+                let hx = o.x + px(7.0);
+                let hy = o.y + px(4.6);
+                let mut head = PathBuilder::stroke(px(1.35));
+                for i in 0..20 {
+                    let a = (i as f32) * std::f32::consts::TAU / 20.0;
+                    let pt = point(hx + px(2.6 * a.cos()), hy + px(2.6 * a.sin()));
+                    if i == 0 {
+                        head.move_to(pt);
+                    } else {
+                        head.line_to(pt);
+                    }
+                }
+                head.close();
+                if let Ok(path) = head.build() {
+                    window.paint_path(path, rgb(color));
+                }
+                let mut shoulders = PathBuilder::stroke(px(1.35));
+                for i in 0..=16 {
+                    let t = i as f32 / 16.0;
+                    let a = std::f32::consts::PI + t * std::f32::consts::PI;
+                    let pt = point(
+                        o.x + px(7.0 + 4.8 * a.cos()),
+                        o.y + px(12.2 + 3.4 * a.sin()),
+                    );
+                    if i == 0 {
+                        shoulders.move_to(pt);
+                    } else {
+                        shoulders.line_to(pt);
+                    }
+                }
+                if let Ok(path) = shoulders.build() {
+                    window.paint_path(path, rgb(color));
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+fn layout_toggle_icon(compact: bool, color: u32) -> Div {
+    div().size(px(15.)).flex_none().child(
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let o = bounds.origin;
+                let pt = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
+                let mut frame = PathBuilder::stroke(px(1.35));
+                frame.move_to(pt(1.8, 2.8));
+                frame.line_to(pt(13.2, 2.8));
+                frame.line_to(pt(13.2, 12.2));
+                frame.line_to(pt(1.8, 12.2));
+                frame.close();
+                if let Ok(path) = frame.build() {
+                    window.paint_path(path, rgb(color));
+                }
+                let mut inner = PathBuilder::stroke(px(1.35));
+                if compact {
+                    // Expand arrow indicator (top-right diagonal)
+                    inner.move_to(pt(5.5, 9.5));
+                    inner.line_to(pt(10.0, 5.0));
+                    inner.move_to(pt(6.8, 5.0));
+                    inner.line_to(pt(10.0, 5.0));
+                    inner.line_to(pt(10.0, 8.2));
+                } else {
+                    // Sidebar / compact column split
+                    inner.move_to(pt(9.2, 2.8));
+                    inner.line_to(pt(9.2, 12.2));
+                }
+                if let Ok(path) = inner.build() {
+                    window.paint_path(path, rgb(color));
                 }
             },
         )
@@ -528,11 +647,6 @@ impl Lab {
         } else {
             window.focus(&focus, cx);
         }
-        let initial_lcu_status = if persist && settings.lcu_sync {
-            LcuStatus::WaitingForClient
-        } else {
-            LcuStatus::Disabled
-        };
         let mut this = Self {
             board,
             settings,
@@ -557,7 +671,10 @@ impl Lab {
             copied_draft: false,
             copied_build: false,
             syncing_meta: false,
-            lcu_status: initial_lcu_status,
+            show_guide: true,
+            show_bans: false,
+            comp_expanded: false,
+            lcu_status: LcuStatus::WaitingForClient,
             lcu_polling: false,
             last_lcu_snapshot: None,
             focus,
@@ -571,7 +688,7 @@ impl Lab {
         if persist && crate::builds_pack::is_stale(6 * 3600) {
             this.sync_meta_builds(cx);
         }
-        if persist && this.settings.lcu_sync {
+        if persist {
             this.start_lcu_polling(cx);
         }
         this
@@ -718,26 +835,6 @@ impl Lab {
             Some(i) => CHAMPIONS[i].en,
         }
     }
-    fn set_lcu_sync(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        if self.settings.lcu_sync == enabled {
-            return;
-        }
-        self.settings.lcu_sync = enabled;
-        if self.persist {
-            cache::save_settings(&self.settings);
-        }
-        if enabled {
-            self.lcu_status = LcuStatus::WaitingForClient;
-            self.last_lcu_snapshot = None;
-            if self.persist {
-                self.start_lcu_polling(cx);
-            }
-        } else {
-            self.lcu_status = LcuStatus::Disabled;
-            self.last_lcu_snapshot = None;
-        }
-        cx.notify();
-    }
     fn start_lcu_polling(&mut self, cx: &mut Context<Self>) {
         if self.lcu_polling {
             return;
@@ -749,10 +846,6 @@ impl Lab {
                 let (status, snap) = bg.spawn(async { lcu::poll_once() }).await;
                 let keep_going = this
                     .update(cx, |lab, cx| {
-                        if !lab.settings.lcu_sync {
-                            lab.lcu_polling = false;
-                            return false;
-                        }
                         let mut dirty = lab.lcu_status != status;
                         lab.lcu_status = status;
                         match snap {
@@ -1041,6 +1134,9 @@ impl Lab {
                         .as_ref()
                         .is_some_and(|b| b.champ_id == id)
             }
+            Action::Select(r) => r == self.board.role,
+            Action::SetRightTab(t) => t == self.board.right_tab,
+            Action::Settings => self.board.settings,
             _ => false,
         };
         let tab_enabled = !self.board.settings;
@@ -1164,11 +1260,13 @@ impl Lab {
                         .child(format!("{count}/5")),
                 ),
             );
-        let mut slots = column().gap(px(6.)).when(compact, |d| d.flex_row().gap_1());
+        let mut slots = column().gap(px(5.)).when(compact, |d| d.flex_row().gap_1());
         for i in first..first + 5 {
             let pick = picks[i];
             let role = ROLES[i % 5];
-            let is_next = pick.is_none() && is_blue == self.board.blue && role == self.board.role;
+            let is_my_slot = is_blue == self.board.blue && role == self.board.role;
+            let is_next = pick.is_none() && is_my_slot;
+            let is_my_filled = pick.is_some() && is_my_slot;
             let mut slot = self
                 .button(("slot", i), Action::Open(i), cx)
                 .aria_label(format!(
@@ -1179,7 +1277,7 @@ impl Lab {
                 ))
                 .justify_start()
                 .rounded_lg()
-                .h(px(if compact { 52. } else { 58. }))
+                .h(px(if compact { 50. } else { 52. }))
                 .when(compact, |d| d.flex_1().px_0().justify_center())
                 .when(pick.is_none(), |d| {
                     d.bg(rgb(soft)).border_color(rgb(border_tint))
@@ -1190,10 +1288,10 @@ impl Lab {
                         .bg(rgb(p.surface))
                         .shadow_xs()
                 })
-                .when(is_next && !compact, |d| {
+                .when((is_next || is_my_filled) && !compact, |d| {
                     d.border_l_2().border_color(rgb(p.accent)).shadow_sm()
                 });
-            let edge = if compact { 40. } else { 42. };
+            let edge = 38.;
             slot = slot.child(if let Some(id) = pick {
                 div()
                     .relative()
@@ -1258,6 +1356,19 @@ impl Lab {
                                         ),
                                 )
                                 .when_some(dmg_chip, |d, chip| d.child(chip))
+                                .when(is_my_filled, |d| {
+                                    d.child(
+                                        div()
+                                            .px(px(5.))
+                                            .py(px(1.))
+                                            .rounded_sm()
+                                            .bg(rgb(p.accent_fill))
+                                            .text_size(px(10.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(p.accent_text))
+                                            .child(self.t(YouSlotBadge)),
+                                    )
+                                })
                                 .when(is_next, |d| {
                                     d.child(
                                         div()
@@ -1397,11 +1508,26 @@ impl Lab {
                     .child(render_side_bans(0, true, cx)),
             )
             .child(
-                div()
-                    .text_xs()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(p.muted))
-                    .child(self.t(BansTitle)),
+                row()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.muted))
+                            .child(self.t(BansTitle)),
+                    )
+                    .when(self.board.has_bans(), |d| {
+                        d.child(
+                            self.button("clear-bans", Action::ClearBans, cx)
+                                .h(px(22.))
+                                .px(px(6.))
+                                .bg(rgb(p.bg))
+                                .text_xs()
+                                .text_color(rgb(p.muted))
+                                .child(self.t(ClearBans)),
+                        )
+                    }),
             )
             .child(
                 row().gap_2().child(render_side_bans(5, false, cx)).child(
@@ -1413,7 +1539,7 @@ impl Lab {
                 ),
             )
     }
-    fn comp_analyzer(&self, compact: bool, _cx: &mut Context<Self>) -> Div {
+    fn comp_analyzer(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let p = self.palette();
         let blue = &self.board.blue_profile;
         let red = &self.board.red_profile;
@@ -1657,9 +1783,58 @@ impl Lab {
             r
         };
 
+        let tab_enabled = !self.board.settings;
+        let expanded = self.comp_expanded || compact;
+        let toggle_btn = row()
+            .id("comp-toggle")
+            .when(tab_enabled, |d| d.tab_index(0))
+            .when(!tab_enabled, |d| d.tab_stop(false))
+            .role(gpui::Role::Button)
+            .aria_selected(self.comp_expanded)
+            .px(px(7.))
+            .py(px(2.))
+            .rounded_md()
+            .bg(rgb(if self.comp_expanded {
+                p.accent_soft
+            } else {
+                p.bg
+            }))
+            .border_1()
+            .border_color(rgb(if self.comp_expanded {
+                p.accent_border
+            } else {
+                p.border
+            }))
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(if self.comp_expanded {
+                p.accent
+            } else {
+                p.muted
+            }))
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.comp_expanded = !this.comp_expanded;
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    this.comp_expanded = !this.comp_expanded;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            }))
+            .child(if self.comp_expanded {
+                format!("{} ▴", self.t(DetailsHide))
+            } else {
+                format!("{} ▾", self.t(DetailsShow))
+            });
+
         column()
             .p_3()
-            .gap_3()
+            .gap(px(8.))
             .rounded_lg()
             .bg(rgb(p.surface))
             .border_1()
@@ -1670,15 +1845,15 @@ impl Lab {
                     .flex_wrap()
                     .gap_2()
                     .child(
-                        div()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(p.text))
-                            .child(self.t(CompAnalysisTitle)),
-                    )
-                    .child(
                         row()
-                            .gap_1()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.text))
+                                    .child(self.t(CompAnalysisTitle)),
+                            )
                             .child(arch_pill(
                                 self.t(BlueBadge),
                                 blue.archetype,
@@ -1693,7 +1868,8 @@ impl Lab {
                                 p.red_soft,
                                 p.red_border,
                             )),
-                    ),
+                    )
+                    .when(!compact, |d| d.child(toggle_btn)),
             )
             .child(
                 row()
@@ -1714,37 +1890,39 @@ impl Lab {
                         red.picked,
                     )),
             )
-            .child(
-                column()
-                    .gap(px(5.))
-                    .child(axis_row(
-                        self.t(StatFrontline),
-                        blue.frontline,
-                        red.frontline,
-                    ))
-                    .child(axis_row(self.t(StatEngage), blue.engage, red.engage))
-                    .child(axis_row(self.t(StatPeel), blue.peel, red.peel))
-                    .child(axis_row(self.t(StatCc), blue.cc, red.cc))
-                    .child(axis_row(
-                        self.t(StatWaveclear),
-                        blue.waveclear,
-                        red.waveclear,
-                    )),
-            )
-            .child(
-                row()
-                    .gap_2()
-                    .child(curve_chip(self.t(EarlyShort), blue.early, red.early))
-                    .child(curve_chip(self.t(MidShort), blue.mid, red.mid))
-                    .child(curve_chip(self.t(LateShort), blue.late, red.late)),
-            )
+            .when(expanded, |d| {
+                d.child(
+                    column()
+                        .gap(px(5.))
+                        .child(axis_row(
+                            self.t(StatFrontline),
+                            blue.frontline,
+                            red.frontline,
+                        ))
+                        .child(axis_row(self.t(StatEngage), blue.engage, red.engage))
+                        .child(axis_row(self.t(StatPeel), blue.peel, red.peel))
+                        .child(axis_row(self.t(StatCc), blue.cc, red.cc))
+                        .child(axis_row(
+                            self.t(StatWaveclear),
+                            blue.waveclear,
+                            red.waveclear,
+                        )),
+                )
+                .child(
+                    row()
+                        .gap_2()
+                        .child(curve_chip(self.t(EarlyShort), blue.early, red.early))
+                        .child(curve_chip(self.t(MidShort), blue.mid, red.mid))
+                        .child(curve_chip(self.t(LateShort), blue.late, red.late)),
+                )
+            })
             .child(warnings_row)
             .when_some(self.gameplan_text(), |d, plan| {
                 d.child(
                     row()
                         .gap_2()
                         .px(px(10.))
-                        .py(px(7.))
+                        .py(px(6.))
                         .rounded_md()
                         .bg(rgb(p.accent_soft))
                         .child(dot(p.accent, 5.))
@@ -1758,6 +1936,423 @@ impl Lab {
                         ),
                 )
             })
+    }
+    fn draft_command_bar(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+        let p = self.palette();
+        let tab_enabled = !self.board.settings;
+        let is_blue = self.board.blue;
+
+        let side_btn = |id: &'static str, blue_side: bool, label: Label, cx: &mut Context<Self>| {
+            let active = is_blue == blue_side;
+            let (fg, bg, border) = if active {
+                if blue_side {
+                    (p.blue, p.blue_soft, p.blue_border)
+                } else {
+                    (p.red, p.red_soft, p.red_border)
+                }
+            } else {
+                (p.muted, p.bg, p.bg)
+            };
+            let dot_col = if blue_side { p.blue } else { p.red };
+            row()
+                .id(id)
+                .when(tab_enabled, |d| d.tab_index(0))
+                .when(!tab_enabled, |d| d.tab_stop(false))
+                .role(gpui::Role::Button)
+                .aria_selected(active)
+                .h(px(26.))
+                .px(px(8.))
+                .gap(px(5.))
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(border))
+                .bg(rgb(bg))
+                .text_xs()
+                .font_weight(if active {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .text_color(rgb(fg))
+                .cursor_pointer()
+                .hover(move |s| {
+                    if !active {
+                        s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                    } else {
+                        s
+                    }
+                })
+                .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                .on_click(cx.listener(move |this, _, w, cx| {
+                    if this.board.blue != blue_side {
+                        this.dispatch(Action::Side, w, cx);
+                    }
+                }))
+                .on_key_down(cx.listener(move |this, e: &KeyDownEvent, w, cx| {
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        if this.board.blue != blue_side {
+                            this.dispatch(Action::Side, w, cx);
+                        }
+                        cx.stop_propagation();
+                    }
+                }))
+                .child(dot(dot_col, 6.))
+                .child(self.t(label))
+        };
+
+        let side_group = row()
+            .flex_none()
+            .p(px(2.))
+            .gap(px(2.))
+            .rounded_lg()
+            .bg(rgb(p.bg))
+            .border_1()
+            .border_color(rgb(p.border))
+            .child(side_btn("side-blue", true, SideBlueShort, cx))
+            .child(side_btn("side-red", false, SideRedShort, cx));
+
+        let mut role_group = row()
+            .p(px(2.))
+            .gap(px(2.))
+            .rounded_lg()
+            .bg(rgb(p.bg))
+            .border_1()
+            .border_color(rgb(p.border));
+        for role in ROLES {
+            let active = role == self.board.role;
+            let fg = if active { p.accent_text } else { p.muted };
+            role_group = role_group.child(
+                self.button(("role", role as usize), Action::Select(role), cx)
+                    .aria_label(self.role(role))
+                    .aria_selected(active)
+                    .h(px(26.))
+                    .px(px(if compact { 7. } else { 9. }))
+                    .gap(px(4.))
+                    .rounded_md()
+                    .text_xs()
+                    .font_weight(if active {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    })
+                    .bg(rgb(if active { p.accent_fill } else { p.bg }))
+                    .border_color(rgb(if active { p.accent_fill } else { p.bg }))
+                    .text_color(rgb(fg))
+                    .child(lane_icon(role, 11., fg))
+                    .when(!compact, |d| d.child(self.role(role))),
+            );
+        }
+
+        let ban_count = self.board.bans.iter().flatten().count();
+        let bans_active = self.show_bans || ban_count > 0;
+        let bans_lbl = if ban_count > 0 {
+            format!("{} ({ban_count})", self.t(BansTitle))
+        } else {
+            self.t(BansTitle).to_owned()
+        };
+        let bans_toggle = row()
+            .id("bans-toggle")
+            .when(tab_enabled, |d| d.tab_index(0))
+            .when(!tab_enabled, |d| d.tab_stop(false))
+            .role(gpui::Role::Button)
+            .aria_selected(bans_active)
+            .h(px(28.))
+            .px(px(8.))
+            .rounded_md()
+            .bg(rgb(if bans_active { p.accent_soft } else { p.bg }))
+            .border_1()
+            .border_color(rgb(if bans_active {
+                p.accent_border
+            } else {
+                p.border
+            }))
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(if bans_active { p.accent } else { p.muted }))
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.show_bans = !this.show_bans;
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    this.show_bans = !this.show_bans;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            }))
+            .child(bans_lbl);
+
+        let copy_btn = row()
+            .id("copy-draft")
+            .when(tab_enabled, |d| d.tab_index(0))
+            .when(!tab_enabled, |d| d.tab_stop(false))
+            .role(gpui::Role::Button)
+            .aria_label(self.t(CopyDraft))
+            .h(px(28.))
+            .px(px(8.))
+            .rounded_md()
+            .bg(rgb(if self.copied_draft {
+                p.accent_soft
+            } else {
+                p.bg
+            }))
+            .border_1()
+            .border_color(rgb(if self.copied_draft {
+                p.accent_border
+            } else {
+                p.border
+            }))
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(if self.copied_draft { p.accent } else { p.muted }))
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                let summary = this.board.copy_summary_text();
+                cx.write_to_clipboard(ClipboardItem::new_string(summary));
+                this.copied_draft = true;
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    let summary = this.board.copy_summary_text();
+                    cx.write_to_clipboard(ClipboardItem::new_string(summary));
+                    this.copied_draft = true;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            }))
+            .child(self.t(if self.copied_draft {
+                CopiedDraft
+            } else {
+                CopyDraft
+            }));
+
+        let guide_toggle = row()
+            .id("guide-toggle")
+            .when(tab_enabled, |d| d.tab_index(0))
+            .when(!tab_enabled, |d| d.tab_stop(false))
+            .role(gpui::Role::Button)
+            .aria_selected(self.show_guide)
+            .aria_label(self.t(GuideBtn))
+            .h(px(28.))
+            .px(px(8.))
+            .gap(px(4.))
+            .rounded_md()
+            .bg(rgb(if self.show_guide { p.accent_soft } else { p.bg }))
+            .border_1()
+            .border_color(rgb(if self.show_guide {
+                p.accent_border
+            } else {
+                p.border
+            }))
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(if self.show_guide { p.accent } else { p.muted }))
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.show_guide = !this.show_guide;
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    this.show_guide = !this.show_guide;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            }))
+            .child("?")
+            .child(self.t(GuideBtn));
+
+        let mut actions = row()
+            .flex_wrap()
+            .gap(px(5.))
+            .child(bans_toggle)
+            .when(self.board.can_undo(), |d| {
+                d.child(
+                    self.button("undo", Action::Undo, cx)
+                        .h(px(28.))
+                        .px(px(8.))
+                        .bg(rgb(p.bg))
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(p.accent))
+                        .child(self.t(Revert)),
+                )
+            })
+            .child(
+                self.button("clear", Action::Clear, cx)
+                    .h(px(28.))
+                    .px(px(8.))
+                    .bg(rgb(p.bg))
+                    .text_xs()
+                    .text_color(rgb(p.muted))
+                    .child(self.t(ClearAll)),
+            )
+            .child(
+                self.button("reset", Action::Reset, cx)
+                    .h(px(28.))
+                    .px(px(8.))
+                    .bg(rgb(p.bg))
+                    .text_xs()
+                    .text_color(rgb(p.muted))
+                    .child(self.t(ResetBoard)),
+            )
+            .child(copy_btn);
+        if !compact {
+            actions = actions.child(guide_toggle);
+        }
+
+        row()
+            .w_full()
+            .flex_none()
+            .justify_between()
+            .flex_wrap()
+            .gap_2()
+            .px_3()
+            .py(px(6.))
+            .rounded_lg()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(p.border))
+            .child(
+                row()
+                    .gap_2()
+                    .child(side_group)
+                    .when(!compact, |d| {
+                        d.child(div().w(px(1.)).h(px(18.)).bg(rgb(p.divider)))
+                    })
+                    .child(role_group),
+            )
+            .child(actions)
+    }
+    fn draft_guide_strip(&self, cx: &mut Context<Self>) -> Div {
+        let p = self.palette();
+        let target_pick = self.board.draft.picks()[self.board.target()];
+        let tab_enabled = !self.board.settings;
+
+        let step_badge = |num: &'static str, text: &'static str| {
+            row()
+                .gap(px(5.))
+                .child(
+                    div()
+                        .size(px(16.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .bg(rgb(p.accent_soft))
+                        .border_1()
+                        .border_color(rgb(p.accent_border))
+                        .text_size(px(10.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(p.accent))
+                        .child(num),
+                )
+                .child(div().text_xs().text_color(rgb(p.text)).child(text))
+        };
+
+        let dismiss = row()
+            .id("guide-dismiss")
+            .when(tab_enabled, |d| d.tab_index(0))
+            .when(!tab_enabled, |d| d.tab_stop(false))
+            .role(gpui::Role::Button)
+            .aria_label(self.t(Close))
+            .size(px(22.))
+            .justify_center()
+            .rounded_md()
+            .text_xs()
+            .text_color(rgb(p.muted))
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.show_guide = false;
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    this.show_guide = false;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+            }))
+            .child("×");
+
+        let content = if let Some(champ_id) = target_pick {
+            row()
+                .flex_1()
+                .min_w_0()
+                .gap_2()
+                .child(dot(p.accent, 6.))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(p.text))
+                        .child(format!(
+                            "Drafting {} ({}) — update enemy picks to adapt counters, or open your full Match build.",
+                            self.name(Some(champ_id)),
+                            self.role(self.board.role)
+                        )),
+                )
+                .when(self.board.right_tab == DraftRightTab::Picks, |d| {
+                    d.child(
+                        self.button("guide-open-build", Action::InspectBuild(champ_id), cx)
+                            .h(px(22.))
+                            .px(px(8.))
+                            .bg(rgb(p.bg))
+                            .border_color(rgb(p.border))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.accent))
+                            .child("Open Match build →"),
+                    )
+                })
+        } else {
+            row()
+                .flex_1()
+                .min_w_0()
+                .gap_3()
+                .flex_wrap()
+                .child(step_badge("1", "Click any slot to set picks"))
+                .child(div().text_xs().text_color(rgb(p.muted)).child("·"))
+                .child(step_badge("2", "Pick your side & lane above"))
+                .child(div().text_xs().text_color(rgb(p.muted)).child("·"))
+                .child(step_badge("3", "Accept a top pick or inspect Build"))
+                .child(
+                    row()
+                        .gap(px(4.))
+                        .child(kbd("1–5", p))
+                        .child(kbd("B", p))
+                        .child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(p.muted))
+                                .child("shortcuts"),
+                        ),
+                )
+        };
+
+        row()
+            .w_full()
+            .flex_none()
+            .justify_between()
+            .gap_2()
+            .px_3()
+            .py(px(5.))
+            .rounded_lg()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(p.border))
+            .child(content)
+            .child(dismiss)
     }
     fn ensure_item_icon(&mut self, item_id: u32, cx: &mut Context<Self>) {
         if item_id == 0
@@ -2062,38 +2657,45 @@ impl Lab {
             let active = tab == target;
             self.button(id, Action::SetRightTab(target), cx)
                 .aria_selected(active)
-                .h_7()
-                .px(px(10.))
+                .h(px(28.))
+                .px(px(12.))
                 .rounded_md()
                 .text_xs()
-                .border_color(rgb(if active { p.accent_border } else { p.surface }))
-                .bg(rgb(if active {
-                    if self.board.theme == ThemeMode::Light {
-                        p.bg
-                    } else {
-                        p.elevated
-                    }
+                .border_color(rgb(if active { p.accent_fill } else { p.surface }))
+                .bg(rgb(if active { p.accent_fill } else { p.surface }))
+                .text_color(rgb(if active { p.accent_text } else { p.muted }))
+                .font_weight(if active {
+                    FontWeight::SEMIBOLD
                 } else {
-                    p.surface
-                }))
-                .text_color(rgb(if active { p.accent } else { p.muted }))
-                .when(active, |d| d.font_weight(FontWeight::MEDIUM).shadow_xs())
+                    FontWeight::MEDIUM
+                })
+                .when(active, |d| d.shadow_xs())
                 .child(self.t(lbl))
         };
-        let shown_role = if tab == DraftRightTab::Build {
-            self.board
-                .active_build
-                .as_ref()
-                .map_or(self.board.role, |b| b.role)
+        let context_label = if tab == DraftRightTab::Build {
+            if let Some(b) = &self.board.active_build {
+                format!("{} · {}", self.name(Some(b.champ_id)), self.role(b.role))
+            } else {
+                format!(
+                    "{} · {}",
+                    self.t(if self.board.blue { Blue } else { Red }),
+                    self.role(self.board.role)
+                )
+            }
         } else {
-            self.board.role
+            format!(
+                "{} · {}",
+                self.t(if self.board.blue { Blue } else { Red }),
+                self.role(self.board.role)
+            )
         };
         row()
-            .h_9()
+            .min_h(px(36.))
+            .py(px(1.))
             .justify_between()
             .child(
                 row()
-                    .p(px(2.))
+                    .p(px(3.))
                     .gap(px(2.))
                     .rounded_lg()
                     .bg(rgb(p.surface))
@@ -2104,14 +2706,10 @@ impl Lab {
             )
             .child(
                 div()
-                    .text_sm()
+                    .text_xs()
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(p.accent))
-                    .child(format!(
-                        "{} · {}",
-                        self.t(if self.board.blue { Blue } else { Red }),
-                        self.role(shown_role)
-                    )),
+                    .text_color(rgb(p.muted))
+                    .child(context_label),
             )
     }
     fn build_view(&self, compact: bool, cx: &mut Context<Self>) -> Div {
@@ -3196,45 +3794,9 @@ impl Lab {
         let p = self.palette();
         let mut list = column()
             .min_w_0()
-            .when(!compact, |d| d.flex_1().gap_2())
+            .gap(px(6.))
+            .when(!compact, |d| d.flex_1())
             .child(self.right_header(cx));
-        let mut roles = row()
-            .p(px(3.))
-            .gap(px(2.))
-            .rounded_lg()
-            .bg(rgb(p.surface))
-            .border_1()
-            .border_color(rgb(p.border));
-        for role in ROLES {
-            let active = role == self.board.role;
-            roles = roles.child(
-                self.button(("role", role as usize), Action::Select(role), cx)
-                    .px_1()
-                    .h_8()
-                    .flex_1()
-                    .gap(px(4.))
-                    .text_sm()
-                    .text_color(rgb(if active { p.accent } else { p.muted }))
-                    .border_color(rgb(if active { p.accent_border } else { p.surface }))
-                    .bg(rgb(if active {
-                        if self.board.theme == ThemeMode::Light {
-                            p.bg
-                        } else {
-                            p.elevated
-                        }
-                    } else {
-                        p.surface
-                    }))
-                    .when(active, |d| d.font_weight(FontWeight::MEDIUM).shadow_xs())
-                    .child(lane_icon(
-                        role,
-                        12.,
-                        if active { p.accent } else { p.muted },
-                    ))
-                    .child(self.role(role)),
-            );
-        }
-        list = list.child(roles);
 
         let mut filters = row().flex_wrap().gap_1();
         for (fi, &filter) in DRAFT_FILTERS.iter().enumerate() {
@@ -3382,41 +3944,24 @@ impl Lab {
             return list.child(div().text_color(rgb(p.muted)).child(self.t(Label::Empty)));
         }
 
-        let mini_bar = |label: &'static str, score: u8| {
-            let frac = (f32::from(score) / 100.0).clamp(0.0, 1.0);
-            column()
+        let stat_chip = |label: &'static str, score: u8| {
+            row()
                 .flex_1()
                 .min_w_0()
-                .gap(px(2.))
-                .child(
-                    row()
-                        .justify_between()
-                        .text_xs()
-                        .child(div().text_color(rgb(p.muted)).child(label))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(p.text))
-                                .child(format!("{score}")),
-                        ),
-                )
+                .justify_between()
+                .px(px(8.))
+                .py(px(4.))
+                .rounded_md()
+                .bg(rgb(p.surface))
+                .border_1()
+                .border_color(rgb(p.border))
+                .text_xs()
+                .child(div().text_color(rgb(p.muted)).child(label))
                 .child(
                     div()
-                        .w_full()
-                        .h(px(4.))
-                        .rounded_full()
-                        .overflow_hidden()
-                        .bg(rgb(p.border))
-                        .flex()
-                        .when(frac > 0., |d| {
-                            d.child(
-                                div()
-                                    .h_full()
-                                    .w(relative(frac))
-                                    .rounded_full()
-                                    .bg(rgb(p.accent)),
-                            )
-                        }),
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.text))
+                        .child(format!("{score}")),
                 )
         };
 
@@ -3450,7 +3995,7 @@ impl Lab {
                 .text_color(rgb(if is_ap { p.blue } else { p.text }))
                 .child(dmg_tag);
             let score_pill = if open {
-                fit_ring(pick.fit_score, 40., p.accent, p.border, p.text)
+                fit_ring(pick.fit_score, 36., p.accent, p.border, p.text)
             } else {
                 div()
                     .px(px(7.))
@@ -3472,17 +4017,17 @@ impl Lab {
                 .bg(rgb(if open { p.elevated } else { p.bg }))
                 .border_color(rgb(if open { p.elevated } else { p.bg }))
                 .h(px(if compact {
-                    52.
+                    46.
                 } else if open {
-                    70.
-                } else {
                     56.
+                } else {
+                    46.
                 }))
                 .child(
                     row()
                         .flex_1()
                         .min_w_0()
-                        .gap_3()
+                        .gap(px(10.))
                         .child(
                             div()
                                 .text_xs()
@@ -3493,11 +4038,11 @@ impl Lab {
                         .child(self.portrait(
                             pick.id,
                             if compact {
-                                36.
+                                32.
                             } else if open {
-                                50.
+                                40.
                             } else {
-                                38.
+                                32.
                             },
                             cx,
                         ))
@@ -3505,12 +4050,17 @@ impl Lab {
                             column()
                                 .flex_1()
                                 .min_w_0()
-                                .gap(px(2.))
+                                .gap(px(1.))
                                 .child(
                                     row()
-                                        .gap_2()
+                                        .gap(px(6.))
                                         .child(
-                                            heading(name).when(open && !compact, |d| d.text_xl()),
+                                            div()
+                                                .text_sm()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgb(p.text))
+                                                .when(open && !compact, |d| d.text_lg())
+                                                .child(name),
                                         )
                                         .child(dmg_badge)
                                         .when(self.board.my_pool.contains(&pick.id), |d| {
@@ -3553,6 +4103,7 @@ impl Lab {
             let mut card = column()
                 .gap_0()
                 .rounded_lg()
+                .when(!open, |d| d.border_1().border_color(rgb(p.border)))
                 .when(open, |d| {
                     d.border_1()
                         .border_color(rgb(p.accent_border))
@@ -3576,29 +4127,16 @@ impl Lab {
                         pick.share as f64 / 1000.
                     )
                 };
-                let breakdown_grid = column()
-                    .gap(px(6.))
-                    .child(
-                        row()
-                            .gap_4()
-                            .child(mini_bar(self.t(AxisComp), pick.breakdown.comp))
-                            .child(mini_bar(self.t(AxisCounter), pick.breakdown.counter)),
-                    )
-                    .child(
-                        row()
-                            .gap_4()
-                            .child(mini_bar(self.t(AxisSynergy), pick.breakdown.synergy))
-                            .child(mini_bar(self.t(AxisMeta), pick.breakdown.viability)),
-                    );
+                let breakdown_strip = row()
+                    .gap(px(5.))
+                    .when(compact, |d| d.flex_wrap())
+                    .child(stat_chip(self.t(AxisComp), pick.breakdown.comp))
+                    .child(stat_chip(self.t(AxisCounter), pick.breakdown.counter))
+                    .child(stat_chip(self.t(AxisSynergy), pick.breakdown.synergy))
+                    .child(stat_chip(self.t(AxisMeta), pick.breakdown.viability));
 
-                let mut why_list = column().gap(px(4.)).child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(p.muted))
-                        .child(self.t(WhyPickTitle)),
-                );
-                for &reason in &pick.reasons {
+                let mut why_list = column().gap(px(3.));
+                for &reason in pick.reasons.iter().take(3) {
                     let tag_lbl = self.reason_tag(reason);
                     why_list = why_list.child(
                         row()
@@ -3606,7 +4144,7 @@ impl Lab {
                             .items_center()
                             .child(
                                 div()
-                                    .w(px(52.))
+                                    .w(px(50.))
                                     .flex_none()
                                     .flex()
                                     .justify_center()
@@ -3622,8 +4160,9 @@ impl Lab {
                                 div()
                                     .flex_1()
                                     .min_w_0()
-                                    .text_sm()
+                                    .text_xs()
                                     .text_color(rgb(p.text))
+                                    .text_ellipsis()
                                     .child(self.reason_text(reason)),
                             ),
                     );
@@ -3631,131 +4170,127 @@ impl Lab {
 
                 let delta = self.board.preview_choice(pick.id);
                 let mut impact_parts = vec![
-                    format!("AD {}% → {}%", delta.ad_before, delta.ad_after),
-                    format!("Late {} → {}", delta.late_before, delta.late_after),
+                    format!("AD {}→{}%", delta.ad_before, delta.ad_after),
+                    format!("Late {}→{}", delta.late_before, delta.late_after),
                 ];
                 if let Some(&cleared) = delta.cleared_warnings.first() {
                     impact_parts.push(format!("Clears {}", self.warning_label(cleared)));
                 }
                 let impact_strip = row()
                     .gap_2()
+                    .justify_between()
                     .px(px(8.))
-                    .py(px(5.))
+                    .py(px(4.))
                     .rounded_md()
                     .bg(rgb(p.accent_soft))
                     .text_xs()
                     .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(p.muted))
-                            .child(self.t(CompImpact)),
-                    )
-                    .child(
-                        div()
+                        row()
                             .flex_1()
                             .min_w_0()
-                            .text_color(rgb(p.text))
-                            .child(impact_parts.join("  ·  ")),
-                    );
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.muted))
+                                    .child(self.t(CompImpact)),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_color(rgb(p.text))
+                                    .text_ellipsis()
+                                    .child(impact_parts.join(" · ")),
+                            ),
+                    )
+                    .when(!compact, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(10.))
+                                .text_color(rgb(p.muted))
+                                .child(basis),
+                        )
+                    });
 
                 let mut details = column()
-                    .gap_2()
+                    .gap(px(6.))
                     .px_3()
-                    .pb_3()
-                    .pt_1()
-                    .child(breakdown_grid)
+                    .pb(px(10.))
+                    .pt(px(2.))
+                    .child(breakdown_strip)
                     .child(why_list)
                     .child(impact_strip);
 
-                if !pick.risks.is_empty() {
-                    let mut risk_box = column()
-                        .gap(px(3.))
-                        .px(px(8.))
-                        .py(px(6.))
-                        .rounded_md()
-                        .bg(rgb(p.surface))
-                        .border_1()
-                        .border_color(rgb(p.border))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(p.muted))
-                                .child(self.t(WatchOutTitle)),
-                        );
-                    for &risk in &pick.risks {
-                        risk_box = risk_box.child(
-                            row()
-                                .gap(px(6.))
-                                .items_center()
-                                .child(dot(p.brand_spark, 5.))
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .text_xs()
-                                        .text_color(rgb(p.text))
-                                        .child(self.risk_text(risk)),
-                                ),
-                        );
-                    }
-                    details = details.child(risk_box);
+                if let Some(&risk) = pick.risks.first() {
+                    details = details.child(
+                        row()
+                            .gap(px(6.))
+                            .items_center()
+                            .px(px(8.))
+                            .py(px(4.))
+                            .rounded_md()
+                            .bg(rgb(p.surface))
+                            .border_1()
+                            .border_color(rgb(p.border))
+                            .child(dot(p.brand_spark, 5.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_xs()
+                                    .text_color(rgb(p.text))
+                                    .text_ellipsis()
+                                    .child(self.risk_text(risk)),
+                            ),
+                    );
                 }
 
                 let slot = self.board.target();
                 let current = self.board.draft.picks()[slot];
-                details = details
-                    .child(div().text_xs().text_color(rgb(p.muted)).child(basis))
-                    .child(
-                        row()
-                            .mt_1()
-                            .gap_2()
-                            .child(
-                                self.button(("add", i), Action::Accept(pick.id), cx)
-                                    .flex_1()
-                                    .h_9()
-                                    .bg(rgb(p.accent_fill))
-                                    .border_color(rgb(p.accent_fill))
-                                    .text_color(rgb(p.accent_text))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(format!(
-                                        "{}  ·  {}  {}",
-                                        if current.is_some() {
-                                            format!("{} {}", self.t(Replace), self.name(current))
-                                        } else {
-                                            self.t(Add).to_owned()
-                                        },
-                                        self.t(if slot < 5 { Blue } else { Red }),
-                                        self.role(ROLES[slot % 5])
-                                    )),
-                            )
-                            .child(
-                                self.button(("view-build", i), Action::InspectBuild(pick.id), cx)
-                                    .h_9()
-                                    .px_3()
-                                    .text_sm()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(p.text))
-                                    .child(self.t(ViewBuild)),
-                            )
-                            .child({
-                                let in_cmp = self.board.compare_ids.contains(&pick.id);
-                                self.button(("cmp", pick.id), Action::ToggleCompare(pick.id), cx)
-                                    .aria_selected(in_cmp)
-                                    .h_9()
-                                    .px_3()
-                                    .text_sm()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .border_color(rgb(if in_cmp {
-                                        p.accent_border
-                                    } else {
-                                        p.border
-                                    }))
-                                    .bg(rgb(if in_cmp { p.accent_soft } else { p.surface }))
-                                    .text_color(rgb(if in_cmp { p.accent } else { p.muted }))
-                                    .child(self.t(if in_cmp { ComparingBtn } else { CompareBtn }))
-                            }),
-                    );
+                let action_label = if current.is_some() {
+                    format!("{} {} → {name}", self.t(Replace), self.name(current))
+                } else {
+                    format!("{} {name}", self.t(QuickPickBtn))
+                };
+                details = details.child(
+                    row()
+                        .mt(px(2.))
+                        .gap(px(6.))
+                        .child(
+                            self.button(("add", i), Action::Accept(pick.id), cx)
+                                .flex_1()
+                                .h_8()
+                                .bg(rgb(p.accent_fill))
+                                .border_color(rgb(p.accent_fill))
+                                .text_sm()
+                                .text_color(rgb(p.accent_text))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(action_label),
+                        )
+                        .child(
+                            self.button(("view-build", i), Action::InspectBuild(pick.id), cx)
+                                .h_8()
+                                .px_3()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(p.text))
+                                .child(self.t(BuildRunesBtn)),
+                        )
+                        .child({
+                            let in_cmp = self.board.compare_ids.contains(&pick.id);
+                            self.button(("cmp", pick.id), Action::ToggleCompare(pick.id), cx)
+                                .aria_selected(in_cmp)
+                                .h_8()
+                                .px_3()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .border_color(rgb(if in_cmp { p.accent_border } else { p.border }))
+                                .bg(rgb(if in_cmp { p.accent_soft } else { p.surface }))
+                                .text_color(rgb(if in_cmp { p.accent } else { p.muted }))
+                                .child(self.t(if in_cmp { ComparingBtn } else { CompareBtn }))
+                        }),
+                );
                 card = card.child(reveal(details, self.animate));
             }
             list = list.child(card)
@@ -4435,49 +4970,11 @@ impl Lab {
                 )
         };
 
-        let lcu_btn =
-            |id: &'static str, label: &'static str, target: bool, cx: &mut Context<Self>| {
-                let active = self.settings.lcu_sync == target;
-                let hover_bg = if active {
-                    p.accent_hover
-                } else {
-                    p.surface_hover
-                };
-                row()
-                    .id(id)
-                    .tab_index(0)
-                    .role(gpui::Role::Button)
-                    .aria_selected(active)
-                    .justify_center()
-                    .flex_1()
-                    .h_8()
-                    .px_2()
-                    .rounded_md()
-                    .border_1()
-                    .text_sm()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(rgb(hover_bg)))
-                    .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
-                    .when(active, |d| {
-                        d.bg(rgb(p.accent_fill))
-                            .border_color(rgb(p.accent_fill))
-                            .text_color(rgb(p.accent_text))
-                            .font_weight(FontWeight::MEDIUM)
-                    })
-                    .when(!active, |d| {
-                        d.bg(rgb(p.surface))
-                            .border_color(rgb(p.surface))
-                            .text_color(rgb(p.muted))
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_lcu_sync(target, cx)))
-                    .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
-                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                            this.set_lcu_sync(target, cx);
-                            cx.stop_propagation();
-                        }
-                    }))
-                    .child(label)
-            };
+        let (lcu_dot, lcu_text_color, lcu_label) = match self.lcu_status {
+            LcuStatus::InChampSelect => (p.brand_spark, p.text, self.t(LcuLive)),
+            LcuStatus::ConnectedIdle => (p.accent, p.text, self.t(LcuConnected)),
+            LcuStatus::WaitingForClient => (p.muted, p.muted, self.t(LcuWaiting)),
+        };
         let lcu_section = column()
             .gap_2()
             .child(
@@ -4489,14 +4986,22 @@ impl Lab {
             )
             .child(
                 row()
-                    .p_1()
+                    .px_3()
+                    .py_2()
+                    .gap_2()
                     .rounded_lg()
                     .bg(rgb(p.surface))
                     .border_1()
-                    .border_color(rgb(p.border))
-                    .gap_1()
-                    .child(lcu_btn("lcu-off", self.t(LcuOff), false, cx))
-                    .child(lcu_btn("lcu-on", self.t(LcuOn), true, cx)),
+                    .border_color(rgb(if self.lcu_status == LcuStatus::InChampSelect {
+                        p.accent_border
+                    } else {
+                        p.border
+                    }))
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(lcu_text_color))
+                    .child(dot(lcu_dot, 8.))
+                    .child(lcu_label),
             )
             .child(
                 div()
@@ -4509,8 +5014,8 @@ impl Lab {
             .tab_group()
             .tab_stop(false)
             .absolute()
-            .top(px(if compact { 52. } else { 68. }))
-            .right(px(if compact { 12. } else { 24. }))
+            .top(px(if compact { 52. } else { 60. }))
+            .right(px(if compact { 12. } else { 20. }))
             .w(px(if compact { 286. } else { 324. }))
             .bg(rgb(p.elevated))
             .border_1()
@@ -4671,136 +5176,262 @@ impl Render for Lab {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette();
         let compact = w.viewport_size().width < px(820.);
-        let side_color = if self.board.blue { p.blue } else { p.red };
-        let nav_item =
-            |id: &'static str, target: AppPage, label: &'static str, cx: &mut Context<Self>| {
-                let active = self.page_tab == target;
-                let tab_enabled = !self.board.settings;
-                row()
-                    .id(id)
-                    .when(tab_enabled, |d| d.tab_index(0))
-                    .when(!tab_enabled, |d| d.tab_stop(false))
-                    .role(gpui::Role::Button)
-                    .aria_selected(active)
-                    .h_7()
-                    .px_3()
-                    .rounded_md()
-                    .text_sm()
-                    .font_weight(if active {
-                        FontWeight::MEDIUM
+        let shortcut_prefix = if cfg!(target_os = "macos") {
+            "⌘"
+        } else {
+            "^"
+        };
+        let aria_mod = if cfg!(target_os = "macos") {
+            "Cmd"
+        } else {
+            "Ctrl"
+        };
+        let nav_item = |id: &'static str,
+                        target: AppPage,
+                        label: &'static str,
+                        short_num: &'static str,
+                        aria_label: String,
+                        cx: &mut Context<Self>| {
+            let active = self.page_tab == target;
+            let tab_enabled = !self.board.settings;
+            let fg = if active { p.accent_text } else { p.muted };
+            let icon = match target {
+                AppPage::Draft => draft_icon(fg),
+                AppPage::Player => players_icon(fg),
+            };
+            let opposite = match target {
+                AppPage::Draft => AppPage::Player,
+                AppPage::Player => AppPage::Draft,
+            };
+            row()
+                .id(id)
+                .when(tab_enabled, |d| d.tab_index(0))
+                .when(!tab_enabled, |d| d.tab_stop(false))
+                .role(gpui::Role::Button)
+                .aria_selected(active)
+                .aria_label(aria_label)
+                .h(px(if compact { 28. } else { 30. }))
+                .px(px(if compact { 10. } else { 12. }))
+                .gap(px(6.))
+                .rounded_md()
+                .text_sm()
+                .font_weight(if active {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::MEDIUM
+                })
+                .bg(rgb(if active { p.accent_fill } else { p.bg }))
+                .text_color(rgb(fg))
+                .when(active, |d| d.shadow_xs())
+                .cursor_pointer()
+                .hover(move |s| {
+                    if active {
+                        s.bg(rgb(p.accent_hover))
                     } else {
-                        FontWeight::NORMAL
-                    })
-                    .bg(rgb(if active { p.accent_soft } else { p.surface }))
-                    .border_1()
-                    .border_color(rgb(if active { p.accent_border } else { p.surface }))
-                    .text_color(rgb(if active { p.accent } else { p.muted }))
-                    .cursor_pointer()
-                    .hover(move |s| {
-                        s.bg(rgb(if active {
-                            p.accent_soft
-                        } else {
-                            p.surface_hover
-                        }))
-                    })
-                    .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
-                    .on_click(cx.listener(move |this, _, w, cx| this.switch_page(target, w, cx)))
-                    .on_key_down(cx.listener(move |this, e: &KeyDownEvent, w, cx| {
-                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                    }
+                })
+                .focus_visible(move |s| {
+                    s.bg(rgb(if active {
+                        p.accent_hover
+                    } else {
+                        p.surface_hover
+                    }))
+                })
+                .on_click(cx.listener(move |this, _, w, cx| this.switch_page(target, w, cx)))
+                .on_key_down(cx.listener(move |this, e: &KeyDownEvent, w, cx| {
+                    match e.keystroke.key.as_str() {
+                        "enter" | "space" => {
                             this.switch_page(target, w, cx);
                             cx.stop_propagation();
                         }
-                    }))
-                    .child(label)
-            };
+                        "left" | "right" | "arrowleft" | "arrowright" => {
+                            this.switch_page(opposite, w, cx);
+                            cx.stop_propagation();
+                        }
+                        _ => (),
+                    }
+                }))
+                .child(icon)
+                .child(label)
+                .when(!compact && !active, |d| {
+                    d.child(
+                        div()
+                            .px(px(5.))
+                            .py(px(1.))
+                            .rounded(px(4.))
+                            .bg(rgb(p.surface))
+                            .border_1()
+                            .border_color(rgb(p.border))
+                            .text_xs()
+                            .line_height(px(12.))
+                            .text_color(rgb(p.muted))
+                            .child(format!("{shortcut_prefix}{short_num}")),
+                    )
+                })
+        };
         let nav_bar = row()
-            .p_1()
-            .gap_1()
+            .flex_none()
+            .p(px(3.))
+            .gap(px(2.))
             .rounded_lg()
-            .bg(rgb(p.surface))
+            .bg(rgb(p.bg))
             .border_1()
             .border_color(rgb(p.border))
-            .child(nav_item("nav-draft", AppPage::Draft, self.t(NavDraft), cx))
+            .child(nav_item(
+                "nav-draft",
+                AppPage::Draft,
+                self.t(if compact { NavDraftShort } else { NavDraft }),
+                "1",
+                format!("{} ({aria_mod}+1)", self.t(NavDraft)),
+                cx,
+            ))
             .child(nav_item(
                 "nav-player",
                 AppPage::Player,
                 self.t(NavPlayer),
+                "2",
+                format!("{} ({aria_mod}+2)", self.t(NavPlayer)),
                 cx,
             ));
+        let (lcu_dot_color, lcu_text_color, lcu_short_label, lcu_full_label) = match self.lcu_status
+        {
+            LcuStatus::InChampSelect => {
+                (p.brand_spark, p.text, self.t(LcuLiveShort), self.t(LcuLive))
+            }
+            LcuStatus::ConnectedIdle => (
+                p.accent,
+                p.muted,
+                self.t(LcuReadyShort),
+                self.t(LcuConnected),
+            ),
+            LcuStatus::WaitingForClient => (
+                p.muted,
+                p.muted,
+                self.t(LcuWaitingShort),
+                self.t(LcuWaiting),
+            ),
+        };
         let header = row()
+            .w_full()
+            .flex_none()
+            .h(px(if compact { 48. } else { 54. }))
+            .px(px(if compact { 12. } else { 20. }))
+            .bg(rgb(p.surface))
+            .border_b_1()
+            .border_color(rgb(p.border))
             .justify_between()
+            .gap_2()
+            .child(
+                row().flex_1().min_w_0().justify_start().child(
+                    row()
+                        .id("brand-home")
+                        .tab_stop(false)
+                        .gap_2()
+                        .px(px(4.))
+                        .py(px(3.))
+                        .rounded_md()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(rgb(p.surface_hover)))
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            if this.page_tab != AppPage::Draft {
+                                this.switch_page(AppPage::Draft, w, cx);
+                            }
+                        }))
+                        .child(brand_mark(
+                            if compact { 20. } else { 22. },
+                            p.text,
+                            p.brand_spark,
+                        ))
+                        .when(!compact, |d| {
+                            d.child(
+                                div()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.text))
+                                    .child(self.t(Title)),
+                            )
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.))
+                                    .rounded_full()
+                                    .bg(rgb(p.bg))
+                                    .border_1()
+                                    .border_color(rgb(p.border))
+                                    .text_xs()
+                                    .line_height(px(14.))
+                                    .text_color(rgb(p.muted))
+                                    .child("16.24.1"),
+                            )
+                        }),
+                ),
+            )
+            .child(nav_bar)
             .child(
                 row()
-                    .gap_3()
+                    .flex_1()
+                    .min_w_0()
+                    .justify_end()
+                    .gap(px(6.))
                     .child(
                         row()
-                            .gap_2()
-                            .child(brand_mark(24., p.text, p.brand_spark))
-                            .child(heading(self.t(Title)).text_xl()),
-                    )
-                    .when(!compact, |d| d.child(nav_bar)),
-            )
-            .child(
-                row()
-                    .when(
-                        self.settings.lcu_sync && self.page_tab == AppPage::Draft,
-                        |d| {
-                            let (dot_color, text_color, label) = match self.lcu_status {
-                                LcuStatus::InChampSelect => {
-                                    (p.brand_spark, p.text, self.t(LcuLive))
+                            .id("lcu-status-pill")
+                            .tab_stop(false)
+                            .aria_label(lcu_full_label)
+                            .h_8()
+                            .when(compact, |d| d.w_8().justify_center())
+                            .when(!compact, |d| d.px(px(10.)).gap(px(6.)))
+                            .rounded_lg()
+                            .bg(rgb(p.bg))
+                            .border_1()
+                            .border_color(rgb(if self.lcu_status == LcuStatus::InChampSelect {
+                                p.accent_border
+                            } else {
+                                p.border
+                            }))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(lcu_text_color))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(p.surface_hover)))
+                            .on_click(cx.listener(|this, _, w, cx| {
+                                if this.page_tab != AppPage::Draft {
+                                    this.switch_page(AppPage::Draft, w, cx);
                                 }
-                                LcuStatus::ConnectedIdle => {
-                                    (p.accent, p.muted, self.t(LcuConnected))
-                                }
-                                LcuStatus::WaitingForClient | LcuStatus::Disabled => {
-                                    (p.muted, p.muted, self.t(LcuWaiting))
-                                }
-                            };
-                            d.child(
-                                row()
-                                    .id("lcu-status-pill")
-                                    .h_8()
-                                    .px_2()
-                                    .gap(px(6.))
-                                    .rounded_md()
-                                    .bg(rgb(p.surface))
-                                    .border_1()
-                                    .border_color(rgb(
-                                        if self.lcu_status == LcuStatus::InChampSelect {
-                                            p.accent_border
-                                        } else {
-                                            p.border
-                                        },
-                                    ))
-                                    .text_xs()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(text_color))
-                                    .child(dot(dot_color, 7.))
-                                    .child(label),
-                            )
-                        },
+                            }))
+                            .child(dot(lcu_dot_color, 7.))
+                            .when(!compact, |d| d.child(lcu_short_label)),
                     )
                     .child(
                         self.button("size", Action::Resize, cx)
+                            .aria_label(self.t(if compact { Full } else { Compact }))
                             .h_8()
-                            .px_3()
-                            .text_sm()
-                            .child(self.t(if compact { Full } else { Compact })),
+                            .w_8()
+                            .p_0()
+                            .rounded_lg()
+                            .bg(rgb(p.bg))
+                            .border_color(rgb(p.border))
+                            .child(layout_toggle_icon(compact, p.text)),
                     )
                     .child(
                         self.button("settings", Action::Settings, cx)
                             .aria_label(self.t(Settings))
                             .aria_selected(self.board.settings)
                             .h_8()
+                            .rounded_lg()
                             .when(compact, |d| d.w_8().p_0())
-                            .when(!compact, |d| d.px_3().gap_2().text_sm())
+                            .when(!compact, |d| d.px_3().gap(px(6.)).text_sm())
                             .when(self.board.settings, |d| {
-                                d.bg(rgb(p.accent_soft))
-                                    .border_color(rgb(p.accent))
-                                    .text_color(rgb(p.accent))
+                                d.bg(rgb(p.accent_fill))
+                                    .border_color(rgb(p.accent_fill))
+                                    .text_color(rgb(p.accent_text))
+                            })
+                            .when(!self.board.settings, |d| {
+                                d.bg(rgb(p.bg)).border_color(rgb(p.border))
                             })
                             .child(settings_icon(if self.board.settings {
-                                p.accent
+                                p.accent_text
                             } else {
                                 p.text
                             }))
@@ -4812,88 +5443,14 @@ impl Render for Lab {
         } else if let Some(target) = self.board.editing {
             self.picker(target, compact, w, cx).into_any_element()
         } else {
-            let bans = self.bans_strip(compact, cx);
+            let cmd_bar = self.draft_command_bar(compact, cx);
+            let show_bans_strip = self.show_bans || self.board.has_bans();
+            let bans = show_bans_strip.then(|| self.bans_strip(compact, cx));
             let teams = column()
                 .when(!compact, |d| d.flex_row().gap_3())
                 .child(self.team(0, compact, cx))
                 .child(self.team(5, compact, cx));
-            let mut tools = row()
-                .flex_wrap()
-                .child(
-                    self.button("reset", Action::Reset, cx)
-                        .child(self.t(ResetBoard)),
-                )
-                .child(
-                    self.button("clear", Action::Clear, cx)
-                        .child(self.t(ClearAll)),
-                );
-            if self.board.has_bans() {
-                tools = tools.child(
-                    self.button("clear-bans", Action::ClearBans, cx)
-                        .child(self.t(ClearBans)),
-                );
-            }
-            if self.board.can_undo() {
-                tools = tools.child(
-                    self.button("undo", Action::Undo, cx)
-                        .text_color(rgb(p.accent))
-                        .child(self.t(Revert)),
-                )
-            }
-            let tab_enabled = !self.board.settings;
-            let copy_btn = row()
-                .id("copy-draft")
-                .when(tab_enabled, |d| d.tab_index(0))
-                .when(!tab_enabled, |d| d.tab_stop(false))
-                .role(gpui::Role::Button)
-                .aria_label(self.t(CopyDraft))
-                .px_2()
-                .py_1()
-                .rounded_md()
-                .bg(rgb(if self.copied_draft {
-                    p.accent_soft
-                } else {
-                    p.surface
-                }))
-                .border_1()
-                .border_color(rgb(if self.copied_draft {
-                    p.accent_border
-                } else {
-                    p.border
-                }))
-                .text_color(rgb(if self.copied_draft { p.accent } else { p.muted }))
-                .cursor_pointer()
-                .hover(move |s| s.bg(rgb(p.surface_hover)))
-                .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
-                .on_click(cx.listener(|this, _, _, cx| {
-                    let summary = this.board.copy_summary_text();
-                    cx.write_to_clipboard(ClipboardItem::new_string(summary));
-                    this.copied_draft = true;
-                    cx.notify();
-                }))
-                .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
-                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                        let summary = this.board.copy_summary_text();
-                        cx.write_to_clipboard(ClipboardItem::new_string(summary));
-                        this.copied_draft = true;
-                        cx.notify();
-                        cx.stop_propagation();
-                    }
-                }))
-                .child(self.t(if self.copied_draft {
-                    CopiedDraft
-                } else {
-                    CopyDraft
-                }));
-            tools = tools.child(copy_btn);
-            let side = self
-                .button("side", Action::Side, cx)
-                .text_color(rgb(p.text))
-                .child(dot(side_color, 8.))
-                .child(self.t(if self.board.blue { PlayBlue } else { PlayRed }))
-                .child(div().text_color(rgb(p.muted)).child("⇄"));
             let analyzer = self.comp_analyzer(compact, cx);
-            let title = row().h_9().justify_between();
             if compact {
                 let right_pane = if self.board.right_tab == DraftRightTab::Build {
                     self.build_view(compact, cx)
@@ -4901,12 +5458,13 @@ impl Render for Lab {
                     self.choices(compact, cx)
                 };
                 let board = column()
-                    .child(title.child(side).child(tools))
-                    .child(bans)
+                    .gap_2()
+                    .child(cmd_bar)
+                    .when_some(bans, |d, b| d.child(b))
                     .child(teams)
                     .child(analyzer);
                 column()
-                    .gap_2()
+                    .gap_3()
                     .child(board)
                     .child(right_pane)
                     .into_any_element()
@@ -4923,10 +5481,8 @@ impl Render for Lab {
                         column()
                             .gap(px(10.))
                             .pb_2()
-                            .child(title.child(heading(self.t(BoardTitle))).child(side))
-                            .child(bans)
+                            .when_some(bans, |d, b| d.child(b))
                             .child(teams)
-                            .child(tools)
                             .child(analyzer),
                     );
                 let right_pane = if self.board.right_tab == DraftRightTab::Build {
@@ -4943,14 +5499,23 @@ impl Render for Lab {
                     .overflow_y_scroll()
                     .pr_1()
                     .child(right_pane);
-                row()
+                column()
                     .flex_1()
                     .size_full()
                     .min_h_0()
-                    .gap_6()
-                    .items_start()
-                    .child(left_col)
-                    .child(right_col)
+                    .gap(px(10.))
+                    .child(cmd_bar)
+                    .when(self.show_guide, |d| d.child(self.draft_guide_strip(cx)))
+                    .child(
+                        row()
+                            .flex_1()
+                            .size_full()
+                            .min_h_0()
+                            .gap_5()
+                            .items_start()
+                            .child(left_col)
+                            .child(right_col),
+                    )
                     .into_any_element()
             }
         };
@@ -4964,9 +5529,8 @@ impl Render for Lab {
             .text_color(rgb(p.text))
             .text_size(px(15.))
             .font_family("Arad")
-            .p_6()
-            .gap_4()
-            .when(compact, |d| d.p_3().gap_2().text_size(px(14.)))
+            .gap_0()
+            .when(compact, |d| d.text_size(px(14.)))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
                 let k = &e.keystroke;
                 if k.modifiers.control || k.modifiers.platform {
@@ -5217,145 +5781,92 @@ impl Render for Lab {
                 }
             }))
             .child(header)
-            .when(compact, |d| {
-                let tab_enabled = !self.board.settings;
-                let mk_compact_nav = |id: &'static str,
-                                      target: AppPage,
-                                      label: &'static str,
-                                      cx: &mut Context<Self>| {
-                    let active = self.page_tab == target;
-                    row()
-                        .id(id)
-                        .when(tab_enabled, |el| el.tab_index(0))
-                        .when(!tab_enabled, |el| el.tab_stop(false))
-                        .role(gpui::Role::Button)
-                        .aria_selected(active)
-                        .flex_1()
-                        .h_8()
-                        .justify_center()
-                        .rounded_md()
-                        .text_sm()
-                        .font_weight(if active {
-                            FontWeight::MEDIUM
-                        } else {
-                            FontWeight::NORMAL
-                        })
-                        .bg(rgb(if active { p.accent_soft } else { p.surface }))
-                        .border_1()
-                        .border_color(rgb(if active { p.accent_border } else { p.surface }))
-                        .text_color(rgb(if active { p.accent } else { p.muted }))
-                        .cursor_pointer()
-                        .hover(move |s| {
-                            s.bg(rgb(if active {
-                                p.accent_soft
-                            } else {
-                                p.surface_hover
-                            }))
-                        })
-                        .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
-                        .on_click(
-                            cx.listener(move |this, _, w, cx| this.switch_page(target, w, cx)),
-                        )
-                        .child(label)
-                };
-                d.child(
-                    row()
-                        .p_1()
-                        .gap_1()
-                        .rounded_lg()
-                        .bg(rgb(p.surface))
-                        .border_1()
-                        .border_color(rgb(p.border))
-                        .child(mk_compact_nav(
-                            "nav-draft-compact",
-                            AppPage::Draft,
-                            self.t(NavDraft),
-                            cx,
-                        ))
-                        .child(mk_compact_nav(
-                            "nav-player-compact",
-                            AppPage::Player,
-                            self.t(NavPlayer),
-                            cx,
-                        )),
-                )
-            })
-            .child(div().h(px(1.)).bg(rgb(p.divider)))
             .child(
-                if !compact && self.page_tab == AppPage::Draft && self.board.editing.is_none() {
-                    div()
-                        .id("board")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_hidden()
-                        .child(body)
-                } else {
-                    div()
-                        .id(if self.page_tab == AppPage::Player {
-                            "player-page"
-                        } else if self.board.editing.is_some() {
-                            "editor"
-                        } else {
-                            "board"
-                        })
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .child(body)
-                },
-            )
-            .child(
-                row()
-                    .justify_between()
-                    .text_sm()
-                    .text_color(rgb(p.muted))
+                column()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .when(!compact, |d| d.px_6().pt_4().pb_3().gap_3())
+                    .when(compact, |d| d.px_3().pt_2().pb_2().gap_2())
                     .child(
-                        row().child(dot(p.brand_spark, 6.)).child(
-                            self.board
-                                .sample
-                                .as_ref()
-                                .map(|s| {
-                                    format!(
-                                        "Match-V5 · {} · {} {}",
-                                        s.region,
-                                        s.matches,
-                                        self.t(Games)
-                                    )
+                        if !compact
+                            && self.page_tab == AppPage::Draft
+                            && self.board.editing.is_none()
+                        {
+                            div()
+                                .id("board")
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_hidden()
+                                .child(body)
+                        } else {
+                            div()
+                                .id(if self.page_tab == AppPage::Player {
+                                    "player-page"
+                                } else if self.board.editing.is_some() {
+                                    "editor"
+                                } else {
+                                    "board"
                                 })
-                                .unwrap_or_else(|| self.t(Offline).to_owned()),
-                        ),
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .child(body)
+                        },
                     )
                     .child(
                         row()
-                            .gap_2()
+                            .justify_between()
+                            .text_sm()
+                            .text_color(rgb(p.muted))
+                            .child(
+                                row().child(dot(p.brand_spark, 6.)).child(
+                                    self.board
+                                        .sample
+                                        .as_ref()
+                                        .map(|s| {
+                                            format!(
+                                                "Match-V5 · {} · {} {}",
+                                                s.region,
+                                                s.matches,
+                                                self.t(Games)
+                                            )
+                                        })
+                                        .unwrap_or_else(|| self.t(Offline).to_owned()),
+                                ),
+                            )
                             .child(
                                 row()
-                                    .id("footer-creator-link")
-                                    .tab_stop(false)
-                                    .role(gpui::Role::Button)
-                                    .aria_label(self.t(OpenWebsite))
-                                    .gap(px(6.))
-                                    .px(px(6.))
-                                    .py(px(2.))
-                                    .rounded_md()
-                                    .text_xs()
-                                    .text_color(rgb(p.muted))
-                                    .cursor_pointer()
-                                    .hover(move |s| {
-                                        s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
-                                    })
-                                    .on_click(cx.listener(|_, _, _, cx| {
-                                        cx.open_url("https://nikzad.dev");
-                                    }))
-                                    .child(nikzad_mark(14., p.creator_mark))
-                                    .child(if compact {
-                                        self.t(CreatorSite)
-                                    } else {
-                                        self.t(BuiltBy)
-                                    }),
-                            )
-                            .child(div().text_color(rgb(p.border)).child("·"))
-                            .child("16.24.1"),
+                                    .gap_2()
+                                    .child(
+                                        row()
+                                            .id("footer-creator-link")
+                                            .tab_stop(false)
+                                            .role(gpui::Role::Button)
+                                            .aria_label(self.t(OpenWebsite))
+                                            .gap(px(6.))
+                                            .px(px(6.))
+                                            .py(px(2.))
+                                            .rounded_md()
+                                            .text_xs()
+                                            .text_color(rgb(p.muted))
+                                            .cursor_pointer()
+                                            .hover(move |s| {
+                                                s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                                            })
+                                            .on_click(cx.listener(|_, _, _, cx| {
+                                                cx.open_url("https://nikzad.dev");
+                                            }))
+                                            .child(nikzad_mark(14., p.creator_mark))
+                                            .child(if compact {
+                                                self.t(CreatorSite)
+                                            } else {
+                                                self.t(BuiltBy)
+                                            }),
+                                    )
+                                    .child(div().text_color(rgb(p.border)).child("·"))
+                                    .child("16.24.1"),
+                            ),
                     ),
             )
             .when(self.board.settings, |d| {

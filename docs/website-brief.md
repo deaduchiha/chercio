@@ -54,8 +54,8 @@ Build a fast, lightweight, accessible, static marketing + download + Riot-compli
    - Click any match to expand a full **10-player scoreboard** with damage leaders, KDA, CS, vision, gold, and team objectives (towers, dragons, barons).
    - Connects directly to Draft Lab via **My pool**, with aggressive local disk + Cloudflare edge caching to stay fast and respect Riot rate limits.
 
-4. **Opt-In Read-Only League Client Sync**
-   - Off by default — opt in inside `Settings → League Client → Live sync`.
+4. **Always-On Read-Only League Client Sync**
+   - Automatically connects whenever League of Legends opens — no setup toggle required.
    - Reads only the local Champ Select session (`GET /lol-champ-select/v1/session`) to mirror your side, role, picks, bans, and active build champion live.
    - **Strictly compliant:** Zero auto-pick, zero auto-ban, zero auto-lock, zero in-game overlays, and zero hidden lobby teammate/enemy scouting.
 
@@ -166,9 +166,9 @@ Copy these into the website's `public/` directory:
 ### `/privacy` — Privacy Policy (ready-to-use copy)
 Cover these accurate facts:
 - **No user accounts, tracking, ads, or analytics cookies** on the website or desktop app.
-- **Local storage only on user's device (`~/.chercio/`):** App preferences (theme, default server, optional proxy URL, opt-in LCU toggle), favorite player IDs, champion pool keys, and cached match/icon files.
+- **Local storage only on user's device (`~/.chercio/`):** App preferences (theme, default server, optional proxy URL), favorite player IDs, champion pool keys, and cached match/icon files.
 - **Optional Riot API Proxy:** When Player Lookup or Meta Build Sync is used, requests go through the user-configured Cloudflare Worker proxy. The desktop app never ships a Riot API key.
-- **Optional League Client (LCU) Sync:** Off by default. Connects only to `127.0.0.1` (`GET /lol-champ-select/v1/session`) in memory; never reads or stores summoner names, PUUIDs, Riot IDs, chat logs, or lockfile passwords; never transmits LCU data to any external server.
+- **Read-Only League Client (LCU) Sync:** Automatically watches locally for League of Legends when open and connects only to `127.0.0.1` (`GET /lol-champ-select/v1/session`) in memory; never reads or stores summoner names, PUUIDs, Riot IDs, chat logs, or lockfile passwords; never transmits LCU data to any external server.
 - **Contact:** Alireza Nikzad — `https://nikzad.dev`
 
 ### `/compliance` — Riot Games API & Fair Play Compliance (ready-to-use copy)

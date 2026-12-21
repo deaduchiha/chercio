@@ -14,7 +14,6 @@ const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvw
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LcuStatus {
     #[default]
-    Disabled,
     WaitingForClient,
     ConnectedIdle,
     InChampSelect,
