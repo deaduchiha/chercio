@@ -190,9 +190,24 @@ fn parse_objectives(node: Option<&Json>) -> TeamObjectives {
     }
 }
 
+fn serialize_items(items: &[u32; 6]) -> String {
+    let parts: Vec<String> = items.iter().map(u32::to_string).collect();
+    format!("[{}]", parts.join(","))
+}
+
+fn parse_items(doc: Option<&Json>) -> [u32; 6] {
+    let mut out = [0u32; 6];
+    if let Some(arr) = doc.and_then(Json::as_arr) {
+        for (slot, val) in out.iter_mut().zip(arr.iter()) {
+            *slot = val.as_u64().unwrap_or(0) as u32;
+        }
+    }
+    out
+}
+
 fn serialize_participant(p: &MatchParticipant) -> String {
     format!(
-        "{{\"teamId\":{},\"win\":{},\"gameName\":{},\"tagLine\":{},\"championId\":{},\"championName\":{},\"champLevel\":{},\"position\":{},\"kills\":{},\"deaths\":{},\"assists\":{},\"cs\":{},\"vision\":{},\"damage\":{},\"damageTaken\":{},\"gold\":{},\"isMe\":{}}}",
+        "{{\"teamId\":{},\"win\":{},\"gameName\":{},\"tagLine\":{},\"championId\":{},\"championName\":{},\"champLevel\":{},\"position\":{},\"kills\":{},\"deaths\":{},\"assists\":{},\"cs\":{},\"vision\":{},\"damage\":{},\"damageTaken\":{},\"gold\":{},\"items\":{},\"isMe\":{}}}",
         p.team_id,
         p.win,
         escape_json_str(&p.game_name),
@@ -209,6 +224,7 @@ fn serialize_participant(p: &MatchParticipant) -> String {
         p.damage,
         p.damage_taken,
         p.gold,
+        serialize_items(&p.items),
         p.is_me
     )
 }
@@ -247,6 +263,7 @@ fn parse_participant(doc: &Json) -> MatchParticipant {
         damage: doc.get("damage").and_then(Json::as_u64).unwrap_or(0) as u32,
         damage_taken: doc.get("damageTaken").and_then(Json::as_u64).unwrap_or(0) as u32,
         gold: doc.get("gold").and_then(Json::as_u64).unwrap_or(0) as u32,
+        items: parse_items(doc.get("items")),
         is_me: doc.get("isMe").and_then(Json::as_bool).unwrap_or(false),
     }
 }
@@ -259,7 +276,7 @@ pub fn serialize_match(m: &MatchSummary) -> String {
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "{{\"id\":{},\"queueId\":{},\"gameEndMs\":{},\"durationSecs\":{},\"win\":{},\"remake\":{},\"championId\":{},\"championName\":{},\"position\":{},\"kills\":{},\"deaths\":{},\"assists\":{},\"cs\":{},\"vision\":{},\"damageDealt\":{},\"maxDamage\":{},\"damageShare\":{},\"killParticipation\":{},\"goldEarned\":{},\"blueObjectives\":{},\"redObjectives\":{},\"participants\":[{}]}}",
+        "{{\"id\":{},\"queueId\":{},\"gameEndMs\":{},\"durationSecs\":{},\"win\":{},\"remake\":{},\"championId\":{},\"championName\":{},\"position\":{},\"kills\":{},\"deaths\":{},\"assists\":{},\"cs\":{},\"vision\":{},\"damageDealt\":{},\"maxDamage\":{},\"damageShare\":{},\"killParticipation\":{},\"goldEarned\":{},\"items\":{},\"blueObjectives\":{},\"redObjectives\":{},\"participants\":[{}]}}",
         escape_json_str(&m.id),
         m.queue_id,
         m.game_end_ms,
@@ -279,6 +296,7 @@ pub fn serialize_match(m: &MatchSummary) -> String {
         m.damage_share,
         m.kill_participation,
         m.gold_earned,
+        serialize_items(&m.items),
         serialize_objectives(&m.blue_objectives),
         serialize_objectives(&m.red_objectives),
         parts
@@ -331,6 +349,7 @@ pub fn parse_match_json(doc: &Json) -> Option<MatchSummary> {
             .unwrap_or(0)
             .min(100) as u8,
         gold_earned: doc.get("goldEarned").and_then(Json::as_u64).unwrap_or(0) as u32,
+        items: parse_items(doc.get("items")),
         blue_objectives: parse_objectives(doc.get("blueObjectives")),
         red_objectives: parse_objectives(doc.get("redObjectives")),
         participants,
@@ -501,6 +520,11 @@ pub fn load_favorites_in(dir: &Path) -> Vec<FavoritePlayer> {
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned),
             lp: item.get("lp").and_then(Json::as_u64).map(|n| n as u32),
+            profile_icon_id: item
+                .get("profileIconId")
+                .and_then(Json::as_u64)
+                .map(|n| n as u32)
+                .filter(|&id| id > 0),
         });
     }
     out
@@ -525,14 +549,20 @@ pub fn save_favorites_in(dir: &Path, favorites: &[FavoritePlayer]) {
                 .lp
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| "null".to_owned());
+            let icon = f
+                .profile_icon_id
+                .filter(|&id| id > 0)
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "null".to_owned());
             format!(
-                "{{\"platform\":{},\"gameName\":{},\"tagLine\":{},\"tier\":{},\"rank\":{},\"lp\":{}}}",
+                "{{\"platform\":{},\"gameName\":{},\"tagLine\":{},\"tier\":{},\"rank\":{},\"lp\":{},\"profileIconId\":{}}}",
                 escape_json_str(f.platform.code()),
                 escape_json_str(&f.game_name),
                 escape_json_str(&f.tag_line),
                 tier,
                 rank,
                 lp,
+                icon,
             )
         })
         .collect();
@@ -578,6 +608,7 @@ mod tests {
             damage_share: 31,
             kill_participation: 68,
             gold_earned: 15800,
+            items: [6672, 3124, 3006, 3115, 3302, 3157],
             blue_objectives: TeamObjectives {
                 kills: 25,
                 gold: 61200,
@@ -609,6 +640,7 @@ mod tests {
                 damage: 31400,
                 damage_taken: 14200,
                 gold: 15800,
+                items: [6672, 3124, 3006, 3115, 3302, 3157],
                 is_me: true,
             }],
         };
@@ -644,6 +676,7 @@ mod tests {
             tier: Some("CHALLENGER".to_owned()),
             rank: Some("I".to_owned()),
             lp: Some(1240),
+            profile_icon_id: Some(29),
         }];
         save_favorites_in(&dir, &favs);
         assert_eq!(load_favorites_in(&dir), favs);

@@ -1,15 +1,34 @@
-use crate::player::json::Json;
-use draft_core::{CHAMPIONS, Role, index};
+use crate::player::json::{Json, escape_json_str};
+use draft_core::{CHAMPIONS, DefenseShard, FlexShard, MatchBuild, OffenseShard, Role, index};
 use std::{
     fmt,
     io::{Read, Write},
     path::PathBuf,
     process::{Command, Stdio},
+    sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 const MAX_LOCKFILE_BYTES: u64 = 512;
 const MAX_SESSION_BYTES: usize = 262_144;
+const MAX_API_BYTES: usize = 2 * 1024 * 1024;
+const CHERCIO_RUNE_PREFIX: &str = "Chercio: ";
+const CHERCIO_ITEM_SET_UID: &str = "chercio-match-build";
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static TEMP_BODY_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LcuImportReport {
+    pub runes_ok: bool,
+    pub items_ok: bool,
+    pub detail: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LcuImportError {
+    ClientNotRunning,
+    RequestFailed(String),
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LcuStatus {
@@ -325,65 +344,414 @@ pub fn parse_champ_select_json(body: &str) -> Option<LcuSnapshot> {
     })
 }
 
-pub fn poll_once() -> (LcuStatus, Option<LcuSnapshot>) {
-    let Some(lf) = read_lockfile() else {
-        return (LcuStatus::WaitingForClient, None);
-    };
+struct TempBodyGuard(PathBuf);
+
+impl Drop for TempBodyGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn offense_shard_id(shard: OffenseShard) -> u32 {
+    match shard {
+        OffenseShard::AttackSpeed => 5005,
+        OffenseShard::AdaptiveForce => 5008,
+        OffenseShard::AbilityHaste => 5007,
+    }
+}
+
+fn flex_shard_id(shard: FlexShard) -> u32 {
+    match shard {
+        FlexShard::AdaptiveForce => 5008,
+        FlexShard::MoveSpeed => 5010,
+        FlexShard::ScalingHealth => 5001,
+    }
+}
+
+fn defense_shard_id(shard: DefenseShard) -> u32 {
+    match shard {
+        DefenseShard::FlatHealth => 5011,
+        DefenseShard::TenacitySlowResist => 5013,
+        DefenseShard::ScalingHealth => 5001,
+    }
+}
+
+fn role_short(role: Role) -> &'static str {
+    match role {
+        Role::Top => "Top",
+        Role::Jungle => "JG",
+        Role::Mid => "Mid",
+        Role::Bottom => "Bot",
+        Role::Support => "Sup",
+    }
+}
+
+fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn lcu_request(
+    lf: &Lockfile,
+    method: &str,
+    path: &str,
+    json_body: Option<&str>,
+    max_bytes: usize,
+) -> Option<(u16, String)> {
     let bin = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let url = format!("https://127.0.0.1:{}/lol-champ-select/v1/session", lf.port);
-    let max_size = MAX_SESSION_BYTES.to_string();
+    let url = format!("https://127.0.0.1:{}{path}", lf.port);
+    let max_size = max_bytes.to_string();
     let creds = format!("riot:{}", lf.password);
     let auth_b64 = base64_encode(creds.as_bytes());
-    let config_stdin = format!(
+    let mut config_stdin = format!(
         "header = \"Authorization: Basic {auth_b64}\"\nheader = \"Accept: application/json\"\n"
     );
 
-    let Ok(mut child) = Command::new(bin)
-        .args([
-            "--silent",
-            "--insecure",
-            "--noproxy",
-            "127.0.0.1",
-            "--connect-timeout",
-            "2",
-            "--max-time",
-            "3",
-            "--max-filesize",
-            &max_size,
-            "--config",
-            "-",
-            "--write-out",
-            "\n%{http_code}",
-            &url,
-        ])
+    let mut args = vec![
+        "--silent".to_owned(),
+        "--insecure".to_owned(),
+        "--noproxy".to_owned(),
+        "127.0.0.1".to_owned(),
+        "--connect-timeout".to_owned(),
+        "2".to_owned(),
+        "--max-time".to_owned(),
+        "4".to_owned(),
+        "--max-filesize".to_owned(),
+        max_size,
+        "-X".to_owned(),
+        method.to_owned(),
+        "--config".to_owned(),
+        "-".to_owned(),
+        "--write-out".to_owned(),
+        "\n%{http_code}".to_owned(),
+    ];
+
+    let _guard = if let Some(body) = json_body {
+        config_stdin.push_str("header = \"Content-Type: application/json\"\n");
+        let seq = TEMP_BODY_SEQ.fetch_add(1, Ordering::Relaxed);
+        let temp_path = std::env::temp_dir().join(format!(
+            "chercio-lcu-{}-{}-{seq}.json",
+            std::process::id(),
+            now_unix_ms()
+        ));
+        std::fs::write(&temp_path, body.as_bytes()).ok()?;
+        let guard = TempBodyGuard(temp_path);
+        args.push("--data-binary".to_owned());
+        args.push(format!("@{}", guard.0.display()));
+        Some(guard)
+    } else {
+        None
+    };
+
+    args.push(url);
+
+    let mut child = Command::new(bin)
+        .args(&args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-    else {
-        return (LcuStatus::WaitingForClient, None);
-    };
+        .ok()?;
 
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(config_stdin.as_bytes());
     }
-    let Ok(output) = child.wait_with_output() else {
-        return (LcuStatus::WaitingForClient, None);
-    };
+    let output = child.wait_with_output().ok()?;
     if !output.status.success() {
-        return (LcuStatus::WaitingForClient, None);
+        return None;
     }
-    let Ok(text) = String::from_utf8(output.stdout) else {
+    let text = String::from_utf8(output.stdout).ok()?;
+    let (body, code_str) = text.rsplit_once('\n')?;
+    let status = code_str.trim().parse::<u16>().ok()?;
+    Some((status, body.to_owned()))
+}
+
+pub fn build_rune_page_json(build: &MatchBuild) -> String {
+    let champ = CHAMPIONS[build.champ_id].en;
+    let rp = &build.rune_page;
+    let perks = [
+        rp.primary[0],
+        rp.primary[1],
+        rp.primary[2],
+        rp.primary[3],
+        rp.secondary[0],
+        rp.secondary[1],
+        offense_shard_id(rp.shards.0),
+        flex_shard_id(rp.shards.1),
+        defense_shard_id(rp.shards.2),
+    ];
+    let perk_str = perks
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "{{\"name\":{},\"primaryStyleId\":{},\"subStyleId\":{},\"selectedPerkIds\":[{perk_str}],\"current\":true}}",
+        escape_json_str(&format!("{CHERCIO_RUNE_PREFIX}{champ}")),
+        rp.primary_tree,
+        rp.secondary_tree
+    )
+}
+
+pub fn find_existing_chercio_page(pages_json: &str) -> Option<u64> {
+    let doc = Json::parse(pages_json)?;
+    let pages = doc.as_arr()?;
+    pages.iter().find_map(|page| {
+        let editable = page
+            .get("isEditable")
+            .and_then(Json::as_bool)
+            .unwrap_or(true);
+        let deletable = page
+            .get("isDeletable")
+            .and_then(Json::as_bool)
+            .unwrap_or(true);
+        let name = page.get("name").and_then(Json::as_str)?;
+        if editable && deletable && name.starts_with("Chercio:") {
+            page.get("id").and_then(Json::as_u64)
+        } else {
+            None
+        }
+    })
+}
+
+pub fn find_replaceable_rune_page(pages_json: &str) -> Option<u64> {
+    let doc = Json::parse(pages_json)?;
+    let pages = doc.as_arr()?;
+    let is_user_page = |page: &Json| {
+        page.get("isEditable")
+            .and_then(Json::as_bool)
+            .unwrap_or(false)
+            && page
+                .get("isDeletable")
+                .and_then(Json::as_bool)
+                .unwrap_or(false)
+    };
+    pages
+        .iter()
+        .find(|p| is_user_page(p) && p.get("current").and_then(Json::as_bool) == Some(true))
+        .or_else(|| pages.iter().rev().find(|p| is_user_page(p)))
+        .and_then(|p| p.get("id").and_then(Json::as_u64))
+}
+
+fn make_item_block(title: &str, ids: &[u32]) -> Option<Json> {
+    let mut seen = Vec::new();
+    let mut items = Vec::new();
+    for &id in ids {
+        if id == 0 || seen.contains(&id) {
+            continue;
+        }
+        seen.push(id);
+        items.push(Json::Obj(vec![
+            ("id".to_owned(), Json::Str(id.to_string())),
+            ("count".to_owned(), Json::Num(1.0)),
+        ]));
+    }
+    if items.is_empty() {
+        return None;
+    }
+    Some(Json::Obj(vec![
+        ("type".to_owned(), Json::Str(title.to_owned())),
+        ("items".to_owned(), Json::Arr(items)),
+    ]))
+}
+
+pub fn build_chercio_item_set_json(build: &MatchBuild) -> Json {
+    let champ = &CHAMPIONS[build.champ_id];
+    let title = format!("Chercio · {} ({})", champ.en, role_short(build.role));
+    let mut blocks = Vec::new();
+    if let Some(b) = make_item_block("Starter", &[build.starter, 2003, 2055, 3340]) {
+        blocks.push(b);
+    }
+    if let Some(b) = make_item_block(
+        "Core & Boots",
+        &[build.core[0].id, build.core[1].id, build.boots.id],
+    ) {
+        blocks.push(b);
+    }
+    let sit_ids: Vec<u32> = build.situational.iter().map(|i| i.id).collect();
+    if let Some(b) = make_item_block("Full Build", &sit_ids) {
+        blocks.push(b);
+    }
+    let mut counter_ids: Vec<u32> = build.early_alerts.iter().map(|i| i.id).collect();
+    counter_ids.extend(build.swaps.iter().map(|i| i.id));
+    if let Some(b) = make_item_block("Counter & Swaps", &counter_ids) {
+        blocks.push(b);
+    }
+    Json::Obj(vec![
+        ("uid".to_owned(), Json::Str(CHERCIO_ITEM_SET_UID.to_owned())),
+        ("title".to_owned(), Json::Str(title)),
+        ("type".to_owned(), Json::Str("custom".to_owned())),
+        ("map".to_owned(), Json::Str("any".to_owned())),
+        ("mode".to_owned(), Json::Str("any".to_owned())),
+        ("sortrank".to_owned(), Json::Num(0.0)),
+        (
+            "associatedChampions".to_owned(),
+            Json::Arr(vec![Json::Num(f64::from(champ.key))]),
+        ),
+        ("associatedMaps".to_owned(), Json::Arr(Vec::new())),
+        ("blocks".to_owned(), Json::Arr(blocks)),
+    ])
+}
+
+pub fn merge_item_sets_payload(
+    existing_json: Option<&str>,
+    account_id: u64,
+    now_ms: u64,
+    build: &MatchBuild,
+) -> String {
+    let parsed = existing_json.and_then(Json::parse);
+    let resolved_account = parsed
+        .as_ref()
+        .and_then(|d| d.get("accountId"))
+        .and_then(Json::as_u64)
+        .unwrap_or(account_id);
+    let mut sets = vec![build_chercio_item_set_json(build)];
+    if let Some(arr) = parsed
+        .as_ref()
+        .and_then(|d| d.get("itemSets"))
+        .and_then(Json::as_arr)
+    {
+        for entry in arr {
+            let uid = entry.get("uid").and_then(Json::as_str);
+            if uid != Some(CHERCIO_ITEM_SET_UID) {
+                sets.push(entry.clone());
+            }
+        }
+    }
+    Json::Obj(vec![
+        ("accountId".to_owned(), Json::Num(resolved_account as f64)),
+        ("timestamp".to_owned(), Json::Num(now_ms as f64)),
+        ("itemSets".to_owned(), Json::Arr(sets)),
+    ])
+    .to_json_string()
+}
+
+fn import_runes(lf: &Lockfile, build: &MatchBuild) -> bool {
+    let pages_body = lcu_request(lf, "GET", "/lol-perks/v1/pages", None, MAX_API_BYTES)
+        .filter(|(s, _)| (200..300).contains(s))
+        .map(|(_, b)| b);
+    if let Some(body) = &pages_body
+        && let Some(old_id) = find_existing_chercio_page(body)
+    {
+        let _ = lcu_request(
+            lf,
+            "DELETE",
+            &format!("/lol-perks/v1/pages/{old_id}"),
+            None,
+            MAX_SESSION_BYTES,
+        );
+    }
+    let payload = build_rune_page_json(build);
+    if let Some((status, _)) = lcu_request(
+        lf,
+        "POST",
+        "/lol-perks/v1/pages",
+        Some(&payload),
+        MAX_SESSION_BYTES,
+    ) && (200..300).contains(&status)
+    {
+        return true;
+    }
+    // Rune slots may be full — retry once after replacing an editable user page.
+    let retry_body = lcu_request(lf, "GET", "/lol-perks/v1/pages", None, MAX_API_BYTES)
+        .filter(|(s, _)| (200..300).contains(s))
+        .map(|(_, b)| b)
+        .or(pages_body);
+    if let Some(body) = retry_body
+        && let Some(rep_id) = find_replaceable_rune_page(&body)
+    {
+        let _ = lcu_request(
+            lf,
+            "DELETE",
+            &format!("/lol-perks/v1/pages/{rep_id}"),
+            None,
+            MAX_SESSION_BYTES,
+        );
+        if let Some((status, _)) = lcu_request(
+            lf,
+            "POST",
+            "/lol-perks/v1/pages",
+            Some(&payload),
+            MAX_SESSION_BYTES,
+        ) {
+            return (200..300).contains(&status);
+        }
+    }
+    false
+}
+
+fn import_item_set(lf: &Lockfile, build: &MatchBuild) -> bool {
+    let Some((200..=299, summ_body)) = lcu_request(
+        lf,
+        "GET",
+        "/lol-summoner/v1/current-summoner",
+        None,
+        MAX_SESSION_BYTES,
+    ) else {
+        return false;
+    };
+    let Some(summ_doc) = Json::parse(&summ_body) else {
+        return false;
+    };
+    let Some(summoner_id) = summ_doc.get("summonerId").and_then(Json::as_u64) else {
+        return false;
+    };
+    let account_id = summ_doc
+        .get("accountId")
+        .and_then(Json::as_u64)
+        .unwrap_or(0);
+    let sets_path = format!("/lol-item-sets/v1/item-sets/{summoner_id}/sets");
+    let existing = match lcu_request(lf, "GET", &sets_path, None, MAX_API_BYTES) {
+        Some((200..=299, body)) => Some(body),
+        Some((404, _)) => None,
+        _ => return false,
+    };
+    let merged = merge_item_sets_payload(existing.as_deref(), account_id, now_unix_ms(), build);
+    lcu_request(lf, "PUT", &sets_path, Some(&merged), MAX_API_BYTES)
+        .is_some_and(|(s, _)| (200..300).contains(&s))
+}
+
+pub fn import_build(build: &MatchBuild) -> Result<LcuImportReport, LcuImportError> {
+    let Some(lf) = read_lockfile() else {
+        return Err(LcuImportError::ClientNotRunning);
+    };
+    let runes_ok = import_runes(&lf, build);
+    let items_ok = import_item_set(&lf, build);
+    if !runes_ok && !items_ok {
+        return Err(LcuImportError::RequestFailed(
+            "LCU rejected rune and item-set requests".to_owned(),
+        ));
+    }
+    let detail = match (runes_ok, items_ok) {
+        (true, true) => None,
+        (true, false) => Some("item set failed".to_owned()),
+        (false, true) => Some("runes failed".to_owned()),
+        (false, false) => None,
+    };
+    Ok(LcuImportReport {
+        runes_ok,
+        items_ok,
+        detail,
+    })
+}
+
+pub fn poll_once() -> (LcuStatus, Option<LcuSnapshot>) {
+    let Some(lf) = read_lockfile() else {
         return (LcuStatus::WaitingForClient, None);
     };
-    let Some((body, code_str)) = text.rsplit_once('\n') else {
-        return (LcuStatus::WaitingForClient, None);
-    };
-    let Ok(status) = code_str.trim().parse::<u16>() else {
+    let Some((status, body)) = lcu_request(
+        &lf,
+        "GET",
+        "/lol-champ-select/v1/session",
+        None,
+        MAX_SESSION_BYTES,
+    ) else {
         return (LcuStatus::WaitingForClient, None);
     };
     match status {
-        200 => match parse_champ_select_json(body) {
+        200 => match parse_champ_select_json(&body) {
             Some(snap) => (LcuStatus::InChampSelect, Some(snap)),
             None => (LcuStatus::WaitingForClient, None),
         },
@@ -499,5 +867,108 @@ mod tests {
         assert_eq!(red.picks[4], index(412)); // Blue Support Thresh
         assert_eq!(red.bans[5], index(238)); // Red ban (myTeam on Red)
         assert_eq!(red.bans[0], index(157)); // Blue ban (theirTeam vs Red)
+    }
+
+    #[test]
+    fn builds_valid_rune_page_payload() {
+        let draft = draft_core::Draft::example();
+        let kaisa = index(145).unwrap();
+        let build = draft.recommend_build(true, Role::Bottom, kaisa, None);
+        let raw = build_rune_page_json(&build);
+        let doc = Json::parse(&raw).unwrap();
+        assert_eq!(
+            doc.get("name").and_then(Json::as_str),
+            Some("Chercio: Kai'Sa")
+        );
+        assert_eq!(doc.get("current").and_then(Json::as_bool), Some(true));
+        assert_eq!(
+            doc.get("primaryStyleId").and_then(Json::as_u64),
+            Some(u64::from(build.rune_page.primary_tree))
+        );
+        assert_eq!(
+            doc.get("subStyleId").and_then(Json::as_u64),
+            Some(u64::from(build.rune_page.secondary_tree))
+        );
+        let perks = doc.get("selectedPerkIds").and_then(Json::as_arr).unwrap();
+        assert_eq!(perks.len(), 9);
+        assert_eq!(
+            perks[6].as_u64(),
+            Some(u64::from(offense_shard_id(build.rune_page.shards.0)))
+        );
+        assert_eq!(
+            perks[7].as_u64(),
+            Some(u64::from(flex_shard_id(build.rune_page.shards.1)))
+        );
+        assert_eq!(
+            perks[8].as_u64(),
+            Some(u64::from(defense_shard_id(build.rune_page.shards.2)))
+        );
+    }
+
+    #[test]
+    fn selects_chercio_or_editable_rune_page_for_replacement() {
+        let pages = r#"[
+            {"id": 1, "name": "Preset: Precision", "isEditable": false, "isDeletable": false, "current": true},
+            {"id": 2, "name": "My Main Page", "isEditable": true, "isDeletable": true, "current": false},
+            {"id": 3, "name": "Chercio: Ahri", "isEditable": true, "isDeletable": true, "current": false},
+            {"id": 4, "name": "Active Custom", "isEditable": true, "isDeletable": true, "current": true}
+        ]"#;
+        assert_eq!(find_existing_chercio_page(pages), Some(3));
+        assert_eq!(find_replaceable_rune_page(pages), Some(4));
+
+        let preset_only = r#"[
+            {"id": 10, "name": "Preset: Resolve", "isEditable": false, "isDeletable": false, "current": true}
+        ]"#;
+        assert_eq!(find_existing_chercio_page(preset_only), None);
+        assert_eq!(find_replaceable_rune_page(preset_only), None);
+    }
+
+    #[test]
+    fn upserts_chercio_item_set_preserving_user_sets() {
+        let draft = draft_core::Draft::example();
+        let kaisa = index(145).unwrap();
+        let build = draft.recommend_build(true, Role::Bottom, kaisa, None);
+        let existing = r#"{
+            "accountId": 999888,
+            "timestamp": 1000,
+            "itemSets": [
+                {"uid": "chercio-match-build", "title": "Chercio · Old", "blocks": []},
+                {"uid": "user-custom-1", "title": "My Jungle Page", "type": "custom", "blocks": []}
+            ]
+        }"#;
+        let merged = merge_item_sets_payload(Some(existing), 123, 5000, &build);
+        let doc = Json::parse(&merged).unwrap();
+        assert_eq!(doc.get("accountId").and_then(Json::as_u64), Some(999888));
+        assert_eq!(doc.get("timestamp").and_then(Json::as_u64), Some(5000));
+        let sets = doc.get("itemSets").and_then(Json::as_arr).unwrap();
+        assert_eq!(sets.len(), 2);
+        assert_eq!(
+            sets[0].get("uid").and_then(Json::as_str),
+            Some(CHERCIO_ITEM_SET_UID)
+        );
+        assert_eq!(
+            sets[0].get("title").and_then(Json::as_str),
+            Some("Chercio · Kai'Sa (Bot)")
+        );
+        let assoc = sets[0]
+            .get("associatedChampions")
+            .and_then(Json::as_arr)
+            .unwrap();
+        assert_eq!(assoc[0].as_u64(), Some(145)); // Riot numeric key for Kai'Sa
+        let blocks = sets[0].get("blocks").and_then(Json::as_arr).unwrap();
+        assert!(blocks.len() >= 3);
+        let starter_items = blocks[0].get("items").and_then(Json::as_arr).unwrap();
+        assert_eq!(
+            starter_items[0].get("id").and_then(Json::as_str),
+            Some(build.starter.to_string().as_str())
+        );
+        assert_eq!(
+            sets[1].get("uid").and_then(Json::as_str),
+            Some("user-custom-1")
+        );
+        assert_eq!(
+            sets[1].get("title").and_then(Json::as_str),
+            Some("My Jungle Page")
+        );
     }
 }

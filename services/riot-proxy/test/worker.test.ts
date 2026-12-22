@@ -187,6 +187,12 @@ test("matches endpoint trims match payloads, caches immutably, and propagates 42
             totalDamageDealtToChampions: 28000,
             totalDamageTaken: 14000,
             goldEarned: 15200,
+            item0: 6672,
+            item1: 3124,
+            item2: 3006,
+            item3: 3115,
+            item4: 3302,
+            item5: 3157,
           },
           {
             puuid: "ally-puuid",
@@ -266,6 +272,9 @@ test("matches endpoint trims match payloads, caches immutably, and propagates 42
   assert.equal(firstBody.matches[0].participants[1].gameName, "Sky");
   assert.equal(firstBody.matches[0].participants[1].isMe, true);
   assert.equal(firstBody.matches[0].participants[2].teamId, 200);
+  assert.deepEqual(firstBody.matches[0].items, [6672, 3124, 3006, 3115, 3302, 3157]);
+  assert.deepEqual(firstBody.matches[0].participants[1].items, [6672, 3124, 3006, 3115, 3302, 3157]);
+  assert.deepEqual(firstBody.matches[0].participants[0].items, [0, 0, 0, 0, 0, 0]);
 
   const second = await handleRequest(
     new Request(

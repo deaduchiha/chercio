@@ -164,6 +164,7 @@ pub struct FavoritePlayer {
     pub tier: Option<String>,
     pub rank: Option<String>,
     pub lp: Option<u32>,
+    pub profile_icon_id: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -223,6 +224,7 @@ pub struct MatchParticipant {
     pub damage: u32,
     pub damage_taken: u32,
     pub gold: u32,
+    pub items: [u32; 6],
     pub is_me: bool,
 }
 
@@ -283,6 +285,7 @@ pub struct MatchSummary {
     pub damage_share: u8,
     pub kill_participation: u8,
     pub gold_earned: u32,
+    pub items: [u32; 6],
     pub blue_objectives: TeamObjectives,
     pub red_objectives: TeamObjectives,
     pub participants: Vec<MatchParticipant>,
@@ -432,6 +435,26 @@ pub fn parse_riot_id(input: &str) -> Option<(String, String)> {
     Some((name.to_owned(), tag.to_owned()))
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum QueueFilter {
+    #[default]
+    All,
+    Solo,
+    Flex,
+    Aram,
+}
+
+impl QueueFilter {
+    pub fn matches(self, queue_id: u32) -> bool {
+        match self {
+            Self::All => true,
+            Self::Solo => queue_id == 420,
+            Self::Flex => queue_id == 440,
+            Self::Aram => queue_id == 450,
+        }
+    }
+}
+
 pub struct PlayerState {
     pub platform: Platform,
     pub server_menu: bool,
@@ -440,6 +463,7 @@ pub struct PlayerState {
     pub profile: Option<PlayerProfile>,
     pub matches: Vec<MatchSummary>,
     pub expanded_match: Option<String>,
+    pub queue_filter: QueueFilter,
     pub loading_matches: bool,
     pub refreshing: bool,
     pub cached_hits: usize,
@@ -465,6 +489,7 @@ impl PlayerState {
             profile: None,
             matches: Vec::new(),
             expanded_match: None,
+            queue_filter: QueueFilter::All,
             loading_matches: false,
             refreshing: false,
             cached_hits: 0,
@@ -496,6 +521,7 @@ impl PlayerState {
         name: &str,
         tag: &str,
         solo: Option<&RankEntry>,
+        profile_icon_id: Option<u32>,
     ) -> bool {
         if let Some(pos) = self.favorites.iter().position(|f| {
             f.platform == platform
@@ -517,6 +543,7 @@ impl PlayerState {
                 tier: solo.map(|r| r.tier.clone()),
                 rank: solo.map(|r| r.rank.clone()),
                 lp: solo.map(|r| r.lp),
+                profile_icon_id: profile_icon_id.filter(|&id| id > 0),
             },
         );
         self.favorites.truncate(cache::MAX_FAVORITES);
@@ -549,6 +576,7 @@ impl PlayerState {
         fav.tier = profile.solo.as_ref().map(|r| r.tier.clone());
         fav.rank = profile.solo.as_ref().map(|r| r.rank.clone());
         fav.lp = profile.solo.as_ref().map(|r| r.lp);
+        fav.profile_icon_id = (profile.profile_icon_id > 0).then_some(profile.profile_icon_id);
         if self.persist {
             cache::save_favorites(&self.favorites);
         }
@@ -571,6 +599,12 @@ impl PlayerState {
         );
         self.profile_cache
             .insert(key, (Instant::now(), profile.clone()));
+    }
+    pub fn filtered_matches(&self) -> Vec<&MatchSummary> {
+        self.matches
+            .iter()
+            .filter(|m| self.queue_filter.matches(m.queue_id))
+            .collect()
     }
     pub fn remaining_match_ids(&self) -> &[String] {
         let Some(profile) = &self.profile else {
@@ -750,9 +784,10 @@ mod tests {
         assert_eq!(Platform::Euw1.default_tag(), "EUW");
         assert_eq!(Platform::Me1.full_name(), "Middle East");
 
-        assert!(state.toggle_favorite(Platform::Kr, "Faker", "KR1", None));
+        assert!(state.toggle_favorite(Platform::Kr, "Faker", "KR1", None, None));
         assert!(state.is_favorite(Platform::Kr, "faker", "kr1"));
         assert_eq!(state.favorites.len(), 1);
+        assert_eq!(state.favorites[0].profile_icon_id, None);
 
         let profile = PlayerProfile {
             platform: Platform::Kr,
@@ -775,8 +810,9 @@ mod tests {
         state.sync_favorite_rank(&profile);
         assert_eq!(state.favorites[0].tier.as_deref(), Some("CHALLENGER"));
         assert_eq!(state.favorites[0].lp, Some(1120));
+        assert_eq!(state.favorites[0].profile_icon_id, Some(29));
 
-        assert!(!state.toggle_favorite(Platform::Kr, "Faker", "KR1", None));
+        assert!(!state.toggle_favorite(Platform::Kr, "Faker", "KR1", None, None));
         assert!(state.favorites.is_empty());
 
         for i in 0..7 {
@@ -811,10 +847,15 @@ mod tests {
             damage_share: 25,
             kill_participation: 60,
             gold_earned: 13000,
+            items: [0; 6],
             blue_objectives: TeamObjectives::default(),
             red_objectives: TeamObjectives::default(),
             participants: Vec::new(),
         };
+        let mut flex = mk("EUW1_4", 202, "BOTTOM", true, false);
+        flex.queue_id = 440;
+        let mut aram = mk("EUW1_5", 103, "MIDDLE", false, false);
+        aram.queue_id = 450;
         state.matches = vec![
             mk("EUW1_1", 145, "BOTTOM", true, false),
             mk("EUW1_2", 145, "BOTTOM", false, false),
@@ -825,5 +866,17 @@ mod tests {
         assert_eq!(champs[0].name, "Kai'Sa");
         assert_eq!(champs[0].games, 2);
         assert_eq!(state.role_counts(), [0, 0, 0, 2, 0]);
+
+        state.matches.push(flex);
+        state.matches.push(aram);
+        assert_eq!(state.filtered_matches().len(), 5);
+        state.queue_filter = QueueFilter::Solo;
+        assert_eq!(state.filtered_matches().len(), 3);
+        state.queue_filter = QueueFilter::Flex;
+        assert_eq!(state.filtered_matches().len(), 1);
+        assert_eq!(state.filtered_matches()[0].id, "EUW1_4");
+        state.queue_filter = QueueFilter::Aram;
+        assert_eq!(state.filtered_matches().len(), 1);
+        assert_eq!(state.filtered_matches()[0].id, "EUW1_5");
     }
 }

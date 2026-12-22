@@ -56,6 +56,39 @@ impl Json {
             _ => None,
         }
     }
+    pub fn to_json_string(&self) -> String {
+        match self {
+            Json::Null => "null".to_owned(),
+            Json::Bool(b) => {
+                if *b {
+                    "true".to_owned()
+                } else {
+                    "false".to_owned()
+                }
+            }
+            Json::Num(n) => {
+                if !n.is_finite() {
+                    "0".to_owned()
+                } else if n.fract() == 0.0 && *n >= i64::MIN as f64 && *n <= i64::MAX as f64 {
+                    (*n as i64).to_string()
+                } else {
+                    n.to_string()
+                }
+            }
+            Json::Str(s) => escape_json_str(s),
+            Json::Arr(items) => {
+                let inner: Vec<String> = items.iter().map(Json::to_json_string).collect();
+                format!("[{}]", inner.join(","))
+            }
+            Json::Obj(entries) => {
+                let inner: Vec<String> = entries
+                    .iter()
+                    .map(|(k, v)| format!("{}:{}", escape_json_str(k), v.to_json_string()))
+                    .collect();
+                format!("{{{}}}", inner.join(","))
+            }
+        }
+    }
 }
 
 pub fn escape_json_str(s: &str) -> String {
@@ -298,6 +331,14 @@ mod tests {
             Some(2)
         );
         assert_eq!(escape_json_str("a\"b\\c"), "\"a\\\"b\\\\c\"");
+    }
+
+    #[test]
+    fn round_trips_json_string_losslessly() {
+        let raw = r#"{"name":"Chercio: \"Kai'Sa\"","count":42,"neg":-5,"ratio":1.5,"ok":true,"off":false,"empty":null,"arr":[1,"two",{"nested":[true,null]}]}"#;
+        let doc = Json::parse(raw).unwrap();
+        let serialized = doc.to_json_string();
+        assert_eq!(Json::parse(&serialized), Some(doc));
     }
 
     #[test]

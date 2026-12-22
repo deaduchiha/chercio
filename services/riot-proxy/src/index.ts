@@ -167,6 +167,7 @@ export interface MatchParticipant {
   damage: number;
   damageTaken: number;
   gold: number;
+  items: number[];
   isMe: boolean;
 }
 
@@ -190,6 +191,7 @@ export interface MatchSummary {
   damageShare: number;
   killParticipation: number;
   goldEarned: number;
+  items: number[];
   blueObjectives: TeamObjectives;
   redObjectives: TeamObjectives;
   participants: MatchParticipant[];
@@ -280,6 +282,10 @@ function roleOrder(position: string): number {
   }
 }
 
+function extractItems(p: RiotParticipant): number[] {
+  return [p.item0 ?? 0, p.item1 ?? 0, p.item2 ?? 0, p.item3 ?? 0, p.item4 ?? 0, p.item5 ?? 0];
+}
+
 function normalizePosition(p: RiotParticipant): string {
   const rawPos = p.teamPosition && p.teamPosition !== "" ? p.teamPosition : p.individualPosition;
   return rawPos && rawPos !== "Invalid" ? rawPos : "";
@@ -342,6 +348,7 @@ function trimMatch(matchId: string, puuid: string, payload: RiotMatch): MatchSum
         damage: p.totalDamageDealtToChampions ?? 0,
         damageTaken: p.totalDamageTaken ?? 0,
         gold: p.goldEarned ?? 0,
+        items: extractItems(p),
         isMe: p.puuid === puuid,
       };
     })
@@ -368,6 +375,7 @@ function trimMatch(matchId: string, puuid: string, payload: RiotMatch): MatchSum
     killParticipation:
       teamKills > 0 ? Math.min(100, Math.round(((myKills + myAssists) * 100) / teamKills)) : 0,
     goldEarned: me.goldEarned ?? 0,
+    items: extractItems(me),
     blueObjectives: buildTeamObjectives(100, info.teams, participants),
     redObjectives: buildTeamObjectives(200, info.teams, participants),
     participants: trimmedParticipants,

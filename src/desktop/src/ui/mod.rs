@@ -50,7 +50,11 @@ pub struct Lab {
     copied_draft: bool,
     copied_build: bool,
     syncing_meta: bool,
+    importing_lcu: bool,
+    lcu_import_feedback: Option<(String, bool)>,
+    lcu_import_gen: u64,
     show_guide: bool,
+    guide_dismissed: bool,
     show_bans: bool,
     comp_expanded: bool,
     lcu_status: LcuStatus,
@@ -671,7 +675,11 @@ impl Lab {
             copied_draft: false,
             copied_build: false,
             syncing_meta: false,
-            show_guide: true,
+            importing_lcu: false,
+            lcu_import_feedback: None,
+            lcu_import_gen: 0,
+            show_guide: false,
+            guide_dismissed: false,
             show_bans: false,
             comp_expanded: false,
             lcu_status: LcuStatus::WaitingForClient,
@@ -684,6 +692,9 @@ impl Lab {
             let (name_ent, _) = this.ensure_player_inputs(window, cx);
             let fh = name_ent.read(cx).focus_handle().clone();
             window.focus(&fh, cx);
+            if persist {
+                this.ensure_favorite_icons(cx);
+            }
         }
         if persist && crate::builds_pack::is_stale(6 * 3600) {
             this.sync_meta_builds(cx);
@@ -1080,6 +1091,72 @@ impl Lab {
         }
         cx.notify();
     }
+    fn trigger_lcu_import(&mut self, cx: &mut Context<Self>) {
+        if self.importing_lcu {
+            return;
+        }
+        let Some(build) = self.board.active_build.clone() else {
+            return;
+        };
+        self.importing_lcu = true;
+        self.lcu_import_feedback = None;
+        self.lcu_import_gen = self.lcu_import_gen.wrapping_add(1);
+        let import_gen = self.lcu_import_gen;
+        cx.notify();
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
+            let result = bg.spawn(async move { lcu::import_build(&build) }).await;
+            let _ = this.update(cx, |lab, cx| {
+                lab.importing_lcu = false;
+                let (msg, is_err) = match result {
+                    Ok(report) if report.runes_ok && report.items_ok => {
+                        (lab.t(ImportedToLolMsg).to_owned(), false)
+                    }
+                    Ok(report) if report.runes_ok => (lab.t(ImportedRunesOnlyMsg).to_owned(), true),
+                    Ok(report) if report.items_ok => (lab.t(ImportedItemsOnlyMsg).to_owned(), true),
+                    Err(lcu::LcuImportError::ClientNotRunning) => {
+                        (lab.t(ImportNeedClientMsg).to_owned(), true)
+                    }
+                    _ => (lab.t(ImportFailedMsg).to_owned(), true),
+                };
+                lab.lcu_import_feedback = Some((msg, is_err));
+                cx.notify();
+            });
+            bg.timer(Duration::from_millis(3500)).await;
+            let _ = this.update(cx, |lab, cx| {
+                if lab.lcu_import_gen == import_gen {
+                    lab.lcu_import_feedback = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+    fn flash_copied(&mut self, is_build: bool, cx: &mut Context<Self>) {
+        if is_build {
+            self.copied_build = true;
+        } else {
+            self.copied_draft = true;
+        }
+        cx.notify();
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
+            bg.timer(std::time::Duration::from_millis(1600)).await;
+            let _ = this.update(cx, |lab, cx| {
+                if is_build {
+                    lab.copied_build = false;
+                } else {
+                    lab.copied_draft = false;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+    fn guide_visible(&self) -> bool {
+        self.show_guide
+            || (!self.guide_dismissed && self.board.draft.picks().iter().all(Option::is_none))
+    }
     fn dispatch(&mut self, action: Action, window: &mut Window, cx: &mut Context<Self>) {
         self.copied_draft = false;
         self.copied_build = false;
@@ -1367,6 +1444,53 @@ impl Lab {
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(rgb(p.accent_text))
                                             .child(self.t(YouSlotBadge)),
+                                    )
+                                })
+                                .when(pick.is_some(), |d| {
+                                    let tab_enabled = !self.board.settings;
+                                    let slot_name = self.name(pick);
+                                    d.child(
+                                        row()
+                                            .id(("slot-clear", i))
+                                            .when(tab_enabled, |b| b.tab_index(0))
+                                            .when(!tab_enabled, |b| b.tab_stop(false))
+                                            .role(gpui::Role::Button)
+                                            .aria_label(format!(
+                                                "{} {slot_name}",
+                                                self.t(ClearSlot)
+                                            ))
+                                            .size(px(18.))
+                                            .justify_center()
+                                            .rounded_sm()
+                                            .text_xs()
+                                            .text_color(rgb(p.muted))
+                                            .cursor_pointer()
+                                            .hover(move |s| {
+                                                s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                                            })
+                                            .focus_visible(move |s| {
+                                                s.border_1().border_color(rgb(p.accent))
+                                            })
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                cx.stop_propagation();
+                                                this.board.apply(Action::Open(i));
+                                                this.board.apply(Action::Pick(None));
+                                                cx.notify();
+                                            }))
+                                            .on_key_down(cx.listener(
+                                                move |this, e: &KeyDownEvent, _, cx| {
+                                                    if matches!(
+                                                        e.keystroke.key.as_str(),
+                                                        "enter" | "space"
+                                                    ) {
+                                                        cx.stop_propagation();
+                                                        this.board.apply(Action::Open(i));
+                                                        this.board.apply(Action::Pick(None));
+                                                        cx.notify();
+                                                    }
+                                                },
+                                            ))
+                                            .child("×"),
                                     )
                                 })
                                 .when(is_next, |d| {
@@ -2059,12 +2183,16 @@ impl Lab {
             .h(px(28.))
             .px(px(8.))
             .rounded_md()
-            .bg(rgb(if bans_active { p.accent_soft } else { p.bg }))
+            .bg(rgb(if bans_active {
+                p.accent_soft
+            } else {
+                p.surface
+            }))
             .border_1()
             .border_color(rgb(if bans_active {
                 p.accent_border
             } else {
-                p.border
+                p.surface
             }))
             .text_xs()
             .font_weight(FontWeight::MEDIUM)
@@ -2097,13 +2225,13 @@ impl Lab {
             .bg(rgb(if self.copied_draft {
                 p.accent_soft
             } else {
-                p.bg
+                p.surface
             }))
             .border_1()
             .border_color(rgb(if self.copied_draft {
                 p.accent_border
             } else {
-                p.border
+                p.surface
             }))
             .text_xs()
             .font_weight(FontWeight::MEDIUM)
@@ -2114,15 +2242,13 @@ impl Lab {
             .on_click(cx.listener(|this, _, _, cx| {
                 let summary = this.board.copy_summary_text();
                 cx.write_to_clipboard(ClipboardItem::new_string(summary));
-                this.copied_draft = true;
-                cx.notify();
+                this.flash_copied(false, cx);
             }))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
                 if matches!(e.keystroke.key.as_str(), "enter" | "space") {
                     let summary = this.board.copy_summary_text();
                     cx.write_to_clipboard(ClipboardItem::new_string(summary));
-                    this.copied_draft = true;
-                    cx.notify();
+                    this.flash_copied(false, cx);
                     cx.stop_propagation();
                 }
             }))
@@ -2132,37 +2258,48 @@ impl Lab {
                 CopyDraft
             }));
 
+        let guide_open = self.guide_visible();
         let guide_toggle = row()
             .id("guide-toggle")
             .when(tab_enabled, |d| d.tab_index(0))
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
-            .aria_selected(self.show_guide)
+            .aria_selected(guide_open)
             .aria_label(self.t(GuideBtn))
             .h(px(28.))
             .px(px(8.))
             .gap(px(4.))
             .rounded_md()
-            .bg(rgb(if self.show_guide { p.accent_soft } else { p.bg }))
+            .bg(rgb(if guide_open { p.accent_soft } else { p.surface }))
             .border_1()
-            .border_color(rgb(if self.show_guide {
+            .border_color(rgb(if guide_open {
                 p.accent_border
             } else {
-                p.border
+                p.surface
             }))
             .text_xs()
             .font_weight(FontWeight::MEDIUM)
-            .text_color(rgb(if self.show_guide { p.accent } else { p.muted }))
+            .text_color(rgb(if guide_open { p.accent } else { p.muted }))
             .cursor_pointer()
             .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
             .focus_visible(move |s| s.border_color(rgb(p.accent)))
             .on_click(cx.listener(|this, _, _, cx| {
-                this.show_guide = !this.show_guide;
+                if this.guide_visible() {
+                    this.show_guide = false;
+                    this.guide_dismissed = true;
+                } else {
+                    this.show_guide = true;
+                }
                 cx.notify();
             }))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
                 if matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                    this.show_guide = !this.show_guide;
+                    if this.guide_visible() {
+                        this.show_guide = false;
+                        this.guide_dismissed = true;
+                    } else {
+                        this.show_guide = true;
+                    }
                     cx.notify();
                     cx.stop_propagation();
                 }
@@ -2172,14 +2309,15 @@ impl Lab {
 
         let mut actions = row()
             .flex_wrap()
-            .gap(px(5.))
+            .gap(px(3.))
             .child(bans_toggle)
             .when(self.board.can_undo(), |d| {
                 d.child(
                     self.button("undo", Action::Undo, cx)
                         .h(px(28.))
                         .px(px(8.))
-                        .bg(rgb(p.bg))
+                        .bg(rgb(p.surface))
+                        .border_color(rgb(p.surface))
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(p.accent))
@@ -2190,7 +2328,8 @@ impl Lab {
                 self.button("clear", Action::Clear, cx)
                     .h(px(28.))
                     .px(px(8.))
-                    .bg(rgb(p.bg))
+                    .bg(rgb(p.surface))
+                    .border_color(rgb(p.surface))
                     .text_xs()
                     .text_color(rgb(p.muted))
                     .child(self.t(ClearAll)),
@@ -2199,7 +2338,8 @@ impl Lab {
                 self.button("reset", Action::Reset, cx)
                     .h(px(28.))
                     .px(px(8.))
-                    .bg(rgb(p.bg))
+                    .bg(rgb(p.surface))
+                    .border_color(rgb(p.surface))
                     .text_xs()
                     .text_color(rgb(p.muted))
                     .child(self.t(ResetBoard)),
@@ -2275,11 +2415,13 @@ impl Lab {
             .focus_visible(move |s| s.border_color(rgb(p.accent)))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.show_guide = false;
+                this.guide_dismissed = true;
                 cx.notify();
             }))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
                 if matches!(e.keystroke.key.as_str(), "enter" | "space") {
                     this.show_guide = false;
+                    this.guide_dismissed = true;
                     cx.notify();
                     cx.stop_propagation();
                 }
@@ -2748,7 +2890,16 @@ impl Lab {
             }
         }
         if !quick_ids.is_empty() {
-            let mut chips = row().flex_wrap().gap_1();
+            let max_chips = 5;
+            if quick_ids.len() > max_chips {
+                if let Some(pos) = quick_ids.iter().position(|&id| id == build.champ_id)
+                    && pos >= max_chips
+                {
+                    quick_ids.swap(max_chips - 1, pos);
+                }
+                quick_ids.truncate(max_chips);
+            }
+            let mut chips = row().flex_wrap().gap(px(4.));
             for id in quick_ids {
                 let active = id == build.champ_id;
                 let pill_role = self
@@ -2758,9 +2909,9 @@ impl Lab {
                     .unwrap_or(self.board.role);
                 chips = chips.child(
                     self.button(("bchamp", id), Action::InspectBuild(id), cx)
-                        .px(px(8.))
-                        .py(px(3.))
-                        .gap(px(5.))
+                        .h(px(26.))
+                        .px(px(7.))
+                        .gap(px(4.))
                         .rounded_full()
                         .text_xs()
                         .border_color(rgb(if active { p.accent_fill } else { p.surface }))
@@ -2770,7 +2921,7 @@ impl Lab {
                         .child(self.portrait(id, 16., cx))
                         .child(lane_icon(
                             pill_role,
-                            11.,
+                            10.,
                             if active { p.accent_text } else { p.muted },
                         ))
                         .child(self.name(Some(id))),
@@ -2779,7 +2930,7 @@ impl Lab {
             root = root.child(chips);
         }
 
-        // Role override bar + optional playstyle toggle + Sync meta + Copy build
+        // Role override bar + optional playstyle toggle (single clean row)
         let mut role_bar = row()
             .p(px(2.))
             .gap(px(2.))
@@ -2792,7 +2943,7 @@ impl Lab {
             role_bar = role_bar.child(
                 self.button(("brole", role as usize), Action::SetBuildRole(role), cx)
                     .h(px(24.))
-                    .px(px(6.))
+                    .px(px(5.))
                     .gap(px(3.))
                     .rounded_sm()
                     .text_xs()
@@ -2825,30 +2976,29 @@ impl Lab {
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
             .cursor_pointer()
-            .h(px(28.))
-            .px(px(8.))
+            .h(px(24.))
+            .px(px(7.))
             .rounded_md()
             .bg(rgb(if self.copied_build {
                 p.accent_soft
             } else {
-                p.surface
+                p.bg
             }))
             .border_1()
             .border_color(rgb(if self.copied_build {
                 p.accent_border
             } else {
-                p.border
+                p.bg
             }))
             .text_xs()
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgb(if self.copied_build { p.accent } else { p.muted }))
-            .hover(move |s| s.bg(rgb(p.surface_hover)))
+            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
             .focus_visible(move |s| s.border_color(rgb(p.accent)))
             .on_click(cx.listener(|this, _, _, cx| {
                 if let Some(txt) = this.board.copy_build_text() {
                     cx.write_to_clipboard(ClipboardItem::new_string(txt));
-                    this.copied_build = true;
-                    cx.notify();
+                    this.flash_copied(true, cx);
                 }
             }))
             .child(self.t(if self.copied_build {
@@ -2913,34 +3063,78 @@ impl Lab {
                     )),
             );
         }
-        let mut right_actions = row().gap(px(6.));
-        if has_proxy {
+        let lcu_ready = self.lcu_status != LcuStatus::WaitingForClient;
+        let importing = self.importing_lcu;
+        let import_btn_base = row()
+            .id("import-to-lol")
+            .when(tab_enabled && !importing, |d| d.tab_index(0))
+            .when(!tab_enabled || importing, |d| d.tab_stop(false))
+            .role(gpui::Role::Button)
+            .aria_label(self.t(ImportToLolBtn))
+            .flex_none()
+            .cursor_pointer()
+            .h(px(24.))
+            .px(px(8.))
+            .rounded_md()
+            .text_xs()
+            .font_weight(FontWeight::SEMIBOLD)
+            .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
+            .on_click(cx.listener(|this, _, _, cx| this.trigger_lcu_import(cx)))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    this.trigger_lcu_import(cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(self.t(if importing {
+                ImportingToLolBtn
+            } else {
+                ImportToLolBtn
+            }));
+        let import_lol_btn = if lcu_ready && !importing {
+            import_btn_base
+                .bg(rgb(p.accent_fill))
+                .text_color(rgb(p.accent_text))
+                .hover(move |s| s.bg(rgb(p.accent_hover)))
+        } else {
+            import_btn_base
+                .bg(rgb(p.bg))
+                .border_1()
+                .border_color(rgb(p.border))
+                .text_color(rgb(p.muted))
+                .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+        };
+        let hero_actions = row()
+            .flex_none()
+            .gap(px(4.))
+            .child(copy_build_btn)
+            .child(import_lol_btn);
+        let mut hero_actions_slot = Some(hero_actions);
+        let sync_meta_btn = if has_proxy {
             let syncing = self.syncing_meta;
-            right_actions = right_actions.child(
+            Some(
                 row()
                     .id("sync-meta-builds")
                     .when(tab_enabled && !syncing, |d| d.tab_index(0))
                     .when(!tab_enabled || syncing, |d| d.tab_stop(false))
                     .role(gpui::Role::Button)
                     .cursor_pointer()
-                    .h(px(28.))
-                    .px(px(8.))
-                    .rounded_md()
-                    .bg(rgb(p.surface))
-                    .border_1()
-                    .border_color(rgb(p.border))
+                    .h(px(22.))
+                    .px(px(6.))
+                    .rounded_sm()
+                    .bg(rgb(p.bg))
                     .text_xs()
                     .text_color(rgb(p.muted))
-                    .hover(move |s| s.bg(rgb(p.surface_hover)))
+                    .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.sync_meta_builds(cx);
                         cx.notify();
                     }))
                     .child(self.t(if syncing { SyncingMetaBtn } else { SyncMetaBtn })),
-            );
-        }
-        right_actions = right_actions.child(copy_build_btn);
-        build_controls = build_controls.child(right_actions);
+            )
+        } else {
+            None
+        };
         root = root.child(build_controls);
 
         let source_text = if build.observed_games > 0 {
@@ -2992,9 +3186,7 @@ impl Lab {
                 .px(px(6.))
                 .py(px(2.))
                 .rounded_md()
-                .bg(rgb(p.surface))
-                .border_1()
-                .border_color(rgb(p.border))
+                .bg(rgb(p.bg))
                 .text_xs()
                 .child(self.item_tile(build.starter, 20., cx))
                 .child(div().text_color(rgb(p.muted)).child(self.t(StarterTitle)))
@@ -3050,9 +3242,7 @@ impl Lab {
                                                     .px(px(6.))
                                                     .py(px(1.))
                                                     .rounded_sm()
-                                                    .bg(rgb(p.surface))
-                                                    .border_1()
-                                                    .border_color(rgb(p.border))
+                                                    .bg(rgb(p.bg))
                                                     .text_xs()
                                                     .font_weight(FontWeight::MEDIUM)
                                                     .text_color(rgb(p.text))
@@ -3082,21 +3272,44 @@ impl Lab {
                     )
                     .when(!compact, |d| {
                         d.child(
-                            column()
-                                .items_end()
-                                .gap(px(4.))
-                                .child(starter_chip(cx))
-                                .child(sum_chip()),
+                            row()
+                                .flex_none()
+                                .when_some(hero_actions_slot.take(), |r, a| r.child(a)),
                         )
                     }),
             )
-            .when(compact, |d| {
+            .child(
+                row()
+                    .flex_wrap()
+                    .gap(px(6.))
+                    .child(starter_chip(cx))
+                    .child(sum_chip())
+                    .when_some(sync_meta_btn, |r, btn| r.child(btn))
+                    .when(compact, |r| {
+                        r.when_some(hero_actions_slot.take(), |r, a| r.child(a))
+                    }),
+            )
+            .when_some(self.lcu_import_feedback.as_ref(), |d, (msg, is_err)| {
                 d.child(
                     row()
-                        .flex_wrap()
+                        .id("lcu-import-feedback")
+                        .role(gpui::Role::Alert)
                         .gap(px(6.))
-                        .child(starter_chip(cx))
-                        .child(sum_chip()),
+                        .px(px(8.))
+                        .py(px(4.))
+                        .rounded_md()
+                        .bg(rgb(if *is_err { p.red_soft } else { p.accent_soft }))
+                        .border_1()
+                        .border_color(rgb(if *is_err {
+                            p.red_border
+                        } else {
+                            p.accent_border
+                        }))
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(if *is_err { p.red } else { p.accent }))
+                        .child(dot(if *is_err { p.red } else { p.brand_spark }, 5.))
+                        .child(msg.clone()),
                 )
             })
             .when(!threat_chips.is_empty(), |d| {
@@ -3108,9 +3321,7 @@ impl Lab {
                             .px(px(6.))
                             .py(px(2.))
                             .rounded_sm()
-                            .bg(rgb(p.surface))
-                            .border_1()
-                            .border_color(rgb(p.border))
+                            .bg(rgb(p.bg))
                             .text_size(px(10.))
                             .text_color(rgb(p.text))
                             .when(spark, |r| r.child(dot(p.brand_spark, 4.)))
@@ -5351,19 +5562,6 @@ impl Render for Lab {
                                     .text_color(rgb(p.text))
                                     .child(self.t(Title)),
                             )
-                            .child(
-                                div()
-                                    .px(px(6.))
-                                    .py(px(1.))
-                                    .rounded_full()
-                                    .bg(rgb(p.bg))
-                                    .border_1()
-                                    .border_color(rgb(p.border))
-                                    .text_xs()
-                                    .line_height(px(14.))
-                                    .text_color(rgb(p.muted))
-                                    .child("16.24.1"),
-                            )
                         }),
                 ),
             )
@@ -5505,7 +5703,9 @@ impl Render for Lab {
                     .min_h_0()
                     .gap(px(10.))
                     .child(cmd_bar)
-                    .when(self.show_guide, |d| d.child(self.draft_guide_strip(cx)))
+                    .when(self.guide_visible(), |d| {
+                        d.child(self.draft_guide_strip(cx))
+                    })
                     .child(
                         row()
                             .flex_1()
@@ -5757,15 +5957,13 @@ impl Render for Lab {
                         if this.board.right_tab == DraftRightTab::Build {
                             if let Some(txt) = this.board.copy_build_text() {
                                 cx.write_to_clipboard(ClipboardItem::new_string(txt));
-                                this.copied_build = true;
-                                cx.notify();
+                                this.flash_copied(true, cx);
                             }
                         } else {
                             cx.write_to_clipboard(ClipboardItem::new_string(
                                 this.board.copy_summary_text(),
                             ));
-                            this.copied_draft = true;
-                            cx.notify();
+                            this.flash_copied(false, cx);
                         }
                     }
                     "escape" => this.dispatch(Action::Cancel, w, cx),
@@ -5819,22 +6017,61 @@ impl Render for Lab {
                             .justify_between()
                             .text_sm()
                             .text_color(rgb(p.muted))
-                            .child(
-                                row().child(dot(p.brand_spark, 6.)).child(
-                                    self.board
-                                        .sample
-                                        .as_ref()
-                                        .map(|s| {
-                                            format!(
-                                                "Match-V5 · {} · {} {}",
-                                                s.region,
-                                                s.matches,
-                                                self.t(Games)
-                                            )
+                            .child(if self.page_tab == AppPage::Player {
+                                let proxy_url = player_client::resolve_proxy_url(
+                                    self.settings.proxy_url.as_deref(),
+                                );
+                                if let Some(url) = proxy_url {
+                                    row()
+                                        .gap(px(6.))
+                                        .text_xs()
+                                        .text_color(rgb(p.muted))
+                                        .child(dot(p.accent, 6.))
+                                        .child(player_client::host_of(&url))
+                                        .into_any_element()
+                                } else {
+                                    row()
+                                        .id("footer-proxy-btn")
+                                        .tab_stop(false)
+                                        .role(gpui::Role::Button)
+                                        .aria_label(self.t(ConfigureProxyBtn))
+                                        .gap(px(6.))
+                                        .px(px(6.))
+                                        .py(px(2.))
+                                        .rounded_md()
+                                        .text_xs()
+                                        .text_color(rgb(p.muted))
+                                        .cursor_pointer()
+                                        .hover(move |s| {
+                                            s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
                                         })
-                                        .unwrap_or_else(|| self.t(Offline).to_owned()),
-                                ),
-                            )
+                                        .on_click(cx.listener(|this, _, w, cx| {
+                                            this.dispatch(Action::Settings, w, cx);
+                                        }))
+                                        .child(dot(p.brand_spark, 6.))
+                                        .child(self.t(ProxyStatusUnconfigured))
+                                        .into_any_element()
+                                }
+                            } else {
+                                row()
+                                    .gap(px(6.))
+                                    .child(dot(p.brand_spark, 6.))
+                                    .child(
+                                        self.board
+                                            .sample
+                                            .as_ref()
+                                            .map(|s| {
+                                                format!(
+                                                    "Match-V5 · {} · {} {}",
+                                                    s.region,
+                                                    s.matches,
+                                                    self.t(Games)
+                                                )
+                                            })
+                                            .unwrap_or_else(|| self.t(Offline).to_owned()),
+                                    )
+                                    .into_any_element()
+                            })
                             .child(
                                 row()
                                     .gap_2()
