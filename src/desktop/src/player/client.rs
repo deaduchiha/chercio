@@ -66,9 +66,20 @@ pub fn encode_component(value: &str) -> String {
     out
 }
 
-fn http_get(url: &str) -> Result<(u16, String), ClientError> {
+fn curl_command() -> Command {
     let bin = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let output = Command::new(bin)
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(bin);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd
+}
+
+fn http_get(url: &str) -> Result<(u16, String), ClientError> {
+    let output = curl_command()
         .args([
             "--silent",
             "--show-error",
@@ -98,9 +109,8 @@ fn http_get(url: &str) -> Result<(u16, String), ClientError> {
 }
 
 fn http_get_bytes(url: &str, max_bytes: usize) -> Option<Vec<u8>> {
-    let bin = if cfg!(windows) { "curl.exe" } else { "curl" };
     let cap = max_bytes.to_string();
-    let output = Command::new(bin)
+    let output = curl_command()
         .args([
             "--silent",
             "--fail",

@@ -17,16 +17,8 @@ permissions:
 
 jobs:
   build-macos:
-    name: Build macOS (${{ matrix.arch }})
+    name: Build macOS (arm64 + x64)
     runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            arch: arm64
-          - target: x86_64-apple-darwin
-            arch: x64
     steps:
       - uses: actions/checkout@v4
       - name: Resolve version
@@ -43,17 +35,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
-          targets: ${{ matrix.target }}
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
-          key: macos-${{ matrix.target }}
-      - name: Build release binary
-        run: cargo build --locked --release -p chercio --target ${{ matrix.target }}
-      - name: Package Chercio.app, DMG, and ZIP
-        run: bash packaging/macos/package.sh "${{ steps.ver.outputs.version }}" "${{ matrix.arch }}" "target/${{ matrix.target }}/release/chercio" dist
+          key: macos-universal
+      - name: Build release binary (arm64)
+        run: cargo build --locked --release -p chercio --target aarch64-apple-darwin
+      - name: Package Chercio.app, DMG, and ZIP (arm64)
+        run: bash packaging/macos/package.sh "${{ steps.ver.outputs.version }}" "arm64" "target/aarch64-apple-darwin/release/chercio" dist
+      - name: Build release binary (x64)
+        run: cargo build --locked --release -p chercio --target x86_64-apple-darwin
+      - name: Package Chercio.app, DMG, and ZIP (x64)
+        run: bash packaging/macos/package.sh "${{ steps.ver.outputs.version }}" "x64" "target/x86_64-apple-darwin/release/chercio" dist
       - uses: actions/upload-artifact@v4
         with:
-          name: chercio-macos-${{ matrix.arch }}
+          name: chercio-macos
           if-no-files-found: error
           path: |
             dist/*.dmg
