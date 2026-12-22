@@ -32,7 +32,7 @@ jobs:
 
   rust-macos:
     name: Rust & GPUI (macOS)
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
@@ -53,6 +53,7 @@ jobs:
       - name: Validate macOS packaging metadata
         run: |
           bash -n packaging/macos/package.sh
+          bash -n packaging/macos/ci-build-all.sh
           plutil -lint packaging/macos/Info.plist
 
   rust-windows:

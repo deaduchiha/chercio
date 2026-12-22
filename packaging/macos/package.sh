@@ -76,6 +76,12 @@ create_dmg() {
   for attempt in $(seq 1 "${max_attempts}"); do
     rm -f "${DMG_PATH}"
     sync
+    if hdiutil create -volname "Chercio" -srcfolder "${DMG_STAGE}" -fs APFS -ov -format UDZO "${DMG_PATH}"; then
+      return 0
+    fi
+    echo "Warning: hdiutil APFS create failed on attempt ${attempt}/${max_attempts}; trying HFS+ fallback..." >&2
+    rm -f "${DMG_PATH}"
+    sync
     if hdiutil create -volname "Chercio" -srcfolder "${DMG_STAGE}" -fs HFS+ -ov -format UDZO "${DMG_PATH}"; then
       return 0
     fi
