@@ -1,6 +1,13 @@
+use crate::matchups::{
+    CounterKind, countered_by_enemy, direct_counter, flex_role_count, is_anti_cc_or_suppression,
+    is_armor_counter_into_ad, is_early_invader, is_iconic_duo, is_mr_counter_into_ap,
+    is_passive_farmer_jg, is_shield_breaker, is_weakside_anchor, support_style,
+    support_triangle_beats,
+};
 use crate::tactics::{
-    ANTI_DIVE, ANTI_MOBILITY, AOE_WOMBO, BLIND_SAFE, DamageKind, ENCHANTER, GLOBAL_PRESSURE,
-    HYPERCARRY, KNOCKUP, POKE, SUSTAIN_HEAL, TANK_SHRED, champion_profile,
+    ANTI_DIVE, ANTI_MOBILITY, AOE_WOMBO, BLIND_SAFE, CRIT_AUTO, DamageKind, ENCHANTER,
+    GLOBAL_PRESSURE, HEAVY_SHIELDS, HYPERCARRY, KNOCKUP, POKE, SPLIT_PUSH, SUPPRESSION,
+    SUSTAIN_HEAL, TANK_SHRED, champion_profile,
 };
 use crate::{Bans, CHAMPIONS, Draft, Role, Sample};
 use std::cmp::Reverse;
@@ -31,6 +38,7 @@ pub enum CompArchetype {
     FrontToBack,
     Pick,
     PokeSiege,
+    SplitPush,
     ProtectCarry,
     Balanced,
 }
@@ -77,13 +85,28 @@ pub enum DraftReason {
     CountersEnemyDive(usize),
     CountersEnemyPoke(usize),
     CountersEnemyMobility(usize),
+    HardCountersLane(usize),
+    KitCountersEnemy(usize),
+    StealsGameUlt(usize),
+    StacksResistanceIntoComp,
+    CountersEnemyComp,
+    AddsSplitPushPressure,
     SynergizesWithEnchanter(usize),
     EnablesAllyCarry(usize),
     SynergizesWithKnockup(usize),
     SynergizesWithDive(usize),
     SynergizesWithWombo(usize),
+    MidJungleSynergy(usize),
+    StrongMidJungleTempo(usize),
+    BotLaneSynergy(usize),
     IconicDuo(usize),
     SafeBlindPick,
+    FlexPickValue,
+    ReliableWeakside,
+    MatchesTempoCurve,
+    SupportTriangleAdvantage(usize),
+    PunishesEnemyJungleTempo(usize),
+    AnswersEnemyHealing(usize),
     StrongScaling,
     MatchesLaneMeta,
 }
@@ -94,7 +117,11 @@ pub enum DraftRisk {
     StacksMagicDamage,
     NoTeamFrontline,
     OutrangedInLane(usize),
+    CounteredInLane(usize),
     VulnerableToDive(usize),
+    PassiveMidJungle(usize),
+    ResourceConflict,
+    TempoMismatch,
     LowTeamWaveclear,
     NicheRolePick,
 }
@@ -122,6 +149,8 @@ pub struct CompDelta {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BanReason {
     DeniesEnemyDuo(usize),
+    DeniesEnemyComp,
+    CountersYourPick(usize),
     ThreatensYourCarry(usize),
     ShutsDownYourDive(usize),
     HighMetaThreat,
@@ -182,41 +211,6 @@ fn is_yasuo_or_samira(key: u16) -> bool {
     matches!(key, 157 | 360)
 }
 
-fn is_iconic_duo(a: u16, b: u16) -> bool {
-    let (x, y) = if a <= b { (a, b) } else { (b, a) };
-    matches!(
-        (x, y),
-        // Lucian + Nami / Milio / Braum
-        (236, 267) | (236, 902) | (201, 236)
-        // Xayah + Rakan
-        | (497, 498)
-        // Caitlyn + Lux / Morgana
-        | (51, 99) | (25, 51)
-        // Kog'Maw + Lulu / Milio
-        | (96, 117) | (96, 902)
-        // Jinx + Lulu / Milio / Thresh
-        | (117, 222) | (222, 902) | (222, 412)
-        // Kai'Sa + Nautilus / Rell / Leona / Vi
-        | (111, 145) | (145, 526) | (89, 145) | (145, 254)
-        // Samira + Rell / Nautilus / Alistar
-        | (360, 526) | (111, 360) | (12, 360)
-        // Kalista + Renata / Thresh / Rell
-        | (429, 888) | (412, 429) | (429, 526)
-        // Draven + Nautilus / Thresh / Leona
-        | (111, 119) | (119, 412) | (89, 119)
-        // Yasuo + Diana / Malphite / Yone / Gragas
-        | (131, 157) | (54, 157) | (157, 777) | (79, 157)
-        // Orianna + Jarvan IV / Rakan / Malphite / Vi / Lee Sin
-        | (59, 61) | (61, 497) | (54, 61) | (61, 254) | (61, 64)
-        // Zeri + Yuumi / Lulu
-        | (221, 350) | (117, 221)
-        // Twitch + Lulu / Yuumi / Milio
-        | (29, 117) | (29, 350) | (29, 902)
-        // Miss Fortune + Amumu / Leona / Rell
-        | (21, 32) | (21, 89) | (21, 526)
-    )
-}
-
 fn push_reason(list: &mut Vec<(i32, DraftReason)>, weight: i32, reason: DraftReason) {
     if weight <= 0 {
         return;
@@ -263,6 +257,7 @@ impl Draft {
         let mut wombo_count = 0u32;
         let mut enchanter_count = 0u32;
         let mut hyper_count = 0u32;
+        let mut split_count = 0u32;
 
         for id in self.picks()[range].iter().copied().flatten() {
             let prof = champion_profile(id);
@@ -291,6 +286,9 @@ impl Draft {
             }
             if prof.tags.has(HYPERCARRY) {
                 hyper_count += 1;
+            }
+            if prof.tags.has(SPLIT_PUSH) {
+                split_count += 1;
             }
         }
 
@@ -334,6 +332,8 @@ impl Draft {
             CompArchetype::HardEngage
         } else if poke_count >= 2 || (range_sum * 10 >= picked * 22 && waveclear >= 5) {
             CompArchetype::PokeSiege
+        } else if split_count >= 2 && frontline <= 4 {
+            CompArchetype::SplitPush
         } else if dive >= 6 && frontline <= 4 {
             CompArchetype::Pick
         } else if frontline >= 4 && (hyper_count >= 1 || norm_late >= 70) {
@@ -447,6 +447,15 @@ impl Draft {
             .filter_map(|(slot, pick)| if (slot < 5) != blue { *pick } else { None })
             .collect();
         let enemy_laner = self.picks()[role.slot(!blue)];
+        let enemy_profile = self.analyze_team(!blue);
+        let ally_partner_slot = match role {
+            Role::Mid => Some(Role::Jungle.slot(blue)),
+            Role::Jungle => Some(Role::Mid.slot(blue)),
+            Role::Bottom => Some(Role::Support.slot(blue)),
+            Role::Support => Some(Role::Bottom.slot(blue)),
+            Role::Top => None,
+        };
+        let ally_partner = ally_partner_slot.and_then(|s| self.picks()[s]);
 
         let mut ally_ad = 0u32;
         let mut ally_ap = 0u32;
@@ -455,6 +464,7 @@ impl Draft {
         let mut ally_peel = 0u32;
         let mut ally_cc = 0u32;
         let mut ally_wave = 0u32;
+        let mut ally_early = 0u32;
         let mut ally_late = 0u32;
         let mut ally_has_carry = false;
         let mut ally_has_enchanter = false;
@@ -469,6 +479,7 @@ impl Draft {
             ally_peel += u32::from(ap.peel);
             ally_cc += u32::from(ap.cc);
             ally_wave += u32::from(ap.waveclear);
+            ally_early += u32::from(ap.early);
             ally_late += u32::from(ap.late);
             if ap.tags.has(HYPERCARRY) {
                 ally_has_carry = true;
@@ -521,6 +532,26 @@ impl Draft {
                 p.dive >= 3 || CHAMPIONS[id].tags.contains(&"Assassin")
             })
             .collect();
+        let enemy_shield_ids: Vec<usize> = enemies
+            .iter()
+            .copied()
+            .filter(|&id| champion_profile(id).tags.has(HEAVY_SHIELDS))
+            .collect();
+        let enemy_crit_count = enemies
+            .iter()
+            .filter(|&&id| champion_profile(id).tags.has(CRIT_AUTO))
+            .count();
+        let enemy_suppression_id = enemies
+            .iter()
+            .copied()
+            .find(|&id| champion_profile(id).tags.has(SUPPRESSION));
+        let enemy_healers: Vec<usize> = enemies
+            .iter()
+            .copied()
+            .filter(|&id| champion_profile(id).tags.has(SUSTAIN_HEAL))
+            .collect();
+        let enemy_jg_id = self.picks()[Role::Jungle.slot(!blue)];
+        let enemy_supp_id = self.picks()[Role::Support.slot(!blue)];
 
         let mut ranked = Vec::new();
         for (id, champ) in CHAMPIONS.iter().enumerate() {
@@ -552,13 +583,19 @@ impl Draft {
                 ((share_score * 70) / 100) + 30
             };
             let blind_bonus = if prof.tags.has(BLIND_SAFE) { 10 } else { 0 };
+            let flex_bonus = if enemies.len() <= 1 && flex_role_count(id) >= 2 {
+                8
+            } else {
+                0
+            };
             let viability = clamp_score(
                 raw_viability
                     + if enemy_laner.is_none() {
                         blind_bonus
                     } else {
                         0
-                    },
+                    }
+                    + flex_bonus,
             );
             if share_score < 16 && observed < 10 {
                 push_risk(&mut risks, 15, DraftRisk::NicheRolePick);
@@ -566,11 +603,14 @@ impl Draft {
             if enemy_laner.is_none() && prof.tags.has(BLIND_SAFE) {
                 push_reason(&mut reasons, 16, DraftReason::SafeBlindPick);
             }
+            if flex_bonus > 0 {
+                push_reason(&mut reasons, 14, DraftReason::FlexPickValue);
+            }
 
             // 2. Comp Fit (0..=100)
             let mut comp_score = 50i32;
             if ally_count > 0 {
-                // Damage balance
+                // Damage balance (don't penalize Support for damage stacking)
                 if ally_count >= 2 && ally_ad_pct >= 68 {
                     if prof.ap >= 65 {
                         comp_score += 24;
@@ -578,7 +618,7 @@ impl Draft {
                     } else if prof.ap >= 30 {
                         comp_score += 14;
                         push_reason(&mut reasons, 26, DraftReason::BalancesDamageAp);
-                    } else if prof.ad >= 80 {
+                    } else if prof.ad >= 80 && role != Role::Support {
                         comp_score -= 16;
                         push_risk(&mut risks, 34, DraftRisk::StacksPhysicalDamage);
                     }
@@ -589,7 +629,7 @@ impl Draft {
                     } else if prof.ad >= 30 {
                         comp_score += 14;
                         push_reason(&mut reasons, 26, DraftReason::BalancesDamageAd);
-                    } else if prof.ap >= 80 {
+                    } else if prof.ap >= 80 && role != Role::Support {
                         comp_score -= 16;
                         push_risk(&mut risks, 34, DraftRisk::StacksMagicDamage);
                     }
@@ -636,11 +676,37 @@ impl Draft {
                     }
                 }
 
-                // Late-game scaling insurance
+                // Late-game scaling insurance & tempo curve alignment
+                let avg_early = (ally_early * 10) / ally_count;
                 let avg_late = (ally_late * 10) / ally_count;
                 if ally_count >= 3 && avg_late < 19 && prof.late == 3 {
                     comp_score += 10;
                     push_reason(&mut reasons, 16, DraftReason::StrongScaling);
+                }
+                if ally_count >= 2
+                    && ((avg_early >= 24 && prof.early == 3) || (avg_late >= 24 && prof.late == 3))
+                {
+                    comp_score += 8;
+                    push_reason(&mut reasons, 19, DraftReason::MatchesTempoCurve);
+                } else if ally_count >= 3
+                    && ((avg_early >= 25 && prof.early == 1 && prof.late == 3)
+                        || (avg_late >= 25 && prof.late == 1 && prof.early == 3))
+                {
+                    comp_score -= 6;
+                    push_risk(&mut risks, 19, DraftRisk::TempoMismatch);
+                }
+
+                // Strongside / Weakside resource allocation for Top lane
+                if role == Role::Top && ally_has_carry {
+                    if is_weakside_anchor(champ.key) {
+                        comp_score += 10;
+                        push_reason(&mut reasons, 25, DraftReason::ReliableWeakside);
+                    } else if prof.tags.has(HYPERCARRY)
+                        || (prof.tags.has(SPLIT_PUSH) && prof.frontline == 0 && prof.peel == 0)
+                    {
+                        comp_score -= 10;
+                        push_risk(&mut risks, 28, DraftRisk::ResourceConflict);
+                    }
                 }
             } else {
                 // Empty ally side: slightly favor versatile, blind-safe, well-rounded profiles.
@@ -659,6 +725,157 @@ impl Draft {
             // 3. Enemy Counter (0..=100)
             let mut counter_score = 50i32;
             if !enemies.is_empty() {
+                // Direct hard counters, kit shutdowns, and Sylas game-changing ult theft
+                let mut direct_bonus = 0i32;
+                let mut direct_penalty = 0i32;
+                for &enemy in &enemies {
+                    let same_lane = Some(enemy) == enemy_laner;
+                    let ekey = CHAMPIONS[enemy].key;
+                    if let Some((lift, kind)) = direct_counter(champ.key, ekey, same_lane) {
+                        direct_bonus += lift;
+                        match kind {
+                            CounterKind::StealsGameUlt => {
+                                push_reason(&mut reasons, 44, DraftReason::StealsGameUlt(enemy));
+                            }
+                            CounterKind::KitShutdown => {
+                                push_reason(
+                                    &mut reasons,
+                                    if same_lane { 42 } else { 36 },
+                                    DraftReason::KitCountersEnemy(enemy),
+                                );
+                            }
+                            CounterKind::LaneCounter => {
+                                push_reason(&mut reasons, 41, DraftReason::HardCountersLane(enemy));
+                            }
+                        }
+                    }
+                    if let Some(pen) = countered_by_enemy(champ.key, ekey, same_lane) {
+                        direct_penalty += pen;
+                        if same_lane {
+                            push_risk(&mut risks, 40, DraftRisk::CounteredInLane(enemy));
+                        } else if pen >= 12 {
+                            push_risk(&mut risks, 30, DraftRisk::CounteredInLane(enemy));
+                        }
+                    }
+                }
+                counter_score += direct_bonus.min(34) - direct_penalty.min(28);
+
+                // Enemy team archetype macro counters
+                if enemy_profile.picked >= 2 {
+                    match enemy_profile.archetype {
+                        CompArchetype::PokeSiege => {
+                            if prof.engage >= 3 || prof.dive >= 3 || prof.tags.has(SUSTAIN_HEAL) {
+                                counter_score += 12;
+                                push_reason(&mut reasons, 26, DraftReason::CountersEnemyComp);
+                            }
+                        }
+                        CompArchetype::SplitPush => {
+                            if prof.tags.has(GLOBAL_PRESSURE) || prof.engage >= 3 {
+                                counter_score += 12;
+                                push_reason(&mut reasons, 25, DraftReason::CountersEnemyComp);
+                            }
+                        }
+                        CompArchetype::HardEngage => {
+                            if prof.peel >= 3 || prof.tags.has(ANTI_DIVE) {
+                                counter_score += 12;
+                                push_reason(&mut reasons, 26, DraftReason::CountersEnemyComp);
+                            }
+                            if matches!(role, Role::Top | Role::Mid) && prof.tags.has(SPLIT_PUSH) {
+                                counter_score += 12;
+                                push_reason(&mut reasons, 25, DraftReason::AddsSplitPushPressure);
+                            }
+                        }
+                        CompArchetype::ProtectCarry => {
+                            if prof.dive >= 3
+                                || prof.tags.has(GLOBAL_PRESSURE)
+                                || prof.tags.has(AOE_WOMBO)
+                            {
+                                counter_score += 10;
+                                push_reason(&mut reasons, 24, DraftReason::CountersEnemyComp);
+                            }
+                        }
+                        CompArchetype::Pick => {
+                            if prof.frontline >= 2 && prof.peel >= 2 {
+                                counter_score += 10;
+                                push_reason(&mut reasons, 23, DraftReason::CountersEnemyComp);
+                            }
+                        }
+                        CompArchetype::FrontToBack => {
+                            if prof.tags.has(TANK_SHRED) || prof.tags.has(POKE) {
+                                counter_score += 10;
+                                push_reason(&mut reasons, 23, DraftReason::CountersEnemyComp);
+                            }
+                        }
+                        CompArchetype::Balanced => (),
+                    }
+                }
+
+                // Resistance, shield-break, crit, and suppression kit answers
+                if enemies.len() >= 3
+                    && ((enemy_profile.ad_pct >= 75 && is_armor_counter_into_ad(champ.key))
+                        || (enemy_profile.ap_pct >= 72 && is_mr_counter_into_ap(champ.key)))
+                {
+                    counter_score += 20;
+                    push_reason(&mut reasons, 39, DraftReason::StacksResistanceIntoComp);
+                }
+                if enemy_crit_count >= 2 && is_armor_counter_into_ad(champ.key) {
+                    counter_score += 10;
+                    push_reason(&mut reasons, 31, DraftReason::StacksResistanceIntoComp);
+                }
+                if is_shield_breaker(champ.key)
+                    && (enemy_shield_ids.len() >= 2
+                        || enemy_laner.is_some_and(|l| enemy_shield_ids.contains(&l)))
+                    && let Some(&target_enemy) = enemy_shield_ids.first()
+                {
+                    counter_score += 14;
+                    push_reason(
+                        &mut reasons,
+                        33,
+                        DraftReason::KitCountersEnemy(target_enemy),
+                    );
+                }
+                if let Some(sup_enemy) = enemy_suppression_id
+                    && is_anti_cc_or_suppression(champ.key)
+                {
+                    counter_score += 12;
+                    push_reason(&mut reasons, 32, DraftReason::KitCountersEnemy(sup_enemy));
+                }
+                if enemy_healers.len() >= 2
+                    && (prof.cc >= 3 || prof.tags.has(SUPPRESSION) || prof.tags.has(POKE))
+                {
+                    counter_score += 10;
+                    push_reason(
+                        &mut reasons,
+                        27,
+                        DraftReason::AnswersEnemyHealing(enemy_healers[0]),
+                    );
+                }
+                if role == Role::Support
+                    && let Some(es) = enemy_supp_id
+                    && let (Some(our_style), Some(their_style)) =
+                        (support_style(champ.key), support_style(CHAMPIONS[es].key))
+                {
+                    if support_triangle_beats(our_style, their_style) {
+                        counter_score += 12;
+                        push_reason(&mut reasons, 34, DraftReason::SupportTriangleAdvantage(es));
+                    } else if support_triangle_beats(their_style, our_style) {
+                        counter_score -= 8;
+                        push_risk(&mut risks, 24, DraftRisk::CounteredInLane(es));
+                    }
+                }
+                if role == Role::Jungle
+                    && let Some(ejg) = enemy_jg_id
+                {
+                    let ekey = CHAMPIONS[ejg].key;
+                    if is_early_invader(champ.key) && is_passive_farmer_jg(ekey) {
+                        counter_score += 14;
+                        push_reason(&mut reasons, 35, DraftReason::PunishesEnemyJungleTempo(ejg));
+                    } else if is_passive_farmer_jg(champ.key) && is_early_invader(ekey) {
+                        counter_score -= 10;
+                        push_risk(&mut risks, 26, DraftRisk::CounteredInLane(ejg));
+                    }
+                }
+
                 if enemy_tank_heavy && prof.tags.has(TANK_SHRED) {
                     let target_enemy = enemy_tank_ids[0];
                     let lift = 22 + if enemy_tank_ids.len() >= 2 { 8 } else { 0 };
@@ -773,14 +990,84 @@ impl Draft {
                 if ally_has_enchanter && prof.tags.has(HYPERCARRY) {
                     synergy_score += 6;
                 }
+                // Role-specific 2v2 synergies (Mid-Jungle and Bot-Support)
+                if let Some(partner_id) = ally_partner {
+                    let pp = champion_profile(partner_id);
+                    if matches!(role, Role::Mid | Role::Jungle) {
+                        let dmg_split =
+                            (prof.ap >= 65 && pp.ad >= 65) || (prof.ad >= 65 && pp.ap >= 65);
+                        if dmg_split {
+                            synergy_score += 10;
+                            push_reason(
+                                &mut reasons,
+                                23,
+                                DraftReason::MidJungleSynergy(partner_id),
+                            );
+                        }
+                        let cc_setup = (prof.cc >= 2 && (pp.dive >= 2 || pp.damage_weight() == 4))
+                            || (pp.cc >= 2 && (prof.dive >= 2 || prof.damage_weight() == 4));
+                        if cc_setup && !dmg_split {
+                            synergy_score += 8;
+                            push_reason(
+                                &mut reasons,
+                                20,
+                                DraftReason::MidJungleSynergy(partner_id),
+                            );
+                        }
+                        let push_and_roam = prof.waveclear >= 2
+                            && prof.early >= 2
+                            && pp.early >= 2
+                            && (is_early_invader(champ.key)
+                                || is_early_invader(CHAMPIONS[partner_id].key)
+                                || prof.tags.has(GLOBAL_PRESSURE)
+                                || pp.tags.has(GLOBAL_PRESSURE));
+                        if push_and_roam {
+                            synergy_score += 10;
+                            push_reason(
+                                &mut reasons,
+                                27,
+                                DraftReason::StrongMidJungleTempo(partner_id),
+                            );
+                        }
+                        let both_passive = prof.early == 1
+                            && pp.early == 1
+                            && (is_passive_farmer_jg(champ.key)
+                                || is_passive_farmer_jg(CHAMPIONS[partner_id].key));
+                        if both_passive {
+                            synergy_score -= 10;
+                            push_risk(&mut risks, 27, DraftRisk::PassiveMidJungle(partner_id));
+                        }
+                    } else if matches!(role, Role::Bottom | Role::Support) {
+                        let poke_pair = prof.tags.has(POKE) && pp.tags.has(POKE);
+                        let all_in_pair = (role == Role::Support
+                            && prof.engage >= 2
+                            && (pp.dive >= 1 || pp.range <= 2))
+                            || (role == Role::Bottom
+                                && pp.engage >= 2
+                                && (prof.dive >= 1 || prof.range <= 2));
+                        if poke_pair || all_in_pair {
+                            synergy_score += 10;
+                            push_reason(&mut reasons, 24, DraftReason::BotLaneSynergy(partner_id));
+                        }
+                    }
+                }
             }
             let synergy = clamp_score(synergy_score);
 
-            // Blend honest 0..=100 fit score according to selected filter.
-            let base_fit = (i32::from(comp) * 35
-                + i32::from(counter) * 25
-                + i32::from(synergy) * 20
-                + i32::from(viability) * 20)
+            // Dynamic pick-order and role-aware scoring weights
+            let (w_comp, w_counter, w_synergy, w_viab) = if enemies.is_empty() {
+                (35, 10, 20, 35)
+            } else if enemy_laner.is_none() {
+                (35, 25, 20, 20)
+            } else if matches!(role, Role::Top | Role::Mid) {
+                (30, 38, 16, 16)
+            } else {
+                (34, 30, 22, 14)
+            };
+            let base_fit = (i32::from(comp) * w_comp
+                + i32::from(counter) * w_counter
+                + i32::from(synergy) * w_synergy
+                + i32::from(viability) * w_viab)
                 / 100;
 
             let filtered_fit = match filter {
@@ -935,6 +1222,17 @@ impl Draft {
     }
 
     pub fn suggest_bans(&self, blue: bool, bans: &Bans, limit: usize) -> Vec<BanSuggestion> {
+        self.suggest_bans_for(blue, bans, None, None, limit)
+    }
+
+    pub fn suggest_bans_for(
+        &self,
+        blue: bool,
+        bans: &Bans,
+        my_role: Option<Role>,
+        planned_champ: Option<usize>,
+        limit: usize,
+    ) -> Vec<BanSuggestion> {
         if limit == 0 {
             return Vec::new();
         }
@@ -962,6 +1260,16 @@ impl Draft {
             .iter()
             .map(|&id| u32::from(champion_profile(id).dive))
             .sum();
+        let enemy_has_hypercarry = enemies
+            .iter()
+            .any(|&id| champion_profile(id).tags.has(HYPERCARRY));
+        let enemy_has_enchanter = enemies
+            .iter()
+            .any(|&id| champion_profile(id).tags.has(ENCHANTER));
+        let enemy_wombo_count = enemies
+            .iter()
+            .filter(|&&id| champion_profile(id).tags.has(AOE_WOMBO))
+            .count();
         let max_total_rate = CHAMPIONS
             .iter()
             .map(|c| c.rates.iter().copied().max().unwrap_or(0))
@@ -984,6 +1292,12 @@ impl Draft {
             let mut reason = BanReason::HighMetaThreat;
             let mut best_weight = 10i32;
 
+            if let Some(r) = my_role
+                && champ.rates[r as usize] >= 3000
+            {
+                score += 6;
+            }
+
             if let Some(&enemy) = enemies
                 .iter()
                 .find(|&&e| is_iconic_duo(champ.key, CHAMPIONS[e].key))
@@ -992,6 +1306,17 @@ impl Draft {
                 if 40 > best_weight {
                     best_weight = 40;
                     reason = BanReason::DeniesEnemyDuo(enemy);
+                }
+            }
+            if let Some(my_id) = planned_champ
+                && my_id < CHAMPIONS.len()
+                && my_id != id
+                && let Some((lift, _)) = direct_counter(champ.key, CHAMPIONS[my_id].key, true)
+            {
+                score += 20 + lift;
+                if 36 > best_weight {
+                    best_weight = 36;
+                    reason = BanReason::CountersYourPick(my_id);
                 }
             }
             if let Some(carry) = ally_carry
@@ -1009,7 +1334,19 @@ impl Draft {
             {
                 score += 26;
                 if 30 > best_weight {
+                    best_weight = 30;
                     reason = BanReason::ShutsDownYourDive(diver);
+                }
+            }
+            if enemy_has_hypercarry && !enemy_has_enchanter && prof.tags.has(ENCHANTER) {
+                score += 22;
+                if 29 > best_weight {
+                    reason = BanReason::DeniesEnemyComp;
+                }
+            } else if enemy_wombo_count >= 2 && prof.tags.has(AOE_WOMBO) {
+                score += 20;
+                if 26 > best_weight {
+                    reason = BanReason::DeniesEnemyComp;
                 }
             }
 

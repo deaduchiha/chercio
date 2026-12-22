@@ -2,11 +2,13 @@
 mod builds;
 mod engine;
 mod item_meta;
+mod matchups;
 mod runes;
 mod tactics;
 pub use builds::*;
 pub use engine::*;
 pub use item_meta::*;
+pub use matchups::*;
 pub use runes::*;
 pub use tactics::*;
 

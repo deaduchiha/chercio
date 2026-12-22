@@ -181,6 +181,7 @@ catalog! {
     ArchFrontToBack => "Front-to-back",
     ArchPick => "Pick comp",
     ArchPokeSiege => "Poke & siege",
+    ArchSplitPush => "Split push",
     ArchProtectCarry => "Protect carry",
     ArchBalanced => "Balanced",
     WarnHeavyAd => "Heavy AD",

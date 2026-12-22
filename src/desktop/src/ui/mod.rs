@@ -1132,6 +1132,7 @@ impl Lab {
             CompArchetype::FrontToBack => self.t(ArchFrontToBack),
             CompArchetype::Pick => self.t(ArchPick),
             CompArchetype::PokeSiege => self.t(ArchPokeSiege),
+            CompArchetype::SplitPush => self.t(ArchSplitPush),
             CompArchetype::ProtectCarry => self.t(ArchProtectCarry),
             CompArchetype::Balanced => self.t(ArchBalanced),
         }
@@ -1178,6 +1179,40 @@ impl Lab {
             DraftReason::CountersEnemyMobility(id) => {
                 format!("Locks down enemy {} mobility", self.name(Some(id)))
             }
+            DraftReason::HardCountersLane(id) => {
+                format!("Hard-counters {} in lane", self.name(Some(id)))
+            }
+            DraftReason::KitCountersEnemy(id) => {
+                format!("Kit shuts down {}", self.name(Some(id)))
+            }
+            DraftReason::StealsGameUlt(id) => {
+                format!("Steals game-changing {} ultimate", self.name(Some(id)))
+            }
+            DraftReason::StacksResistanceIntoComp => {
+                "Counters heavy enemy damage profile".to_owned()
+            }
+            DraftReason::CountersEnemyComp => "Strong macro counter to enemy comp".to_owned(),
+            DraftReason::AddsSplitPushPressure => {
+                "Adds sidelane pressure vs enemy engage".to_owned()
+            }
+            DraftReason::MidJungleSynergy(id) => {
+                format!("Strong Mid-Jungle 2v2 with {}", self.name(Some(id)))
+            }
+            DraftReason::StrongMidJungleTempo(id) => {
+                format!("Push-and-roam tempo with {}", self.name(Some(id)))
+            }
+            DraftReason::BotLaneSynergy(id) => {
+                format!("Strong 2v2 bot lane with {}", self.name(Some(id)))
+            }
+            DraftReason::SupportTriangleAdvantage(id) => {
+                format!("Wins support triangle vs {}", self.name(Some(id)))
+            }
+            DraftReason::PunishesEnemyJungleTempo(id) => {
+                format!("Invades & punishes {} early", self.name(Some(id)))
+            }
+            DraftReason::AnswersEnemyHealing(id) => {
+                format!("Controls enemy {} sustain", self.name(Some(id)))
+            }
             DraftReason::SynergizesWithEnchanter(id) => {
                 format!("Hypercarry scaling with ally {}", self.name(Some(id)))
             }
@@ -1197,6 +1232,11 @@ impl Lab {
                 format!("Proven duo synergy with ally {}", self.name(Some(id)))
             }
             DraftReason::SafeBlindPick => "Safe blind pick before seeing lane counter".to_owned(),
+            DraftReason::FlexPickValue => "Multi-role flex pick hides lane".to_owned(),
+            DraftReason::ReliableWeakside => {
+                "Low-economy weakside anchor for your carry".to_owned()
+            }
+            DraftReason::MatchesTempoCurve => "Matches your team's power-spike timing".to_owned(),
             DraftReason::StrongScaling => "Adds late-game teamfight scaling".to_owned(),
             DraftReason::MatchesLaneMeta => "Solid, well-rounded pick for this role".to_owned(),
         }
@@ -1213,9 +1253,17 @@ impl Lab {
             DraftRisk::OutrangedInLane(id) => {
                 format!("Outranged in lane by {}", self.name(Some(id)))
             }
+            DraftRisk::CounteredInLane(id) => {
+                format!("Hard-countered by enemy {}", self.name(Some(id)))
+            }
             DraftRisk::VulnerableToDive(id) => {
                 format!("Vulnerable to enemy {} dive", self.name(Some(id)))
             }
+            DraftRisk::PassiveMidJungle(id) => {
+                format!("Double-passive Mid-JG with {}", self.name(Some(id)))
+            }
+            DraftRisk::ResourceConflict => "Competes for resources with ally carry".to_owned(),
+            DraftRisk::TempoMismatch => "Clashes with team's power-spike window".to_owned(),
             DraftRisk::LowTeamWaveclear => "Leaves team light on safe waveclear".to_owned(),
             DraftRisk::NicheRolePick => "Lower play-rate pick in this role".to_owned(),
         }
@@ -1225,13 +1273,24 @@ impl Lab {
             DraftReason::CountersEnemyTank(_)
             | DraftReason::CountersEnemyDive(_)
             | DraftReason::CountersEnemyPoke(_)
-            | DraftReason::CountersEnemyMobility(_) => TagCounter,
+            | DraftReason::CountersEnemyMobility(_)
+            | DraftReason::HardCountersLane(_)
+            | DraftReason::KitCountersEnemy(_)
+            | DraftReason::StealsGameUlt(_)
+            | DraftReason::StacksResistanceIntoComp
+            | DraftReason::SupportTriangleAdvantage(_)
+            | DraftReason::PunishesEnemyJungleTempo(_)
+            | DraftReason::AnswersEnemyHealing(_)
+            | DraftReason::CountersEnemyComp => TagCounter,
             DraftReason::IconicDuo(_) => TagDuo,
             DraftReason::SynergizesWithEnchanter(_)
             | DraftReason::EnablesAllyCarry(_)
             | DraftReason::SynergizesWithKnockup(_)
             | DraftReason::SynergizesWithDive(_)
-            | DraftReason::SynergizesWithWombo(_) => TagSynergy,
+            | DraftReason::SynergizesWithWombo(_)
+            | DraftReason::MidJungleSynergy(_)
+            | DraftReason::StrongMidJungleTempo(_)
+            | DraftReason::BotLaneSynergy(_) => TagSynergy,
             DraftReason::BalancesDamageAp
             | DraftReason::BalancesDamageAd
             | DraftReason::AddsFrontline
@@ -1239,13 +1298,20 @@ impl Lab {
             | DraftReason::AddsPeelDisengage
             | DraftReason::AddsWaveclear
             | DraftReason::AddsHardCc
+            | DraftReason::AddsSplitPushPressure
+            | DraftReason::ReliableWeakside
+            | DraftReason::MatchesTempoCurve
             | DraftReason::StrongScaling => TagComp,
-            DraftReason::SafeBlindPick | DraftReason::MatchesLaneMeta => TagMeta,
+            DraftReason::SafeBlindPick
+            | DraftReason::FlexPickValue
+            | DraftReason::MatchesLaneMeta => TagMeta,
         }
     }
     fn ban_reason_short(&self, reason: BanReason) -> String {
         match reason {
             BanReason::DeniesEnemyDuo(id) => format!("Breaks {} duo", self.name(Some(id))),
+            BanReason::DeniesEnemyComp => "Denies enemy comp enabler".to_owned(),
+            BanReason::CountersYourPick(id) => format!("Counters your {}", self.name(Some(id))),
             BanReason::ThreatensYourCarry(id) => format!("Threatens {}", self.name(Some(id))),
             BanReason::ShutsDownYourDive(id) => format!("Stops {} dive", self.name(Some(id))),
             BanReason::HighMetaThreat => "High meta priority".to_owned(),

@@ -311,6 +311,7 @@ impl Board {
             CompArchetype::FrontToBack => "Front-to-back",
             CompArchetype::Pick => "Pick comp",
             CompArchetype::PokeSiege => "Poke & siege",
+            CompArchetype::SplitPush => "Split push",
             CompArchetype::ProtectCarry => "Protect carry",
             CompArchetype::Balanced => "Balanced",
         };
@@ -462,7 +463,10 @@ impl Board {
         let mask = self.ban_mask();
         self.blue_profile = self.draft.analyze_team(true);
         self.red_profile = self.draft.analyze_team(false);
-        self.ban_ideas = self.draft.suggest_bans(self.blue, &mask, 5);
+        let planned = self.lcu_hover.or_else(|| self.draft.picks()[self.target()]);
+        self.ban_ideas = self
+            .draft
+            .suggest_bans_for(self.blue, &mask, Some(self.role), planned, 5);
         self.win_plan = self.draft.win_condition(self.blue);
         self.choices = self.draft.suggest_with_pool(
             self.blue,

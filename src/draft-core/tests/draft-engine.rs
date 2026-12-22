@@ -219,3 +219,362 @@ fn my_pool_filter_restricts_and_ranks_player_champions() {
     assert!(!picks.is_empty());
     assert!(picks.iter().all(|p| pool.contains(&p.id)));
 }
+
+#[test]
+fn hard_counters_and_kit_shutdowns_surface_named_reasons() {
+    let mut top_draft = Draft::default();
+    let jax = index(24).unwrap();
+    top_draft.set_pick(Role::Top.slot(false), Some(jax));
+    let top_picks = top_draft.suggest(true, Role::Top, &NO_BANS, None, DraftFilter::BestFit, 10);
+    let malph = index(54).unwrap();
+    assert!(
+        top_picks
+            .iter()
+            .any(|p| p.id == malph && p.reasons.contains(&DraftReason::HardCountersLane(jax))),
+        "Expected Malphite with HardCountersLane(Jax)"
+    );
+
+    let mut supp_draft = Draft::default();
+    let blitz = index(53).unwrap();
+    let naut = index(111).unwrap();
+    supp_draft.set_pick(Role::Support.slot(false), Some(blitz));
+    supp_draft.set_pick(Role::Jungle.slot(false), Some(naut));
+    let supp_picks = supp_draft.suggest(
+        true,
+        Role::Support,
+        &NO_BANS,
+        None,
+        DraftFilter::BestFit,
+        20,
+    );
+    let morg = index(25).unwrap();
+    assert!(
+        supp_picks.iter().any(|p| p.id == morg
+            && p.reasons.iter().any(
+                |r| matches!(r, DraftReason::KitCountersEnemy(e) if *e == blitz || *e == naut)
+            )),
+        "Expected Morgana with KitCountersEnemy(Blitzcrank/Nautilus)"
+    );
+
+    let mut dive_draft = Draft::default();
+    let lee = index(64).unwrap();
+    let vi = index(254).unwrap();
+    let rakan = index(497).unwrap();
+    dive_draft.set_pick(Role::Jungle.slot(false), Some(lee));
+    dive_draft.set_pick(Role::Top.slot(false), Some(vi));
+    dive_draft.set_pick(Role::Support.slot(false), Some(rakan));
+    let supp_poppy_picks = dive_draft.suggest(
+        true,
+        Role::Support,
+        &NO_BANS,
+        None,
+        DraftFilter::BestFit,
+        20,
+    );
+    let poppy = index(78).unwrap();
+    assert!(
+        supp_poppy_picks.iter().any(|p| p.id == poppy
+            && p.reasons
+                .iter()
+                .any(|r| matches!(r, DraftReason::KitCountersEnemy(_)))),
+        "Expected Poppy with KitCountersEnemy against dash-heavy comp"
+    );
+
+    let mut ult_draft = Draft::default();
+    let amumu = index(32).unwrap();
+    ult_draft.set_pick(Role::Jungle.slot(false), Some(amumu));
+    ult_draft.set_pick(Role::Top.slot(false), Some(malph));
+    let mid_picks = ult_draft.suggest(true, Role::Mid, &NO_BANS, None, DraftFilter::BestFit, 15);
+    let sylas = index(517).unwrap();
+    assert!(
+        mid_picks.iter().any(|p| p.id == sylas
+            && p.reasons
+                .iter()
+                .any(|r| matches!(r, DraftReason::StealsGameUlt(e) if *e == amumu || *e == malph))),
+        "Expected Sylas with StealsGameUlt"
+    );
+}
+
+#[test]
+fn countered_pick_flags_lane_counter_risk() {
+    let mut draft = Draft::default();
+    let malph = index(54).unwrap();
+    let jax = index(24).unwrap();
+    draft.set_pick(Role::Top.slot(false), Some(malph));
+    let picks = draft.suggest(true, Role::Top, &NO_BANS, None, DraftFilter::BestFit, 173);
+    let jax_pick = picks.iter().find(|p| p.id == jax).expect("Jax in list");
+    assert!(
+        jax_pick
+            .risks
+            .contains(&draft_core::DraftRisk::CounteredInLane(malph))
+    );
+}
+
+#[test]
+fn heavy_enemy_ad_elevates_armor_tanks() {
+    let mut draft = Draft::default();
+    draft.set_pick(Role::Top.slot(false), index(86));
+    draft.set_pick(Role::Jungle.slot(false), index(64));
+    draft.set_pick(Role::Mid.slot(false), index(157));
+    draft.set_pick(Role::Bottom.slot(false), index(222));
+    let top_picks = draft.suggest(true, Role::Top, &NO_BANS, None, DraftFilter::BestFit, 10);
+    let malph = index(54).unwrap();
+    assert!(
+        top_picks
+            .iter()
+            .any(|p| p.id == malph && p.reasons.contains(&DraftReason::StacksResistanceIntoComp)),
+        "Expected Malphite with StacksResistanceIntoComp vs full AD"
+    );
+}
+
+#[test]
+fn mid_jungle_and_bot_lane_2v2_synergies_trigger() {
+    let mut mj_draft = Draft::default();
+    let lee = index(64).unwrap();
+    mj_draft.set_pick(Role::Jungle.slot(true), Some(lee));
+    let mid_picks = mj_draft.suggest(true, Role::Mid, &NO_BANS, None, DraftFilter::BestFit, 10);
+    assert!(
+        mid_picks
+            .iter()
+            .any(|p| p.reasons.contains(&DraftReason::MidJungleSynergy(lee))),
+        "Expected MidJungleSynergy with AD Jungle Lee Sin"
+    );
+
+    let mut bot_draft = Draft::default();
+    let cait = index(51).unwrap();
+    bot_draft.set_pick(Role::Bottom.slot(true), Some(cait));
+    let supp_picks = bot_draft.suggest(
+        true,
+        Role::Support,
+        &NO_BANS,
+        None,
+        DraftFilter::BestFit,
+        15,
+    );
+    assert!(
+        supp_picks
+            .iter()
+            .any(|p| p.reasons.contains(&DraftReason::BotLaneSynergy(cait))),
+        "Expected BotLaneSynergy with Caitlyn"
+    );
+}
+
+#[test]
+fn hover_aware_ban_advisor_suggests_hard_counters() {
+    let draft = Draft::default();
+    let naut = index(111).unwrap();
+    let morg = index(25).unwrap();
+    let bans = draft.suggest_bans_for(true, &NO_BANS, Some(Role::Support), Some(naut), 10);
+    assert!(
+        bans.iter().any(|b| b.id == morg
+            && matches!(b.reason, draft_core::BanReason::CountersYourPick(id) if id == naut)),
+        "Expected Morgana ban when hovering Nautilus"
+    );
+
+    let malph = index(54).unwrap();
+    let sylas = index(517).unwrap();
+    let top_bans = draft.suggest_bans_for(true, &NO_BANS, Some(Role::Top), Some(malph), 10);
+    assert!(
+        top_bans.iter().any(|b| b.id == sylas
+            && matches!(b.reason, draft_core::BanReason::CountersYourPick(id) if id == malph)),
+        "Expected Sylas ban when hovering Malphite"
+    );
+}
+
+#[test]
+fn blind_pick_rewards_flex_champions_without_breaking_ordering() {
+    let draft = Draft::default();
+    let picks = draft.suggest(true, Role::Mid, &NO_BANS, None, DraftFilter::BestFit, 20);
+    assert!(picks.windows(2).all(|w| w[0].fit_score >= w[1].fit_score));
+    assert!(
+        picks
+            .iter()
+            .any(|p| p.reasons.contains(&DraftReason::FlexPickValue)),
+        "Expected FlexPickValue on empty enemy draft"
+    );
+}
+
+#[test]
+fn all_matchup_keys_exist_in_roster() {
+    for &key in draft_core::all_referenced_matchup_keys() {
+        assert!(
+            index(key).is_some(),
+            "Matchup key {key} missing from CHAMPIONS roster"
+        );
+    }
+    for &key in draft_core::SYLAS_TOP_ULTS {
+        assert!(
+            index(key).is_some(),
+            "Sylas ult key {key} missing from CHAMPIONS roster"
+        );
+    }
+}
+
+#[test]
+fn flex_roster_unlocks_multi_role_picks() {
+    let poppy = index(78).unwrap();
+    let gragas = index(79).unwrap();
+    let talon = index(91).unwrap();
+    let mel = index(800).unwrap();
+    assert!(draft_core::flex_role_count(poppy) >= 3);
+    assert!(draft_core::flex_role_count(gragas) >= 4);
+    assert!(draft_core::flex_role_count(talon) >= 2);
+    assert!(draft_core::flex_role_count(mel) >= 3);
+
+    // Poppy can now be suggested in Top & Jungle against dashers
+    let mut draft = Draft::default();
+    let camille = index(164).unwrap();
+    draft.set_pick(Role::Top.slot(false), Some(camille));
+    let top_picks = draft.suggest(true, Role::Top, &NO_BANS, None, DraftFilter::BestFit, 25);
+    assert!(
+        top_picks.iter().any(|p| p.id == poppy),
+        "Expected Poppy to appear in Top lane suggestions vs Camille"
+    );
+
+    let mut jg_draft = Draft::default();
+    let lee = index(64).unwrap();
+    jg_draft.set_pick(Role::Jungle.slot(false), Some(lee));
+    let jg_picks = jg_draft.suggest(true, Role::Jungle, &NO_BANS, None, DraftFilter::BestFit, 25);
+    assert!(
+        jg_picks.iter().any(|p| p.id == poppy),
+        "Expected Poppy to appear in Jungle suggestions vs Lee Sin"
+    );
+}
+
+#[test]
+fn mid_jungle_tempo_rewards_push_roam_and_warns_double_passive() {
+    // Push-and-roam tempo: Lee Sin JG + Ahri Mid
+    let mut tempo_draft = Draft::default();
+    let lee = index(64).unwrap();
+    let ahri = index(103).unwrap();
+    tempo_draft.set_pick(Role::Jungle.slot(true), Some(lee));
+    let mid_picks = tempo_draft.suggest(true, Role::Mid, &NO_BANS, None, DraftFilter::BestFit, 173);
+    let ahri_pick = mid_picks
+        .iter()
+        .find(|p| p.id == ahri)
+        .expect("Ahri in Mid picks");
+    assert!(
+        ahri_pick
+            .reasons
+            .contains(&DraftReason::StrongMidJungleTempo(lee)),
+        "Expected StrongMidJungleTempo(Lee Sin) on Ahri, got {:?}",
+        ahri_pick.reasons
+    );
+
+    // Double-passive warning: Karthus JG + Kassadin Mid
+    let mut passive_draft = Draft::default();
+    let karthus = index(30).unwrap();
+    let kassadin = index(38).unwrap();
+    passive_draft.set_pick(Role::Jungle.slot(true), Some(karthus));
+    let passive_picks =
+        passive_draft.suggest(true, Role::Mid, &NO_BANS, None, DraftFilter::BestFit, 173);
+    let kass_pick = passive_picks
+        .iter()
+        .find(|p| p.id == kassadin)
+        .expect("Kassadin in Mid picks");
+    assert!(
+        kass_pick
+            .risks
+            .contains(&draft_core::DraftRisk::PassiveMidJungle(karthus)),
+        "Expected PassiveMidJungle(Karthus) on Kassadin, got {:?}",
+        kass_pick.risks
+    );
+}
+
+#[test]
+fn support_triangle_and_jungle_invade_counters_trigger() {
+    // Support triangle: Warden (Braum) beats Engage (Leona)
+    let mut supp_draft = Draft::default();
+    let leona = index(89).unwrap();
+    let braum = index(201).unwrap();
+    supp_draft.set_pick(Role::Support.slot(false), Some(leona));
+    let supp_picks = supp_draft.suggest(
+        true,
+        Role::Support,
+        &NO_BANS,
+        None,
+        DraftFilter::BestFit,
+        173,
+    );
+    let braum_pick = supp_picks
+        .iter()
+        .find(|p| p.id == braum)
+        .expect("Braum in Support picks");
+    assert!(
+        braum_pick
+            .reasons
+            .contains(&DraftReason::SupportTriangleAdvantage(leona)),
+        "Expected SupportTriangleAdvantage(Leona) on Braum, got {:?}",
+        braum_pick.reasons
+    );
+
+    // Jungle invade counter: Early invader (Lee Sin) punishes passive farmer (Karthus)
+    let mut jg_draft = Draft::default();
+    let karthus = index(30).unwrap();
+    let lee = index(64).unwrap();
+    jg_draft.set_pick(Role::Jungle.slot(false), Some(karthus));
+    let jg_picks = jg_draft.suggest(
+        true,
+        Role::Jungle,
+        &NO_BANS,
+        None,
+        DraftFilter::BestFit,
+        173,
+    );
+    let lee_pick = jg_picks
+        .iter()
+        .find(|p| p.id == lee)
+        .expect("Lee Sin in Jungle picks");
+    assert!(
+        lee_pick
+            .reasons
+            .contains(&DraftReason::PunishesEnemyJungleTempo(karthus)),
+        "Expected PunishesEnemyJungleTempo(Karthus) on Lee Sin, got {:?}",
+        lee_pick.reasons
+    );
+}
+
+#[test]
+fn weakside_anchor_and_resource_conflict_trigger() {
+    let mut draft = Draft::default();
+    let jinx = index(222).unwrap();
+    let ornn = index(516).unwrap();
+    let vayne = index(67).unwrap();
+    draft.set_pick(Role::Bottom.slot(true), Some(jinx));
+    let top_picks = draft.suggest(true, Role::Top, &NO_BANS, None, DraftFilter::BestFit, 173);
+    let ornn_pick = top_picks
+        .iter()
+        .find(|p| p.id == ornn)
+        .expect("Ornn in Top picks");
+    assert!(
+        ornn_pick.reasons.contains(&DraftReason::ReliableWeakside),
+        "Expected ReliableWeakside on Ornn with ally Jinx, got {:?}",
+        ornn_pick.reasons
+    );
+    let vayne_pick = top_picks
+        .iter()
+        .find(|p| p.id == vayne)
+        .expect("Vayne in Top picks");
+    assert!(
+        vayne_pick
+            .risks
+            .contains(&draft_core::DraftRisk::ResourceConflict),
+        "Expected ResourceConflict on Vayne top with ally Jinx, got {:?}",
+        vayne_pick.risks
+    );
+}
+
+#[test]
+fn split_push_archetype_detected_for_duelist_core() {
+    let mut draft = Draft::default();
+    // Fiora (Top) + Tryndamere (Mid? No, just Fiora + Yorick or Fiora + Jax)
+    draft.set_pick(Role::Top.slot(true), index(114)); // Fiora
+    draft.set_pick(Role::Mid.slot(true), index(83)); // Yorick
+    let profile = draft.analyze_team(true);
+    assert_eq!(
+        profile.archetype,
+        draft_core::CompArchetype::SplitPush,
+        "Expected SplitPush archetype for Fiora + Yorick, got {:?}",
+        profile.archetype
+    );
+}
