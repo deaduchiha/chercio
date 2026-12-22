@@ -32,7 +32,7 @@ jobs:
 
   rust-macos:
     name: Rust & GPUI (macOS)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master

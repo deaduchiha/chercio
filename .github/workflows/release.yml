@@ -22,78 +22,6 @@ concurrency:
 jobs:
   build-macos:
     name: Build macOS (arm64 + x64)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Resolve version
-        id: ver
-        shell: bash
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          elif [[ -n "${{ inputs.version }}" ]]; then
-            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=0.3.3" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.100.1"
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: macos-latest-universal
-      - name: Build and package macOS (arm64 + x64)
-        run: bash packaging/macos/ci-build-all.sh "${{ steps.ver.outputs.version }}" dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: chercio-macos
-          if-no-files-found: error
-          path: |
-            dist/*.dmg
-            dist/*.zip
-            dist/*.sha256
-
-  build-macos-fallback:
-    name: Build macOS fallback (macos-15)
-    needs: [build-macos]
-    if: always() && (needs.build-macos.result == 'cancelled' || needs.build-macos.result == 'failure')
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Resolve version
-        id: ver
-        shell: bash
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          elif [[ -n "${{ inputs.version }}" ]]; then
-            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=0.3.3" >> "$GITHUB_OUTPUT"
-          fi
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: "1.100.1"
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: macos-15-universal
-      - name: Build and package macOS (arm64 + x64)
-        run: bash packaging/macos/ci-build-all.sh "${{ steps.ver.outputs.version }}" dist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: chercio-macos-fallback
-          if-no-files-found: error
-          path: |
-            dist/*.dmg
-            dist/*.zip
-            dist/*.sha256
-
-  build-macos-intel-fallback:
-    name: Build macOS fallback (macos-15-intel)
-    needs: [build-macos, build-macos-fallback]
-    if: always() && (needs.build-macos.result == 'cancelled' || needs.build-macos.result == 'failure') && (needs.build-macos-fallback.result == 'cancelled' || needs.build-macos-fallback.result == 'failure')
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -119,7 +47,7 @@ jobs:
         run: bash packaging/macos/ci-build-all.sh "${{ steps.ver.outputs.version }}" dist
       - uses: actions/upload-artifact@v4
         with:
-          name: chercio-macos-intel-fallback
+          name: chercio-macos
           if-no-files-found: error
           path: |
             dist/*.dmg
@@ -170,8 +98,8 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-macos, build-macos-fallback, build-macos-intel-fallback, build-windows]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build-windows.result == 'success' && (needs.build-macos.result == 'success' || needs.build-macos-fallback.result == 'success' || needs.build-macos-intel-fallback.result == 'success')
+    needs: [build-macos, build-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
