@@ -869,19 +869,23 @@ impl Lab {
                                 && lab.last_lcu_snapshot.is_some() =>
                             {
                                 lab.last_lcu_snapshot = None;
+                                lab.board.clear_lcu_live_state();
+                                dirty = true;
                             }
                             _ => (),
                         }
                         if dirty {
                             cx.notify();
                         }
-                        true
+                        status == LcuStatus::InChampSelect
                     })
                     .unwrap_or(false);
-                if !keep_going {
+                // Keep polling continuously: faster in Champ Select for instant hover/pick response.
+                if this.read_with(cx, |_, _| ()).is_err() {
                     break;
                 }
-                bg.timer(Duration::from_millis(1200)).await;
+                let delay_ms = if keep_going { 600 } else { 1500 };
+                bg.timer(Duration::from_millis(delay_ms)).await;
             }
         })
         .detach();
@@ -1109,15 +1113,31 @@ impl Lab {
             let _ = this.update(cx, |lab, cx| {
                 lab.importing_lcu = false;
                 let (msg, is_err) = match result {
-                    Ok(report) if report.runes_ok && report.items_ok => {
+                    Ok(report)
+                        if report.runes_ok
+                            && report.items_ok
+                            && report.spells == lcu::SpellsImportState::Imported =>
+                    {
                         (lab.t(ImportedToLolMsg).to_owned(), false)
                     }
-                    Ok(report) if report.runes_ok => (lab.t(ImportedRunesOnlyMsg).to_owned(), true),
-                    Ok(report) if report.items_ok => (lab.t(ImportedItemsOnlyMsg).to_owned(), true),
+                    Ok(report)
+                        if report.runes_ok
+                            && report.items_ok
+                            && report.spells == lcu::SpellsImportState::NotInChampSelect =>
+                    {
+                        (lab.t(ImportedNoSpellsMsg).to_owned(), false)
+                    }
+                    Ok(report) if report.runes_ok && !report.items_ok => {
+                        (lab.t(ImportedRunesOnlyMsg).to_owned(), true)
+                    }
+                    Ok(report) if !report.runes_ok && report.items_ok => {
+                        (lab.t(ImportedItemsOnlyMsg).to_owned(), true)
+                    }
+                    Ok(_) => (lab.t(ImportedPartialMsg).to_owned(), true),
                     Err(lcu::LcuImportError::ClientNotRunning) => {
                         (lab.t(ImportNeedClientMsg).to_owned(), true)
                     }
-                    _ => (lab.t(ImportFailedMsg).to_owned(), true),
+                    Err(_) => (lab.t(ImportFailedMsg).to_owned(), true),
                 };
                 lab.lcu_import_feedback = Some((msg, is_err));
                 cx.notify();
@@ -1342,7 +1362,11 @@ impl Lab {
             let pick = picks[i];
             let role = ROLES[i % 5];
             let is_my_slot = is_blue == self.board.blue && role == self.board.role;
-            let is_next = pick.is_none() && is_my_slot;
+            let hover_champ = (pick.is_none() && is_my_slot)
+                .then_some(self.board.lcu_hover)
+                .flatten();
+            let display_champ = pick.or(hover_champ);
+            let is_next = pick.is_none() && hover_champ.is_none() && is_my_slot;
             let is_my_filled = pick.is_some() && is_my_slot;
             let mut slot = self
                 .button(("slot", i), Action::Open(i), cx)
@@ -1350,13 +1374,13 @@ impl Lab {
                     "{} {} {}",
                     self.t(label),
                     self.role(role),
-                    self.name(pick)
+                    self.name(display_champ)
                 ))
                 .justify_start()
                 .rounded_lg()
                 .h(px(if compact { 50. } else { 52. }))
                 .when(compact, |d| d.flex_1().px_0().justify_center())
-                .when(pick.is_none(), |d| {
+                .when(display_champ.is_none(), |d| {
                     d.bg(rgb(soft)).border_color(rgb(border_tint))
                 })
                 .when(pick.is_some() && !compact, |d| {
@@ -1365,24 +1389,27 @@ impl Lab {
                         .bg(rgb(p.surface))
                         .shadow_xs()
                 })
-                .when((is_next || is_my_filled) && !compact, |d| {
-                    d.border_l_2().border_color(rgb(p.accent)).shadow_sm()
-                });
+                .when(hover_champ.is_some() && !compact, |d| {
+                    d.bg(rgb(soft)).border_color(rgb(p.accent_border))
+                })
+                .when(
+                    (is_next || is_my_filled || hover_champ.is_some()) && !compact,
+                    |d| d.border_l_2().border_color(rgb(p.accent)).shadow_sm(),
+                );
             let edge = 38.;
-            slot = slot.child(if let Some(id) = pick {
+            slot = slot.child(if let Some(id) = display_champ {
                 div()
                     .relative()
                     .flex()
                     .items_center()
                     .when(!compact, |d| {
-                        d.child(
-                            div()
-                                .w(px(2.))
-                                .h(px(28.))
-                                .mr(px(6.))
-                                .rounded_full()
-                                .bg(rgb(color)),
-                        )
+                        d.child(div().w(px(2.)).h(px(28.)).mr(px(6.)).rounded_full().bg(rgb(
+                            if hover_champ.is_some() {
+                                p.accent
+                            } else {
+                                color
+                            },
+                        )))
                     })
                     .child(self.portrait(id, edge, cx))
             } else {
@@ -1413,6 +1440,13 @@ impl Lab {
                         .text_color(rgb(if is_ap { p.blue } else { p.muted }))
                         .child(txt)
                 });
+                let slot_title = if let Some(id) = display_champ {
+                    self.name(Some(id)).to_owned()
+                } else if is_my_slot {
+                    format!("{} {}", self.t(PickSlotPrompt), self.role(role))
+                } else {
+                    self.name(None).to_owned()
+                };
                 slot = slot.child(
                     column()
                         .flex_1()
@@ -1433,7 +1467,20 @@ impl Lab {
                                         ),
                                 )
                                 .when_some(dmg_chip, |d, chip| d.child(chip))
-                                .when(is_my_filled, |d| {
+                                .when(hover_champ.is_some(), |d| {
+                                    d.child(
+                                        div()
+                                            .px(px(5.))
+                                            .py(px(1.))
+                                            .rounded_sm()
+                                            .bg(rgb(p.accent_soft))
+                                            .text_size(px(10.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgb(p.accent))
+                                            .child(self.t(HoveringBadge)),
+                                    )
+                                })
+                                .when(is_my_slot, |d| {
                                     d.child(
                                         div()
                                             .px(px(5.))
@@ -1493,7 +1540,7 @@ impl Lab {
                                             .child("×"),
                                     )
                                 })
-                                .when(is_next, |d| {
+                                .when(is_next && !is_my_slot, |d| {
                                     d.child(
                                         div()
                                             .px(px(6.))
@@ -1512,13 +1559,17 @@ impl Lab {
                         .child(
                             div()
                                 .text_base()
-                                .font_weight(if pick.is_some() {
+                                .font_weight(if display_champ.is_some() {
                                     FontWeight::MEDIUM
                                 } else {
                                     FontWeight::NORMAL
                                 })
-                                .text_color(rgb(if pick.is_some() { p.text } else { p.muted }))
-                                .child(self.name(pick)),
+                                .text_color(rgb(if display_champ.is_some() {
+                                    p.text
+                                } else {
+                                    p.muted
+                                }))
+                                .child(slot_title),
                         ),
                 );
             }
@@ -2372,6 +2423,198 @@ impl Lab {
             )
             .child(actions)
     }
+    fn draft_role_banner(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+        let p = self.palette();
+        let in_cs = self.lcu_status == LcuStatus::InChampSelect;
+        let side_color = if self.board.blue { p.blue } else { p.red };
+        let side_soft = if self.board.blue {
+            p.blue_soft
+        } else {
+            p.red_soft
+        };
+        let side_text = self.t(if self.board.blue { Blue } else { Red });
+        let my_locked = self.board.draft.picks()[self.board.target()];
+        let my_hover = self.board.lcu_hover;
+        let top_pick = self.board.choices.first();
+        let top_ban = self.board.ban_ideas.first();
+        let tab_enabled = !self.board.settings;
+
+        let role_pill = row()
+            .flex_none()
+            .gap(px(5.))
+            .px(px(8.))
+            .py(px(3.))
+            .rounded_md()
+            .bg(rgb(side_soft))
+            .text_xs()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(side_color))
+            .child(lane_icon(self.board.role, 12., side_color))
+            .child(format!("{side_text} · {}", self.role(self.board.role)));
+
+        let status_text = if self.board.lcu_turn == Some(true) {
+            if let Some(ban) = top_ban {
+                format!(
+                    "{} · {} {}",
+                    self.t(YourTurnBan),
+                    self.t(BanAction),
+                    self.name(Some(ban.id))
+                )
+            } else {
+                self.t(YourTurnBan).to_owned()
+            }
+        } else if self.board.lcu_turn == Some(false) {
+            if let Some(c) = top_pick {
+                format!(
+                    "{} · {}: {} ({})",
+                    self.t(YourTurnPick),
+                    self.t(TopPickPrefix),
+                    self.name(Some(c.id)),
+                    c.fit_score
+                )
+            } else {
+                self.t(YourTurnPick).to_owned()
+            }
+        } else if let Some(hid) = my_hover {
+            format!(
+                "{} {} · {}",
+                self.t(HoveringBadge),
+                self.name(Some(hid)),
+                self.t(BuildReady)
+            )
+        } else if let Some(pid) = my_locked {
+            format!(
+                "{} {} · {}",
+                self.t(LockedPrefix),
+                self.name(Some(pid)),
+                self.t(BuildReady)
+            )
+        } else if let Some(c) = top_pick {
+            format!(
+                "{}: {} ({})",
+                self.t(TopPickPrefix),
+                self.name(Some(c.id)),
+                c.fit_score
+            )
+        } else {
+            self.t(Label::Empty).to_owned()
+        };
+
+        let mut actions = row().flex_none().gap(px(6.));
+        if my_locked.is_some() || my_hover.is_some() {
+            if self.board.right_tab != DraftRightTab::Build {
+                actions = actions.child(
+                    self.button(
+                        "role-banner-view-build",
+                        Action::SetRightTab(DraftRightTab::Build),
+                        cx,
+                    )
+                    .h(px(26.))
+                    .px(px(10.))
+                    .rounded_md()
+                    .bg(rgb(p.bg))
+                    .border_color(rgb(p.border))
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(p.text))
+                    .child(self.t(ViewBuildBtn)),
+                );
+            }
+            if in_cs {
+                let importing = self.importing_lcu;
+                actions = actions.child(
+                    row()
+                        .id("role-banner-import")
+                        .when(tab_enabled && !importing, |d| d.tab_index(0))
+                        .when(!tab_enabled || importing, |d| d.tab_stop(false))
+                        .role(gpui::Role::Button)
+                        .h(px(26.))
+                        .px(px(10.))
+                        .rounded_md()
+                        .bg(rgb(p.accent_fill))
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.accent_text))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(rgb(p.accent_hover)))
+                        .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
+                        .on_click(cx.listener(|this, _, _, cx| this.trigger_lcu_import(cx)))
+                        .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                            if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                this.trigger_lcu_import(cx);
+                                cx.stop_propagation();
+                            }
+                        }))
+                        .child(self.t(if importing {
+                            ImportingToLolBtn
+                        } else {
+                            ImportToLolBtn
+                        })),
+                );
+            }
+        } else if let Some(c) = top_pick {
+            let pick_id = c.id;
+            actions = actions.child(
+                self.button("role-banner-pick", Action::Accept(pick_id), cx)
+                    .h(px(26.))
+                    .px(px(10.))
+                    .rounded_md()
+                    .bg(rgb(p.accent_fill))
+                    .border_color(rgb(p.accent_fill))
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.accent_text))
+                    .child(format!(
+                        "{} {}",
+                        self.t(PickSlotPrompt),
+                        self.name(Some(pick_id))
+                    )),
+            );
+        }
+
+        row()
+            .w_full()
+            .flex_none()
+            .flex_wrap()
+            .justify_between()
+            .gap_2()
+            .px_3()
+            .py(px(6.))
+            .rounded_lg()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(if self.board.lcu_turn.is_some() {
+                p.accent_border
+            } else {
+                p.border
+            }))
+            .child(
+                row()
+                    .flex_1()
+                    .min_w_0()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(dot(if in_cs { p.brand_spark } else { side_color }, 6.))
+                    .when(!compact, |d| {
+                        d.child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(p.muted))
+                                .child(self.t(YourRolePrefix)),
+                        )
+                    })
+                    .child(role_pill)
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.text))
+                            .text_ellipsis()
+                            .child(status_text),
+                    ),
+            )
+            .child(actions)
+    }
     fn draft_guide_strip(&self, cx: &mut Context<Self>) -> Div {
         let p = self.palette();
         let target_pick = self.board.draft.picks()[self.board.target()];
@@ -2816,17 +3059,24 @@ impl Lab {
         };
         let context_label = if tab == DraftRightTab::Build {
             if let Some(b) = &self.board.active_build {
-                format!("{} · {}", self.name(Some(b.champ_id)), self.role(b.role))
+                format!(
+                    "{} · {} ({})",
+                    self.t(TabBuild),
+                    self.name(Some(b.champ_id)),
+                    self.role(b.role)
+                )
             } else {
                 format!(
-                    "{} · {}",
+                    "{} · {} {}",
+                    self.t(YourPickPrefix),
                     self.t(if self.board.blue { Blue } else { Red }),
                     self.role(self.board.role)
                 )
             }
         } else {
             format!(
-                "{} · {}",
+                "{} · {} {}",
+                self.t(YourPickPrefix),
                 self.t(if self.board.blue { Blue } else { Red }),
                 self.role(self.board.role)
             )
@@ -2847,10 +3097,23 @@ impl Lab {
                     .child(seg("right-tab-build", DraftRightTab::Build, TabBuild, cx)),
             )
             .child(
-                div()
+                row()
+                    .gap(px(5.))
                     .text_xs()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(p.muted))
+                    .child(lane_icon(
+                        if tab == DraftRightTab::Build {
+                            self.board
+                                .active_build
+                                .as_ref()
+                                .map_or(self.board.role, |b| b.role)
+                        } else {
+                            self.board.role
+                        },
+                        11.,
+                        p.muted,
+                    ))
                     .child(context_label),
             )
     }
@@ -5658,6 +5921,7 @@ impl Render for Lab {
                 let board = column()
                     .gap_2()
                     .child(cmd_bar)
+                    .child(self.draft_role_banner(compact, cx))
                     .when_some(bans, |d, b| d.child(b))
                     .child(teams)
                     .child(analyzer);
@@ -5703,6 +5967,7 @@ impl Render for Lab {
                     .min_h_0()
                     .gap(px(10.))
                     .child(cmd_bar)
+                    .child(self.draft_role_banner(false, cx))
                     .when(self.guide_visible(), |d| {
                         d.child(self.draft_guide_strip(cx))
                     })

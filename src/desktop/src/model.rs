@@ -198,6 +198,8 @@ pub struct Board {
     pub editing: Option<EditTarget>,
     pub expanded: Option<usize>,
     pub rejected: bool,
+    pub lcu_hover: Option<usize>,
+    pub lcu_turn: Option<bool>,
     history: std::collections::VecDeque<(Draft, [Option<usize>; 10])>,
 }
 
@@ -249,6 +251,8 @@ impl Board {
             editing: None,
             expanded: Some(0),
             rejected: false,
+            lcu_hover: None,
+            lcu_turn: None,
             history: Default::default(),
         }
     }
@@ -350,7 +354,12 @@ impl Board {
         }
         self.recompute();
     }
+    pub fn clear_lcu_live_state(&mut self) {
+        self.lcu_hover = None;
+        self.lcu_turn = None;
+    }
     pub fn apply_lcu_snapshot(&mut self, snap: &crate::lcu::LcuSnapshot) {
+        let prev_locked = self.draft.picks()[self.target()];
         self.blue = snap.blue;
         if let Some(role) = snap.my_role {
             self.role = role;
@@ -368,11 +377,18 @@ impl Board {
                 let _ = self.set_ban(slot, Some(id));
             }
         }
-        if self.build_champ != snap.my_champ {
+        self.lcu_hover = (!snap.my_locked).then_some(snap.my_champ).flatten();
+        self.lcu_turn = snap.is_my_turn.then_some(snap.my_turn_ban);
+        let newly_locked =
+            snap.my_locked && snap.my_champ.is_some() && prev_locked != snap.my_champ;
+        if self.build_champ != snap.my_champ || newly_locked {
             self.build_role_override = None;
             self.build_variant = BuildVariant::Primary;
         }
         self.build_champ = snap.my_champ;
+        if newly_locked {
+            self.right_tab = DraftRightTab::Build;
+        }
         self.recompute();
     }
     pub fn copy_build_text(&self) -> Option<String> {
@@ -968,10 +984,33 @@ mod tests {
         picks[0] = Some(garen); // Blue Top
         let mut bans = [None; 10];
         bans[5] = Some(zed);
+        let mut hover_picks = [None; 10];
+        hover_picks[6] = Some(talon);
+        hover_picks[0] = Some(garen);
+        let hover_snap = crate::lcu::LcuSnapshot {
+            blue: false,
+            my_role: Some(Role::Top),
+            my_role_assigned: true,
+            my_champ: Some(morde),
+            my_locked: false,
+            is_my_turn: true,
+            my_turn_ban: false,
+            picks: hover_picks,
+            bans,
+        };
+        b.apply_lcu_snapshot(&hover_snap);
+        assert_eq!(b.lcu_hover, Some(morde));
+        assert_eq!(b.lcu_turn, Some(false));
+        assert_eq!(b.right_tab, DraftRightTab::Picks); // Hover stays on Suggested
+
         let snap = crate::lcu::LcuSnapshot {
             blue: false,
             my_role: Some(Role::Top),
+            my_role_assigned: true,
             my_champ: Some(morde),
+            my_locked: true,
+            is_my_turn: false,
+            my_turn_ban: false,
             picks,
             bans,
         };
@@ -981,6 +1020,9 @@ mod tests {
 
         assert!(!b.blue);
         assert_eq!(b.role, Role::Top);
+        assert_eq!(b.lcu_hover, None);
+        assert_eq!(b.lcu_turn, None);
+        assert_eq!(b.right_tab, DraftRightTab::Build); // Auto-opens Build on lock-in
         assert_eq!(b.draft.picks()[5], Some(morde));
         assert_eq!(b.draft.picks()[6], Some(talon));
         assert_eq!(b.draft.picks()[0], Some(garen));

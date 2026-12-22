@@ -1,6 +1,9 @@
 use crate::player::json::{Json, escape_json_str};
-use draft_core::{CHAMPIONS, DefenseShard, FlexShard, MatchBuild, OffenseShard, Role, index};
+use draft_core::{
+    CHAMPIONS, DefenseShard, FlexShard, MatchBuild, OffenseShard, ROLES, Role, SummonerSpell, index,
+};
 use std::{
+    collections::HashMap,
     fmt,
     io::{Read, Write},
     path::PathBuf,
@@ -17,10 +20,18 @@ const CHERCIO_ITEM_SET_UID: &str = "chercio-match-build";
 const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 static TEMP_BODY_SEQ: AtomicU64 = AtomicU64::new(0);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpellsImportState {
+    Imported,
+    NotInChampSelect,
+    Failed,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LcuImportReport {
     pub runes_ok: bool,
     pub items_ok: bool,
+    pub spells: SpellsImportState,
     pub detail: Option<String>,
 }
 
@@ -42,7 +53,11 @@ pub enum LcuStatus {
 pub struct LcuSnapshot {
     pub blue: bool,
     pub my_role: Option<Role>,
+    pub my_role_assigned: bool,
     pub my_champ: Option<usize>,
+    pub my_locked: bool,
+    pub is_my_turn: bool,
+    pub my_turn_ban: bool,
     pub picks: [Option<usize>; 10],
     pub bans: [Option<usize>; 10],
 }
@@ -171,10 +186,10 @@ fn read_lockfile() -> Option<Lockfile> {
 fn parse_role(raw: &str) -> Option<Role> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "top" => Some(Role::Top),
-        "jungle" => Some(Role::Jungle),
+        "jungle" | "jg" => Some(Role::Jungle),
         "middle" | "mid" => Some(Role::Mid),
-        "bottom" | "bot" => Some(Role::Bottom),
-        "utility" | "support" => Some(Role::Support),
+        "bottom" | "bot" | "adc" => Some(Role::Bottom),
+        "utility" | "support" | "sup" => Some(Role::Support),
         _ => None,
     }
 }
@@ -188,11 +203,51 @@ fn champ_from_json(node: &Json, field: &str) -> Option<usize> {
     index(key).filter(|&id| id < CHAMPIONS.len())
 }
 
-fn place_side_picks(team: &[Json], blue_side: bool, picks: &mut [Option<usize>; 10]) {
+fn best_open_role_for_champ(
+    champ_id: usize,
+    picks: &[Option<usize>; 10],
+    base: usize,
+) -> Option<Role> {
+    let rates = &CHAMPIONS[champ_id].rates;
+    let best_rated = (0..5)
+        .filter(|&r| picks[base + r].is_none() && rates[r] > 0)
+        .max_by_key(|&r| rates[r]);
+    let chosen = best_rated.or_else(|| (0..5).find(|&r| picks[base + r].is_none()))?;
+    Some(ROLES[chosen])
+}
+
+#[derive(Clone, Copy, Debug)]
+struct PickActionState {
+    champ_id: usize,
+    completed: bool,
+    in_progress: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_side_picks(
+    team: &[Json],
+    blue_side: bool,
+    local_cell: Option<i64>,
+    local_locked: Option<usize>,
+    local_role_hint: &mut Option<Role>,
+    pick_actions: &HashMap<i64, PickActionState>,
+    picks: &mut [Option<usize>; 10],
+) {
     let base = if blue_side { 0 } else { 5 };
-    let mut deferred = Vec::new();
+    let mut deferred: Vec<(usize, bool)> = Vec::new();
     for entry in team {
-        let Some(champ_id) = champ_from_json(entry, "championId") else {
+        let cell = entry.get("cellId").and_then(Json::as_i64);
+        let is_local = local_cell.is_some() && cell == local_cell;
+        let champ_opt = if is_local {
+            local_locked
+        } else {
+            champ_from_json(entry, "championId").or_else(|| {
+                cell.and_then(|c| pick_actions.get(&c))
+                    .filter(|pa| pa.completed)
+                    .map(|pa| pa.champ_id)
+            })
+        };
+        let Some(champ_id) = champ_opt else {
             continue;
         };
         if picks.contains(&Some(champ_id)) {
@@ -206,17 +261,44 @@ fn place_side_picks(team: &[Json], blue_side: bool, picks: &mut [Option<usize>; 
             let slot = base + r as usize;
             if picks[slot].is_none() {
                 picks[slot] = Some(champ_id);
+                if is_local {
+                    *local_role_hint = Some(r);
+                }
                 continue;
             }
         }
-        deferred.push(champ_id);
+        deferred.push((champ_id, is_local));
     }
-    for champ_id in deferred {
+
+    // Pass 2: place local player's locked pick using Smite hint or champion primary lane.
+    let mut remaining = Vec::new();
+    for (champ_id, is_local) in deferred {
         if picks.contains(&Some(champ_id)) {
             continue;
         }
-        if let Some(slot) = (base..base + 5).find(|&s| picks[s].is_none()) {
-            picks[slot] = Some(champ_id);
+        if is_local {
+            let target_role = (*local_role_hint)
+                .filter(|r| picks[base + *r as usize].is_none())
+                .or_else(|| best_open_role_for_champ(champ_id, picks, base));
+            if let Some(r) = target_role {
+                picks[base + r as usize] = Some(champ_id);
+                *local_role_hint = Some(r);
+            }
+        } else {
+            remaining.push(champ_id);
+        }
+    }
+
+    // Pass 3: infer lanes for unassigned picks (notably enemy team where assignedPosition is hidden).
+    remaining.sort_by_key(|&id| {
+        std::cmp::Reverse(CHAMPIONS[id].rates.iter().copied().max().unwrap_or(0))
+    });
+    for champ_id in remaining {
+        if picks.contains(&Some(champ_id)) {
+            continue;
+        }
+        if let Some(r) = best_open_role_for_champ(champ_id, picks, base) {
+            picks[base + r as usize] = Some(champ_id);
         }
     }
 }
@@ -254,25 +336,120 @@ pub fn parse_champ_select_json(body: &str) -> Option<LcuSnapshot> {
         Some(2) => false,
         _ => local_cell.map(|c| c < 5).unwrap_or(true),
     };
+    let my_base = if blue { 0 } else { 5 };
 
-    let mut picks = [None; 10];
-    place_side_picks(my_team, blue, &mut picks);
-    place_side_picks(their_team, !blue, &mut picks);
+    let mut pick_actions: HashMap<i64, PickActionState> = HashMap::new();
+    let mut is_my_turn = false;
+    let mut my_turn_ban = false;
+    let mut has_incomplete_local_pick = false;
 
-    let mut my_role = None;
-    let mut my_champ = None;
-    if let Some(cell) = local_cell {
-        for entry in my_team {
-            if entry.get("cellId").and_then(Json::as_i64) == Some(cell) {
-                my_role = entry
-                    .get("assignedPosition")
-                    .and_then(Json::as_str)
-                    .and_then(parse_role);
-                my_champ = champ_from_json(entry, "championId")
-                    .or_else(|| champ_from_json(entry, "championPickIntent"));
-                break;
+    if let Some(turns) = doc.get("actions").and_then(Json::as_arr) {
+        for turn in turns {
+            let Some(actions) = turn.as_arr() else {
+                continue;
+            };
+            for action in actions {
+                let kind = action.get("type").and_then(Json::as_str).unwrap_or("");
+                let actor = action.get("actorCellId").and_then(Json::as_i64);
+                let completed = action.get("completed").and_then(Json::as_bool) == Some(true);
+                let in_progress = action.get("isInProgress").and_then(Json::as_bool) == Some(true);
+
+                if let Some(cell) = actor
+                    && local_cell == Some(cell)
+                {
+                    if in_progress {
+                        is_my_turn = true;
+                        my_turn_ban = kind == "ban";
+                    }
+                    if kind == "pick" && !completed {
+                        has_incomplete_local_pick = true;
+                    }
+                }
+
+                if kind == "pick"
+                    && let Some(cell) = actor
+                    && let Some(champ_id) = champ_from_json(action, "championId")
+                {
+                    let next = PickActionState {
+                        champ_id,
+                        completed,
+                        in_progress,
+                    };
+                    match pick_actions.get(&cell).copied() {
+                        Some(prev) if prev.completed && !next.completed => (),
+                        Some(prev) if prev.in_progress && !next.in_progress && !next.completed => {}
+                        _ => {
+                            pick_actions.insert(cell, next);
+                        }
+                    }
+                }
             }
         }
+    }
+
+    let local_entry = local_cell.and_then(|cell| {
+        my_team
+            .iter()
+            .find(|e| e.get("cellId").and_then(Json::as_i64) == Some(cell))
+    });
+    let local_action = local_cell.and_then(|cell| pick_actions.get(&cell).copied());
+
+    let locked_champ = if has_incomplete_local_pick {
+        None
+    } else {
+        local_entry
+            .and_then(|e| champ_from_json(e, "championId"))
+            .or_else(|| local_action.filter(|a| a.completed).map(|a| a.champ_id))
+    };
+    let hover_champ = local_action
+        .filter(|a| !a.completed)
+        .map(|a| a.champ_id)
+        .or_else(|| local_entry.and_then(|e| champ_from_json(e, "championPickIntent")))
+        .or_else(|| {
+            if has_incomplete_local_pick {
+                local_entry.and_then(|e| champ_from_json(e, "championId"))
+            } else {
+                None
+            }
+        });
+    let my_locked = locked_champ.is_some();
+    let my_champ = locked_champ.or(hover_champ);
+
+    let assigned_role = local_entry
+        .and_then(|e| e.get("assignedPosition"))
+        .and_then(Json::as_str)
+        .and_then(parse_role);
+    let my_role_assigned = assigned_role.is_some();
+    let has_smite = local_entry.is_some_and(|e| {
+        e.get("spell1Id").and_then(Json::as_u64) == Some(11)
+            || e.get("spell2Id").and_then(Json::as_u64) == Some(11)
+    });
+    let mut my_role = assigned_role.or_else(|| has_smite.then_some(Role::Jungle));
+
+    let mut picks = [None; 10];
+    place_side_picks(
+        my_team,
+        blue,
+        local_cell,
+        locked_champ,
+        &mut my_role,
+        &pick_actions,
+        &mut picks,
+    );
+    place_side_picks(
+        their_team,
+        !blue,
+        None,
+        None,
+        &mut None,
+        &pick_actions,
+        &mut picks,
+    );
+
+    if my_role.is_none()
+        && let Some(cid) = my_champ
+    {
+        my_role = best_open_role_for_champ(cid, &picks, my_base);
     }
 
     let mut bans = [None; 10];
@@ -338,7 +515,11 @@ pub fn parse_champ_select_json(body: &str) -> Option<LcuSnapshot> {
     Some(LcuSnapshot {
         blue,
         my_role,
+        my_role_assigned,
         my_champ,
+        my_locked,
+        is_my_turn,
+        my_turn_ban,
         picks,
         bans,
     })
@@ -713,26 +894,103 @@ fn import_item_set(lf: &Lockfile, build: &MatchBuild) -> bool {
         .is_some_and(|(s, _)| (200..300).contains(&s))
 }
 
+fn summoner_spell_id(spell: SummonerSpell) -> u64 {
+    match spell {
+        SummonerSpell::Flash => 4,
+        SummonerSpell::Teleport => 12,
+        SummonerSpell::Ignite => 14,
+        SummonerSpell::Smite => 11,
+        SummonerSpell::Barrier => 21,
+        SummonerSpell::Heal => 7,
+        SummonerSpell::Exhaust => 3,
+        SummonerSpell::Cleanse => 1,
+        SummonerSpell::Ghost => 6,
+    }
+}
+
+pub fn parse_local_spells(session_json: &str) -> Option<(u64, u64)> {
+    let doc = Json::parse(session_json)?;
+    let local_cell = doc.get("localPlayerCellId").and_then(Json::as_i64)?;
+    let my_team = doc.get("myTeam").and_then(Json::as_arr)?;
+    let me = my_team
+        .iter()
+        .find(|e| e.get("cellId").and_then(Json::as_i64) == Some(local_cell))?;
+    let s1 = me.get("spell1Id").and_then(Json::as_u64)?;
+    let s2 = me.get("spell2Id").and_then(Json::as_u64)?;
+    Some((s1, s2))
+}
+
+pub fn build_spells_payload(
+    summoners: [SummonerSpell; 2],
+    current_spells: Option<(u64, u64)>,
+) -> String {
+    let mut s1 = summoner_spell_id(summoners[0]);
+    let mut s2 = summoner_spell_id(summoners[1]);
+    if let Some((cur_d, cur_f)) = current_spells {
+        let swap_for_f = cur_f == 4 && cur_d != 4 && s1 == 4;
+        let swap_for_d = cur_d == 4 && cur_f != 4 && s2 == 4;
+        if swap_for_f || swap_for_d {
+            std::mem::swap(&mut s1, &mut s2);
+        }
+    }
+    format!("{{\"spell1Id\":{s1},\"spell2Id\":{s2}}}")
+}
+
+fn import_summoner_spells(lf: &Lockfile, build: &MatchBuild) -> SpellsImportState {
+    let Some((status, body)) = lcu_request(
+        lf,
+        "GET",
+        "/lol-champ-select/v1/session",
+        None,
+        MAX_SESSION_BYTES,
+    ) else {
+        return SpellsImportState::Failed;
+    };
+    if status == 404 {
+        return SpellsImportState::NotInChampSelect;
+    }
+    if !(200..300).contains(&status) {
+        return SpellsImportState::Failed;
+    }
+    let cur = parse_local_spells(&body);
+    let payload = build_spells_payload(build.summoners, cur);
+    match lcu_request(
+        lf,
+        "PATCH",
+        "/lol-champ-select/v1/session/my-selection",
+        Some(&payload),
+        MAX_SESSION_BYTES,
+    ) {
+        Some((200..=299, _)) => SpellsImportState::Imported,
+        _ => SpellsImportState::Failed,
+    }
+}
+
 pub fn import_build(build: &MatchBuild) -> Result<LcuImportReport, LcuImportError> {
     let Some(lf) = read_lockfile() else {
         return Err(LcuImportError::ClientNotRunning);
     };
     let runes_ok = import_runes(&lf, build);
     let items_ok = import_item_set(&lf, build);
-    if !runes_ok && !items_ok {
+    let spells = import_summoner_spells(&lf, build);
+    if !runes_ok && !items_ok && spells != SpellsImportState::Imported {
         return Err(LcuImportError::RequestFailed(
-            "LCU rejected rune and item-set requests".to_owned(),
+            "LCU rejected rune, item-set, and spell requests".to_owned(),
         ));
     }
-    let detail = match (runes_ok, items_ok) {
-        (true, true) => None,
-        (true, false) => Some("item set failed".to_owned()),
-        (false, true) => Some("runes failed".to_owned()),
-        (false, false) => None,
+    let detail = match (runes_ok, items_ok, spells) {
+        (true, true, SpellsImportState::Imported) => None,
+        (true, true, SpellsImportState::NotInChampSelect) => Some("not in champ select".to_owned()),
+        (true, true, SpellsImportState::Failed) => Some("spells failed".to_owned()),
+        (true, false, _) => Some("item set failed".to_owned()),
+        (false, true, _) => Some("runes failed".to_owned()),
+        (false, false, SpellsImportState::Imported) => Some("only spells imported".to_owned()),
+        _ => None,
     };
     Ok(LcuImportReport {
         runes_ok,
         items_ok,
+        spells,
         detail,
     })
 }
@@ -827,14 +1085,16 @@ mod tests {
         let blue = parse_champ_select_json(blue_json).unwrap();
         assert!(blue.blue);
         assert_eq!(blue.my_role, Some(Role::Mid));
+        assert!(blue.my_role_assigned);
         assert_eq!(blue.my_champ, index(103)); // Ahri hover fallback
+        assert!(!blue.my_locked);
         assert_eq!(blue.picks[0], index(82)); // Blue Top Mordekaiser
         assert_eq!(blue.picks[1], index(91)); // Blue JG Talon
         assert_eq!(blue.picks[2], None); // Local player only hovering
         assert_eq!(blue.picks[3], index(145)); // Blue Bot Kai'Sa
         assert_eq!(blue.picks[4], index(117)); // Blue Sup Lulu
         assert_eq!(blue.picks[5], index(86)); // Red Top Garen
-        assert_eq!(blue.picks[6], index(254)); // Red fallback slot Vi
+        assert_eq!(blue.picks[6], index(254)); // Red inferred Jungle Vi
         // Blue bans: 238 (Zed), 122 (Darius) — 82 skipped (picked), duplicate 238 skipped
         assert_eq!(blue.bans[0], index(238));
         assert_eq!(blue.bans[1], index(122));
@@ -851,22 +1111,93 @@ mod tests {
                 {"cellId": 8, "team": 2, "assignedPosition": "bot", "championId": 222, "championPickIntent": 145}
             ],
             "theirTeam": [
-                {"cellId": 0, "team": 1, "assignedPosition": "support", "championId": 412, "championPickIntent": 0}
+                {"cellId": 0, "team": 1, "assignedPosition": "support", "championId": 412, "championPickIntent": 0},
+                {"cellId": 1, "team": 1, "assignedPosition": "", "championId": 51, "championPickIntent": 0},
+                {"cellId": 2, "team": 1, "assignedPosition": "", "championId": 64, "championPickIntent": 0}
             ],
             "bans": {
                 "myTeamBans": [238],
                 "theirTeamBans": [157]
             },
-            "actions": []
+            "actions": [
+                [{"type": "pick", "actorCellId": 8, "championId": 222, "completed": true, "isInProgress": false}]
+            ]
         }"#;
         let red = parse_champ_select_json(red_json).unwrap();
         assert!(!red.blue);
         assert_eq!(red.my_role, Some(Role::Bottom));
+        assert!(red.my_role_assigned);
         assert_eq!(red.my_champ, index(222)); // Locked Jinx overrides Kai'Sa hover
+        assert!(red.my_locked);
         assert_eq!(red.picks[8], index(222)); // Red Bot
         assert_eq!(red.picks[4], index(412)); // Blue Support Thresh
+        assert_eq!(red.picks[3], index(51)); // Blue inferred Bot Caitlyn
+        assert_eq!(red.picks[1], index(64)); // Blue inferred Jungle Lee Sin
         assert_eq!(red.bans[5], index(238)); // Red ban (myTeam on Red)
         assert_eq!(red.bans[0], index(157)); // Blue ban (theirTeam vs Red)
+    }
+
+    #[test]
+    fn infers_role_from_smite_and_champ_when_position_empty() {
+        let smite_json = r#"{
+            "localPlayerCellId": 0,
+            "myTeam": [
+                {"cellId": 0, "team": 1, "assignedPosition": "", "championId": 0, "championPickIntent": 0, "spell1Id": 4, "spell2Id": 11}
+            ],
+            "theirTeam": [],
+            "bans": {"myTeamBans": [], "theirTeamBans": []},
+            "actions": [
+                [{"type": "pick", "actorCellId": 0, "championId": 91, "completed": false, "isInProgress": true}]
+            ]
+        }"#;
+        let snap = parse_champ_select_json(smite_json).unwrap();
+        assert_eq!(snap.my_role, Some(Role::Jungle));
+        assert!(!snap.my_role_assigned);
+        assert_eq!(snap.my_champ, index(91)); // Hovering Talon in active pick action
+        assert!(!snap.my_locked);
+        assert!(snap.is_my_turn);
+        assert!(!snap.my_turn_ban);
+        assert_eq!(snap.picks[1], None); // Not locked yet
+
+        let champ_infer_json = r#"{
+            "localPlayerCellId": 0,
+            "myTeam": [
+                {"cellId": 0, "team": 1, "assignedPosition": "", "championId": 145, "spell1Id": 4, "spell2Id": 21}
+            ],
+            "theirTeam": [],
+            "bans": {"myTeamBans": [], "theirTeamBans": []},
+            "actions": []
+        }"#;
+        let inferred = parse_champ_select_json(champ_infer_json).unwrap();
+        assert_eq!(inferred.my_role, Some(Role::Bottom));
+        assert!(!inferred.my_role_assigned);
+        assert!(inferred.my_locked);
+        assert_eq!(inferred.picks[3], index(145)); // Blue Bot slot
+    }
+
+    #[test]
+    fn builds_summoner_spells_payload_preserving_flash_key() {
+        let on_d =
+            build_spells_payload([SummonerSpell::Flash, SummonerSpell::Ignite], Some((4, 12)));
+        assert_eq!(on_d, r#"{"spell1Id":4,"spell2Id":14}"#);
+
+        let on_f = build_spells_payload(
+            [SummonerSpell::Flash, SummonerSpell::Barrier],
+            Some((14, 4)),
+        );
+        assert_eq!(on_f, r#"{"spell1Id":21,"spell2Id":4}"#);
+
+        let ghost_smite =
+            build_spells_payload([SummonerSpell::Ghost, SummonerSpell::Smite], Some((4, 11)));
+        assert_eq!(ghost_smite, r#"{"spell1Id":6,"spell2Id":11}"#);
+
+        let session = r#"{
+            "localPlayerCellId": 2,
+            "myTeam": [
+                {"cellId": 2, "spell1Id": 14, "spell2Id": 4}
+            ]
+        }"#;
+        assert_eq!(parse_local_spells(session), Some((14, 4)));
     }
 
     #[test]
