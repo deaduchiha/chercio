@@ -17,6 +17,7 @@ use crate::{
         cache::{self, AppSettings},
         client as player_client,
     },
+    updater::{self, CURRENT_VERSION, RELEASES_PAGE_URL, UpdateStatus},
 };
 use draft_core::{
     BanReason, BuildReason, BuildSlotKind, BuildVariant, CHAMPIONS, CompArchetype, CompWarning,
@@ -60,6 +61,9 @@ pub struct Lab {
     lcu_status: LcuStatus,
     lcu_polling: bool,
     last_lcu_snapshot: Option<LcuSnapshot>,
+    update_status: UpdateStatus,
+    update_dismissed: bool,
+    update_opened_installer: bool,
     query: String,
     page: usize,
     page_tab: AppPage,
@@ -216,6 +220,35 @@ fn settings_icon(color: u32) -> Div {
                 }
                 if let Ok(hub) = circle_path(2.0, 1.4, 24) {
                     window.paint_path(hub, rgb(color));
+                }
+            },
+        )
+        .size_full(),
+    )
+}
+fn import_icon(color: u32) -> Div {
+    div().size(px(14.)).flex_none().child(
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                let o = bounds.origin;
+                let pt = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
+                let mut arrow = PathBuilder::stroke(px(1.4));
+                arrow.move_to(pt(7.0, 2.0));
+                arrow.line_to(pt(7.0, 9.2));
+                arrow.move_to(pt(4.2, 6.6));
+                arrow.line_to(pt(7.0, 9.4));
+                arrow.line_to(pt(9.8, 6.6));
+                if let Ok(path) = arrow.build() {
+                    window.paint_path(path, rgb(color));
+                }
+                let mut tray = PathBuilder::stroke(px(1.4));
+                tray.move_to(pt(2.0, 9.5));
+                tray.line_to(pt(2.0, 12.0));
+                tray.line_to(pt(12.0, 12.0));
+                tray.line_to(pt(12.0, 9.5));
+                if let Ok(path) = tray.build() {
+                    window.paint_path(path, rgb(color));
                 }
             },
         )
@@ -685,6 +718,9 @@ impl Lab {
             lcu_status: LcuStatus::WaitingForClient,
             lcu_polling: false,
             last_lcu_snapshot: None,
+            update_status: UpdateStatus::Idle,
+            update_dismissed: false,
+            update_opened_installer: false,
             focus,
             search_focus,
         };
@@ -701,8 +737,28 @@ impl Lab {
         }
         if persist {
             this.start_lcu_polling(cx);
+            this.check_for_updates(false, cx);
         }
         this
+    }
+    #[cfg(feature = "preview")]
+    pub fn set_preview_update(&mut self, cx: &mut Context<Self>) {
+        self.update_status = UpdateStatus::Available(updater::ReleaseUpdate {
+            version: "0.3.2".into(),
+            tag: "v0.3.2".into(),
+            patch: "16.24.1".into(),
+            release_url: "https://github.com/deaduchiha/chercio/releases/tag/v0.3.2".into(),
+            download_url: Some(
+                "https://github.com/deaduchiha/chercio/releases/download/v0.3.2/Chercio-0.3.2-macos-arm64.dmg"
+                    .into(),
+            ),
+            asset_name: Some("Chercio-0.3.2-macos-arm64.dmg".into()),
+            sha256: Some("0".repeat(64)),
+            size_bytes: Some(18_400_000),
+        });
+        self.update_dismissed = false;
+        self.update_opened_installer = false;
+        cx.notify();
     }
     #[cfg(feature = "preview")]
     pub fn open_build_preview(&mut self, cx: &App) {
@@ -1072,6 +1128,265 @@ impl Lab {
             "{phase_str} ({}) — {enemy_str}.",
             self.archetype_label(wp.style)
         ))
+    }
+    fn check_for_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
+        if matches!(
+            self.update_status,
+            UpdateStatus::Checking | UpdateStatus::Downloading(_)
+        ) {
+            return;
+        }
+        if manual {
+            self.update_status = UpdateStatus::Checking;
+            self.update_opened_installer = false;
+            cx.notify();
+        }
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
+            let status = bg.spawn(async { updater::check_latest() }).await;
+            let _ = this.update(cx, |lab, cx| {
+                match status {
+                    UpdateStatus::Error(_) if !manual => {
+                        if !matches!(lab.update_status, UpdateStatus::Available(_)) {
+                            lab.update_status = UpdateStatus::Idle;
+                        }
+                    }
+                    UpdateStatus::Available(_) => {
+                        lab.update_dismissed = false;
+                        lab.update_status = status;
+                    }
+                    other => {
+                        lab.update_status = other;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+    fn start_update_download(&mut self, cx: &mut Context<Self>) {
+        let Some(update) = self.update_status.available_update().cloned() else {
+            return;
+        };
+        if update.download_url.is_none() || update.sha256.is_none() {
+            cx.open_url(&update.release_url);
+            return;
+        }
+        self.update_status = UpdateStatus::Downloading(update.clone());
+        self.update_opened_installer = false;
+        cx.notify();
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
+            let res = bg
+                .spawn(async move {
+                    let path = updater::download_and_verify(&update)?;
+                    let opened = updater::open_installer(&path).is_ok();
+                    Ok::<_, String>((update, path, opened))
+                })
+                .await;
+            let _ = this.update(cx, |lab, cx| {
+                match res {
+                    Ok((update, installer_path, opened)) => {
+                        lab.update_opened_installer = opened;
+                        lab.update_status = UpdateStatus::Ready {
+                            update,
+                            installer_path,
+                        };
+                    }
+                    Err(msg) => {
+                        lab.update_status = UpdateStatus::Error(msg);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+    fn open_ready_installer(&mut self, cx: &mut Context<Self>) {
+        let (path, fallback_url) = match &self.update_status {
+            UpdateStatus::Ready {
+                update,
+                installer_path,
+            } => (installer_path.clone(), update.release_url.clone()),
+            _ => return,
+        };
+        if updater::open_installer(&path).is_ok() {
+            self.update_opened_installer = true;
+            cx.notify();
+        } else {
+            cx.open_url(&fallback_url);
+        }
+    }
+    fn update_banner(&self, compact: bool, cx: &mut Context<Self>) -> Option<Div> {
+        if self.update_dismissed {
+            return None;
+        }
+        let update = self.update_status.available_update()?;
+        let p = self.palette();
+        let tab_enabled = !self.board.settings;
+        let is_downloading = matches!(self.update_status, UpdateStatus::Downloading(_));
+        let is_ready = matches!(self.update_status, UpdateStatus::Ready { .. });
+        let release_url = update.release_url.clone();
+        let message = if is_downloading {
+            if compact {
+                format!("Downloading v{}…", update.version)
+            } else {
+                format!("Downloading Chercio v{}…", update.version)
+            }
+        } else if is_ready {
+            if self.update_opened_installer {
+                if compact {
+                    format!("v{} ready (opened)", update.version)
+                } else {
+                    format!("Chercio v{} verified — installer opened", update.version)
+                }
+            } else if compact {
+                format!("v{} ready", update.version)
+            } else {
+                format!("Chercio v{} verified — ready to install", update.version)
+            }
+        } else if compact {
+            format!("v{} available", update.version)
+        } else {
+            format!("Chercio v{} is available", update.version)
+        };
+        let action_label = if is_downloading {
+            self.t(UpdateDownloadingBtn).to_owned()
+        } else if is_ready {
+            self.t(UpdateOpenInstallerBtn).to_owned()
+        } else if compact {
+            self.t(UpdateDownloadBtn).to_owned()
+        } else {
+            format!("{} v{}", self.t(UpdateDownloadBtn), update.version)
+        };
+        Some(
+            row()
+                .w_full()
+                .flex_none()
+                .px(px(if compact { 12. } else { 20. }))
+                .py(px(7.))
+                .bg(rgb(p.surface))
+                .border_b_1()
+                .border_color(rgb(p.accent_border))
+                .justify_between()
+                .gap_2()
+                .child(
+                    row()
+                        .min_w_0()
+                        .gap_2()
+                        .child(dot(p.brand_spark, 7.))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.text))
+                                .text_ellipsis()
+                                .child(message),
+                        )
+                        .when(!compact && !is_downloading && !is_ready, |d| {
+                            d.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(p.muted))
+                                    .child(format!("Current v{CURRENT_VERSION}")),
+                            )
+                        }),
+                )
+                .child(
+                    row()
+                        .flex_none()
+                        .gap(px(6.))
+                        .child(
+                            row()
+                                .id("update-banner-action")
+                                .when(tab_enabled && !is_downloading, |d| d.tab_index(0))
+                                .when(!tab_enabled || is_downloading, |d| d.tab_stop(false))
+                                .role(gpui::Role::Button)
+                                .h(px(26.))
+                                .px(px(10.))
+                                .rounded_md()
+                                .bg(rgb(if is_downloading {
+                                    p.surface_hover
+                                } else {
+                                    p.accent_fill
+                                }))
+                                .border_1()
+                                .border_color(rgb(if is_downloading {
+                                    p.border
+                                } else {
+                                    p.accent_fill
+                                }))
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(if is_downloading {
+                                    p.muted
+                                } else {
+                                    p.accent_text
+                                }))
+                                .when(!is_downloading, |d| {
+                                    d.cursor_pointer()
+                                        .hover(move |s| s.bg(rgb(p.accent_hover)))
+                                        .focus_visible(move |s| s.border_color(rgb(p.text)))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if is_ready {
+                                                this.open_ready_installer(cx);
+                                            } else {
+                                                this.start_update_download(cx);
+                                            }
+                                        }))
+                                })
+                                .child(action_label),
+                        )
+                        .when(!compact, |d| {
+                            d.child(
+                                row()
+                                    .id("update-banner-notes")
+                                    .when(tab_enabled, |b| b.tab_index(0))
+                                    .when(!tab_enabled, |b| b.tab_stop(false))
+                                    .role(gpui::Role::Button)
+                                    .h(px(26.))
+                                    .px(px(8.))
+                                    .rounded_md()
+                                    .bg(rgb(p.bg))
+                                    .border_1()
+                                    .border_color(rgb(p.border))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.muted))
+                                    .cursor_pointer()
+                                    .hover(move |s| {
+                                        s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                                    })
+                                    .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.open_url(&release_url);
+                                    }))
+                                    .child(format!("{} ↗", self.t(UpdateReleaseNotesBtn))),
+                            )
+                        })
+                        .child(
+                            row()
+                                .id("update-banner-dismiss")
+                                .when(tab_enabled, |b| b.tab_index(0))
+                                .when(!tab_enabled, |b| b.tab_stop(false))
+                                .role(gpui::Role::Button)
+                                .aria_label(self.t(UpdateDismissAria))
+                                .size(px(24.))
+                                .justify_center()
+                                .rounded_md()
+                                .text_sm()
+                                .text_color(rgb(p.muted))
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                                .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.update_dismissed = true;
+                                    cx.notify();
+                                }))
+                                .child("×"),
+                        ),
+                ),
+        )
     }
     fn save_proxy_url(&mut self, cx: &mut Context<Self>) {
         let raw = self.proxy_input.read(cx).text().trim().to_owned();
@@ -2520,7 +2835,7 @@ impl Lab {
                     .child(self.t(ViewBuildBtn)),
                 );
             }
-            if in_cs {
+            if self.lcu_status != LcuStatus::WaitingForClient {
                 let importing = self.importing_lcu;
                 actions = actions.child(
                     row()
@@ -2528,6 +2843,7 @@ impl Lab {
                         .when(tab_enabled && !importing, |d| d.tab_index(0))
                         .when(!tab_enabled || importing, |d| d.tab_stop(false))
                         .role(gpui::Role::Button)
+                        .gap(px(5.))
                         .h(px(26.))
                         .px(px(10.))
                         .rounded_md()
@@ -2545,6 +2861,7 @@ impl Lab {
                                 cx.stop_propagation();
                             }
                         }))
+                        .child(import_icon(p.accent_text))
                         .child(self.t(if importing {
                             ImportingToLolBtn
                         } else {
@@ -3326,9 +3643,8 @@ impl Lab {
                     )),
             );
         }
-        let lcu_ready = self.lcu_status != LcuStatus::WaitingForClient;
         let importing = self.importing_lcu;
-        let import_btn_base = row()
+        let import_lol_btn = row()
             .id("import-to-lol")
             .when(tab_enabled && !importing, |d| d.tab_index(0))
             .when(!tab_enabled || importing, |d| d.tab_stop(false))
@@ -3336,11 +3652,15 @@ impl Lab {
             .aria_label(self.t(ImportToLolBtn))
             .flex_none()
             .cursor_pointer()
-            .h(px(24.))
-            .px(px(8.))
+            .h_9()
+            .px_4()
+            .gap_2()
             .rounded_md()
-            .text_xs()
+            .bg(rgb(p.accent_fill))
+            .text_sm()
             .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(p.accent_text))
+            .hover(move |s| s.bg(rgb(p.accent_hover)))
             .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
             .on_click(cx.listener(|this, _, _, cx| this.trigger_lcu_import(cx)))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
@@ -3349,30 +3669,47 @@ impl Lab {
                     cx.stop_propagation();
                 }
             }))
+            .child(import_icon(p.accent_text))
             .child(self.t(if importing {
                 ImportingToLolBtn
             } else {
                 ImportToLolBtn
             }));
-        let import_lol_btn = if lcu_ready && !importing {
-            import_btn_base
-                .bg(rgb(p.accent_fill))
-                .text_color(rgb(p.accent_text))
-                .hover(move |s| s.bg(rgb(p.accent_hover)))
-        } else {
-            import_btn_base
-                .bg(rgb(p.bg))
-                .border_1()
-                .border_color(rgb(p.border))
-                .text_color(rgb(p.muted))
-                .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+        let (import_dot, import_status) = match self.lcu_status {
+            LcuStatus::InChampSelect => (p.brand_spark, self.t(ImportClientReady)),
+            LcuStatus::ConnectedIdle => (p.accent, self.t(ImportClientReady)),
+            LcuStatus::WaitingForClient => (p.muted, self.t(ImportNeedClientMsg)),
         };
-        let hero_actions = row()
-            .flex_none()
-            .gap(px(4.))
-            .child(copy_build_btn)
-            .child(import_lol_btn);
-        let mut hero_actions_slot = Some(hero_actions);
+        let import_bar = row()
+            .flex_wrap()
+            .justify_between()
+            .gap_2()
+            .pt(px(2.))
+            .child(import_lol_btn)
+            .child(
+                column()
+                    .when(!compact, |d| d.items_end())
+                    .gap(px(1.))
+                    .child(
+                        row()
+                            .gap(px(5.))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(if self.lcu_status == LcuStatus::WaitingForClient {
+                                p.muted
+                            } else {
+                                p.text
+                            }))
+                            .child(dot(import_dot, 6.))
+                            .child(import_status),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(p.muted))
+                            .child(self.t(ImportScopeSummary)),
+                    ),
+            );
         let sync_meta_btn = if has_proxy {
             let syncing = self.syncing_meta;
             Some(
@@ -3382,9 +3719,9 @@ impl Lab {
                     .when(!tab_enabled || syncing, |d| d.tab_stop(false))
                     .role(gpui::Role::Button)
                     .cursor_pointer()
-                    .h(px(22.))
-                    .px(px(6.))
-                    .rounded_sm()
+                    .h(px(24.))
+                    .px(px(7.))
+                    .rounded_md()
                     .bg(rgb(p.bg))
                     .text_xs()
                     .text_color(rgb(p.muted))
@@ -3398,6 +3735,12 @@ impl Lab {
         } else {
             None
         };
+        let hero_actions = row()
+            .flex_none()
+            .gap(px(4.))
+            .when_some(sync_meta_btn, |r, btn| r.child(btn))
+            .child(copy_build_btn);
+        let mut hero_actions_slot = Some(hero_actions);
         root = root.child(build_controls);
 
         let source_text = if build.observed_games > 0 {
@@ -3477,8 +3820,8 @@ impl Lab {
                 .child(sum_pair.clone())
         };
         let hero = column()
-            .gap_2()
-            .p_3()
+            .gap(px(7.))
+            .p(px(10.))
             .rounded_lg()
             .bg(rgb(p.elevated))
             .border_1()
@@ -3547,11 +3890,12 @@ impl Lab {
                     .gap(px(6.))
                     .child(starter_chip(cx))
                     .child(sum_chip())
-                    .when_some(sync_meta_btn, |r, btn| r.child(btn))
                     .when(compact, |r| {
                         r.when_some(hero_actions_slot.take(), |r, a| r.child(a))
                     }),
             )
+            .child(div().h(px(1.)).bg(rgb(p.divider)))
+            .child(import_bar)
             .when_some(self.lcu_import_feedback.as_ref(), |d, (msg, is_err)| {
                 d.child(
                     row()
@@ -5484,6 +5828,237 @@ impl Lab {
                     .child(self.t(LcuSyncDesc)),
             );
 
+        let updates_section = {
+            let (upd_dot, upd_color, upd_text) = match &self.update_status {
+                UpdateStatus::Idle => (p.muted, p.muted, self.t(UpdateAutoHint).to_owned()),
+                UpdateStatus::Checking => {
+                    (p.brand_spark, p.text, self.t(UpdateCheckingBtn).to_owned())
+                }
+                UpdateStatus::UpToDate => (p.accent, p.text, self.t(UpdateUpToDate).to_owned()),
+                UpdateStatus::Available(u) => {
+                    (p.brand_spark, p.text, format!("v{} available", u.version))
+                }
+                UpdateStatus::Downloading(u) => (
+                    p.brand_spark,
+                    p.text,
+                    format!("Downloading v{}…", u.version),
+                ),
+                UpdateStatus::Ready { update, .. } => (
+                    p.accent,
+                    p.text,
+                    if self.update_opened_installer {
+                        format!("v{} ready (opened)", update.version)
+                    } else {
+                        format!("v{} {}", update.version, self.t(UpdateVerifiedMsg))
+                    },
+                ),
+                UpdateStatus::Error(err) => (p.red, p.red, err.clone()),
+            };
+            let show_inline_check = !matches!(
+                self.update_status,
+                UpdateStatus::Checking | UpdateStatus::Downloading(_)
+            );
+            let is_error = matches!(self.update_status, UpdateStatus::Error(_));
+            let available_action = match &self.update_status {
+                UpdateStatus::Available(u) => {
+                    Some((false, false, u.version.clone(), u.release_url.clone()))
+                }
+                UpdateStatus::Downloading(u) => {
+                    Some((true, false, u.version.clone(), u.release_url.clone()))
+                }
+                UpdateStatus::Ready { update, .. } => Some((
+                    false,
+                    true,
+                    update.version.clone(),
+                    update.release_url.clone(),
+                )),
+                _ => None,
+            };
+            column()
+                .gap_2()
+                .child(
+                    row()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(p.muted))
+                                .child(self.t(UpdatesTitle)),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(p.muted))
+                                .child(format!("v{CURRENT_VERSION}")),
+                        ),
+                )
+                .child(
+                    row()
+                        .px_3()
+                        .py_2()
+                        .gap_2()
+                        .justify_between()
+                        .rounded_lg()
+                        .bg(rgb(p.surface))
+                        .border_1()
+                        .border_color(rgb(if self.update_status.available_update().is_some() {
+                            p.accent_border
+                        } else {
+                            p.border
+                        }))
+                        .child(
+                            row()
+                                .flex_1()
+                                .min_w_0()
+                                .gap_2()
+                                .child(dot(upd_dot, 7.))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(upd_color))
+                                        .text_ellipsis()
+                                        .child(upd_text),
+                                ),
+                        )
+                        .when(show_inline_check, |d| {
+                            d.child(
+                                row()
+                                    .id("settings-update-check")
+                                    .flex_none()
+                                    .tab_index(0)
+                                    .role(gpui::Role::Button)
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_md()
+                                    .bg(rgb(p.bg))
+                                    .border_1()
+                                    .border_color(rgb(p.border))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.text))
+                                    .cursor_pointer()
+                                    .hover(move |s| s.bg(rgb(p.surface_hover)))
+                                    .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.check_for_updates(true, cx);
+                                    }))
+                                    .child(self.t(if is_error {
+                                        UpdateRetryBtn
+                                    } else {
+                                        UpdateCheckBtn
+                                    })),
+                            )
+                        }),
+                )
+                .when_some(
+                    available_action,
+                    |d, (is_downloading, is_ready, ver, rel_url)| {
+                        d.child(
+                            row()
+                                .gap(px(6.))
+                                .child(
+                                    row()
+                                        .id("settings-update-action")
+                                        .when(!is_downloading, |b| b.tab_index(0))
+                                        .when(is_downloading, |b| b.tab_stop(false))
+                                        .role(gpui::Role::Button)
+                                        .px_3()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(if is_downloading {
+                                            p.surface
+                                        } else {
+                                            p.accent_fill
+                                        }))
+                                        .border_1()
+                                        .border_color(rgb(if is_downloading {
+                                            p.border
+                                        } else {
+                                            p.accent_fill
+                                        }))
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(if is_downloading {
+                                            p.muted
+                                        } else {
+                                            p.accent_text
+                                        }))
+                                        .when(!is_downloading, |b| {
+                                            b.cursor_pointer()
+                                                .hover(move |s| s.bg(rgb(p.accent_hover)))
+                                                .focus_visible(move |s| s.border_color(rgb(p.text)))
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    if is_ready {
+                                                        this.open_ready_installer(cx);
+                                                    } else {
+                                                        this.start_update_download(cx);
+                                                    }
+                                                }))
+                                        })
+                                        .child(if is_downloading {
+                                            self.t(UpdateDownloadingBtn).to_owned()
+                                        } else if is_ready {
+                                            self.t(UpdateOpenInstallerBtn).to_owned()
+                                        } else {
+                                            format!("{} v{ver}", self.t(UpdateDownloadBtn))
+                                        }),
+                                )
+                                .child(
+                                    row()
+                                        .id("settings-update-notes")
+                                        .tab_index(0)
+                                        .role(gpui::Role::Button)
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_md()
+                                        .bg(rgb(p.surface))
+                                        .border_1()
+                                        .border_color(rgb(p.border))
+                                        .text_xs()
+                                        .text_color(rgb(p.muted))
+                                        .cursor_pointer()
+                                        .hover(move |s| {
+                                            s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                                        })
+                                        .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                        .on_click(cx.listener(move |_, _, _, cx| {
+                                            cx.open_url(&rel_url);
+                                        }))
+                                        .child(format!("{} ↗", self.t(UpdateReleaseNotesBtn))),
+                                ),
+                        )
+                    },
+                )
+                .when(is_error, |d| {
+                    d.child(
+                        row().child(
+                            row()
+                                .id("settings-update-releases")
+                                .tab_index(0)
+                                .role(gpui::Role::Button)
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgb(p.surface))
+                                .border_1()
+                                .border_color(rgb(p.border))
+                                .text_xs()
+                                .text_color(rgb(p.muted))
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                                .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    cx.open_url(RELEASES_PAGE_URL);
+                                }))
+                                .child(format!("{} ↗", self.t(UpdateOpenReleasesBtn))),
+                        ),
+                    )
+                })
+        };
+
         let card = column()
             .tab_group()
             .tab_stop(false)
@@ -5496,8 +6071,8 @@ impl Lab {
             .border_color(rgb(p.border))
             .rounded_lg()
             .shadow_lg()
-            .p_4()
-            .gap_4()
+            .when(compact, |d| d.p_3().gap_3())
+            .when(!compact, |d| d.p_4().gap_3())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 row()
@@ -5569,6 +6144,8 @@ impl Lab {
             .child(lcu_section)
             .child(div().h(px(1.)).bg(rgb(p.divider)))
             .child(proxy_section)
+            .child(div().h(px(1.)).bg(rgb(p.divider)))
+            .child(updates_section)
             .child(div().h(px(1.)).bg(rgb(p.divider)))
             .child(
                 column()
@@ -5879,6 +6456,7 @@ impl Render for Lab {
                         self.button("settings", Action::Settings, cx)
                             .aria_label(self.t(Settings))
                             .aria_selected(self.board.settings)
+                            .relative()
                             .h_8()
                             .rounded_lg()
                             .when(compact, |d| d.w_8().p_0())
@@ -5896,7 +6474,24 @@ impl Render for Lab {
                             } else {
                                 p.text
                             }))
-                            .when(!compact, |d| d.child(self.t(Settings))),
+                            .when(!compact, |d| d.child(self.t(Settings)))
+                            .when(
+                                !self.board.settings
+                                    && self.update_status.available_update().is_some(),
+                                |d| {
+                                    if compact {
+                                        d.child(
+                                            div()
+                                                .absolute()
+                                                .top(px(5.))
+                                                .right(px(5.))
+                                                .child(dot(p.brand_spark, 6.)),
+                                        )
+                                    } else {
+                                        d.child(dot(p.brand_spark, 6.))
+                                    }
+                                },
+                            ),
                     ),
             );
         let body = if self.page_tab == AppPage::Player {
@@ -6244,6 +6839,7 @@ impl Render for Lab {
                 }
             }))
             .child(header)
+            .when_some(self.update_banner(compact, cx), |d, banner| d.child(banner))
             .child(
                 column()
                     .flex_1()

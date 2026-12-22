@@ -6,6 +6,7 @@ mod model;
 mod player;
 mod sample;
 mod ui;
+mod updater;
 use gpui::{prelude::*, *};
 use std::borrow::Cow;
 
@@ -20,6 +21,9 @@ fn main() {
     let preview_build = cfg!(feature = "preview") && flag("--preview-build");
     #[cfg(not(feature = "preview"))]
     let _ = preview_build;
+    let preview_update = cfg!(feature = "preview") && flag("--preview-update");
+    #[cfg(not(feature = "preview"))]
+    let _ = preview_update;
     let preview_tall = cfg!(feature = "preview") && flag("--preview-tall");
     let preview_player_servers = flag("--preview-player-servers");
     let initial_page = if preview_player || preview_player_details {
@@ -110,6 +114,10 @@ fn main() {
                 #[cfg(feature = "preview")]
                 if preview_build {
                     lab.open_build_preview(cx);
+                }
+                #[cfg(feature = "preview")]
+                if preview_update {
+                    lab.set_preview_update(cx);
                 }
                 lab
             });
