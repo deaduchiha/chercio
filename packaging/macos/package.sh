@@ -69,7 +69,31 @@ ln -s /Applications "${DMG_STAGE}/Applications"
 DMG_NAME="Chercio-${VERSION}-macos-${ARCH}.dmg"
 DMG_PATH="${ABS_OUT}/${DMG_NAME}"
 rm -f "${DMG_PATH}" "${DMG_PATH}.sha256"
-hdiutil create -volname "Chercio" -srcfolder "${DMG_STAGE}" -ov -format UDZO "${DMG_PATH}"
+
+create_dmg() {
+  local max_attempts=5
+  local attempt
+  for attempt in $(seq 1 "${max_attempts}"); do
+    rm -f "${DMG_PATH}"
+    sync
+    if hdiutil create -volname "Chercio" -srcfolder "${DMG_STAGE}" -fs HFS+ -ov -format UDZO "${DMG_PATH}"; then
+      return 0
+    fi
+    echo "Warning: hdiutil create failed on attempt ${attempt}/${max_attempts}; detaching stray volumes and retrying..." >&2
+    for vol in /Volumes/Chercio*; do
+      if [[ -e "${vol}" ]]; then
+        hdiutil detach -force "${vol}" 2>/dev/null || true
+      fi
+    done
+    if [[ "${attempt}" -lt "${max_attempts}" ]]; then
+      sleep "$((attempt * 3))"
+    fi
+  done
+  echo "Error: hdiutil create failed after ${max_attempts} attempts" >&2
+  return 1
+}
+
+create_dmg
 
 (
   cd "${ABS_OUT}"
