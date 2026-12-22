@@ -915,36 +915,25 @@ fn summoner_spell_id(spell: SummonerSpell) -> u64 {
     }
 }
 
-pub fn parse_local_spells(session_json: &str) -> Option<(u64, u64)> {
-    let doc = Json::parse(session_json)?;
-    let local_cell = doc.get("localPlayerCellId").and_then(Json::as_i64)?;
-    let my_team = doc.get("myTeam").and_then(Json::as_arr)?;
-    let me = my_team
-        .iter()
-        .find(|e| e.get("cellId").and_then(Json::as_i64) == Some(local_cell))?;
-    let s1 = me.get("spell1Id").and_then(Json::as_u64)?;
-    let s2 = me.get("spell2Id").and_then(Json::as_u64)?;
-    Some((s1, s2))
+pub fn build_spells_payload(summoners: [SummonerSpell; 2], swap_spells: bool) -> String {
+    let (d_spell, f_spell) = if swap_spells {
+        (summoners[1], summoners[0])
+    } else {
+        (summoners[0], summoners[1])
+    };
+    format!(
+        "{{\"spell1Id\":{},\"spell2Id\":{}}}",
+        summoner_spell_id(d_spell),
+        summoner_spell_id(f_spell)
+    )
 }
 
-pub fn build_spells_payload(
-    summoners: [SummonerSpell; 2],
-    current_spells: Option<(u64, u64)>,
-) -> String {
-    let mut s1 = summoner_spell_id(summoners[0]);
-    let mut s2 = summoner_spell_id(summoners[1]);
-    if let Some((cur_d, cur_f)) = current_spells {
-        let swap_for_f = cur_f == 4 && cur_d != 4 && s1 == 4;
-        let swap_for_d = cur_d == 4 && cur_f != 4 && s2 == 4;
-        if swap_for_f || swap_for_d {
-            std::mem::swap(&mut s1, &mut s2);
-        }
-    }
-    format!("{{\"spell1Id\":{s1},\"spell2Id\":{s2}}}")
-}
-
-fn import_summoner_spells(lf: &Lockfile, build: &MatchBuild) -> SpellsImportState {
-    let Some((status, body)) = lcu_request(
+fn import_summoner_spells(
+    lf: &Lockfile,
+    build: &MatchBuild,
+    swap_spells: bool,
+) -> SpellsImportState {
+    let Some((status, _)) = lcu_request(
         lf,
         "GET",
         "/lol-champ-select/v1/session",
@@ -959,8 +948,7 @@ fn import_summoner_spells(lf: &Lockfile, build: &MatchBuild) -> SpellsImportStat
     if !(200..300).contains(&status) {
         return SpellsImportState::Failed;
     }
-    let cur = parse_local_spells(&body);
-    let payload = build_spells_payload(build.summoners, cur);
+    let payload = build_spells_payload(build.summoners, swap_spells);
     match lcu_request(
         lf,
         "PATCH",
@@ -973,13 +961,16 @@ fn import_summoner_spells(lf: &Lockfile, build: &MatchBuild) -> SpellsImportStat
     }
 }
 
-pub fn import_build(build: &MatchBuild) -> Result<LcuImportReport, LcuImportError> {
+pub fn import_build(
+    build: &MatchBuild,
+    swap_spells: bool,
+) -> Result<LcuImportReport, LcuImportError> {
     let Some(lf) = read_lockfile() else {
         return Err(LcuImportError::ClientNotRunning);
     };
     let runes_ok = import_runes(&lf, build);
     let items_ok = import_item_set(&lf, build);
-    let spells = import_summoner_spells(&lf, build);
+    let spells = import_summoner_spells(&lf, build, swap_spells);
     if !runes_ok && !items_ok && spells != SpellsImportState::Imported {
         return Err(LcuImportError::RequestFailed(
             "LCU rejected rune, item-set, and spell requests".to_owned(),
@@ -1183,28 +1174,18 @@ mod tests {
     }
 
     #[test]
-    fn builds_summoner_spells_payload_preserving_flash_key() {
-        let on_d =
-            build_spells_payload([SummonerSpell::Flash, SummonerSpell::Ignite], Some((4, 12)));
+    fn builds_summoner_spells_payload_with_explicit_swap() {
+        let on_d = build_spells_payload([SummonerSpell::Flash, SummonerSpell::Ignite], false);
         assert_eq!(on_d, r#"{"spell1Id":4,"spell2Id":14}"#);
 
-        let on_f = build_spells_payload(
-            [SummonerSpell::Flash, SummonerSpell::Barrier],
-            Some((14, 4)),
-        );
+        let on_f = build_spells_payload([SummonerSpell::Flash, SummonerSpell::Barrier], true);
         assert_eq!(on_f, r#"{"spell1Id":21,"spell2Id":4}"#);
 
-        let ghost_smite =
-            build_spells_payload([SummonerSpell::Ghost, SummonerSpell::Smite], Some((4, 11)));
+        let ghost_smite = build_spells_payload([SummonerSpell::Ghost, SummonerSpell::Smite], false);
         assert_eq!(ghost_smite, r#"{"spell1Id":6,"spell2Id":11}"#);
 
-        let session = r#"{
-            "localPlayerCellId": 2,
-            "myTeam": [
-                {"cellId": 2, "spell1Id": 14, "spell2Id": 4}
-            ]
-        }"#;
-        assert_eq!(parse_local_spells(session), Some((14, 4)));
+        let smite_ghost = build_spells_payload([SummonerSpell::Ghost, SummonerSpell::Smite], true);
+        assert_eq!(smite_ghost, r#"{"spell1Id":11,"spell2Id":6}"#);
     }
 
     #[test]

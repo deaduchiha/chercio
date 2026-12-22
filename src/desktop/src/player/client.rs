@@ -190,6 +190,42 @@ pub fn fetch_item_icon(base_url: Option<&str>, item_id: u32) -> Option<Vec<u8>> 
     is_valid_png(&bytes).then_some(bytes)
 }
 
+pub fn spell_id(spell: draft_core::SummonerSpell) -> u32 {
+    match spell {
+        draft_core::SummonerSpell::Flash => 4,
+        draft_core::SummonerSpell::Teleport => 12,
+        draft_core::SummonerSpell::Ignite => 14,
+        draft_core::SummonerSpell::Smite => 11,
+        draft_core::SummonerSpell::Barrier => 21,
+        draft_core::SummonerSpell::Heal => 7,
+        draft_core::SummonerSpell::Exhaust => 3,
+        draft_core::SummonerSpell::Cleanse => 1,
+        draft_core::SummonerSpell::Ghost => 6,
+    }
+}
+
+pub fn spell_ddragon_key(spell: draft_core::SummonerSpell) -> &'static str {
+    match spell {
+        draft_core::SummonerSpell::Flash => "SummonerFlash",
+        draft_core::SummonerSpell::Teleport => "SummonerTeleport",
+        draft_core::SummonerSpell::Ignite => "SummonerDot",
+        draft_core::SummonerSpell::Smite => "SummonerSmite",
+        draft_core::SummonerSpell::Barrier => "SummonerBarrier",
+        draft_core::SummonerSpell::Heal => "SummonerHeal",
+        draft_core::SummonerSpell::Exhaust => "SummonerExhaust",
+        draft_core::SummonerSpell::Cleanse => "SummonerBoost",
+        draft_core::SummonerSpell::Ghost => "SummonerHaste",
+    }
+}
+
+pub fn fetch_spell_icon(spell: draft_core::SummonerSpell) -> Option<Vec<u8>> {
+    let version = resolve_ddragon_version();
+    let key = spell_ddragon_key(spell);
+    let url = format!("https://ddragon.leagueoflegends.com/cdn/{version}/img/spell/{key}.png");
+    let bytes = http_get_bytes(&url, MAX_ICON_FETCH_BYTES)?;
+    is_valid_png(&bytes).then_some(bytes)
+}
+
 pub fn fetch_rune_icon(icon_path: &str) -> Option<Vec<u8>> {
     if icon_path.is_empty() || icon_path.contains("..") {
         return None;

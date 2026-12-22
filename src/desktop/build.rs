@@ -100,7 +100,7 @@ fn main() {
     let ver_str = env::var("CHERCIO_VERSION")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.3.1".to_owned()));
+        .unwrap_or_else(|| env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.3.2".to_owned()));
     let ver_str = ver_str.trim().trim_start_matches('v').to_owned();
     let ver_comma = parse_ver_comma(&ver_str);
 

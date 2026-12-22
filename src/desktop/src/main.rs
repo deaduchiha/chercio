@@ -87,7 +87,9 @@ fn main() {
         let options = WindowOptions {
             titlebar: Some(TitlebarOptions {
                 title: Some("Chercio".into()),
-                ..Default::default()
+                appears_transparent: cfg!(target_os = "macos"),
+                traffic_light_position: cfg!(target_os = "macos")
+                    .then_some(point(px(14.), px(20.))),
             }),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(420.), px(520.))),
@@ -145,8 +147,8 @@ fn main() {
                                 eprintln!("Player state should be lazily initialized");
                                 std::process::exit(2);
                             }
-                            // Tab from root: nav-draft -> nav-player -> size -> settings, then open Settings.
-                            for _ in 0..4 {
+                            // Tab from root: nav-draft -> nav-build -> nav-player -> theme-toggle -> settings, then open Settings.
+                            for _ in 0..5 {
                                 w.dispatch_keystroke(Keystroke::parse("tab").unwrap(), cx);
                             }
                             w.dispatch_keystroke(Keystroke::parse("enter").unwrap(), cx);
@@ -215,9 +217,21 @@ fn main() {
                                                         eprintln!("Picker did not close");
                                                         std::process::exit(2)
                                                     }
-                                                    // Verify lazy Player Lookup page switch, native TextInput IME typing, smart # jump, and Favorites.
+                                                    // Verify Build & Runes shortcut does not allocate Player state, then lazy Player Lookup switch, native TextInput IME typing, smart # jump, and Favorites.
                                                     w.dispatch_keystroke(
                                                         Keystroke::parse("ctrl-2").unwrap(),
+                                                        cx,
+                                                    );
+                                                    if !step.read(cx).build_tab_active()
+                                                        || step.read(cx).player_initialized()
+                                                    {
+                                                        eprintln!(
+                                                            "Build & Runes tab switch failed"
+                                                        );
+                                                        std::process::exit(2);
+                                                    }
+                                                    w.dispatch_keystroke(
+                                                        Keystroke::parse("ctrl-3").unwrap(),
                                                         cx,
                                                     );
                                                     if !step.read(cx).on_player_page()

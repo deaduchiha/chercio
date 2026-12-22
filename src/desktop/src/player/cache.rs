@@ -30,6 +30,7 @@ pub struct AppSettings {
     pub default_platform: Platform,
     pub my_pool: Vec<u16>,
     pub my_profile: Option<String>,
+    pub swap_spells: bool,
 }
 
 impl Default for AppSettings {
@@ -40,6 +41,7 @@ impl Default for AppSettings {
             default_platform: Platform::Euw1,
             my_pool: Vec::new(),
             my_profile: None,
+            swap_spells: false,
         }
     }
 }
@@ -62,6 +64,20 @@ fn item_icons_dir() -> Option<PathBuf> {
 
 fn rune_icons_dir() -> Option<PathBuf> {
     Some(app_dir()?.join("cache/runeicons"))
+}
+
+fn spell_icons_dir() -> Option<PathBuf> {
+    Some(app_dir()?.join("cache/spellicons"))
+}
+
+pub fn load_spell_icon(spell_id: u32) -> Option<Vec<u8>> {
+    load_profile_icon_in(&spell_icons_dir()?, spell_id)
+}
+
+pub fn save_spell_icon(spell_id: u32, bytes: &[u8]) {
+    if let Some(dir) = spell_icons_dir() {
+        save_profile_icon_in(&dir, spell_id, bytes);
+    }
 }
 
 pub fn load_item_icon(item_id: u32) -> Option<Vec<u8>> {
@@ -428,12 +444,17 @@ pub fn load_settings_in(dir: &Path) -> AppSettings {
         .and_then(Json::as_str)
         .filter(|s| !s.is_empty() && s.len() <= 64)
         .map(str::to_owned);
+    let swap_spells = doc
+        .get("swapSpells")
+        .and_then(Json::as_bool)
+        .unwrap_or(false);
     AppSettings {
         theme,
         proxy_url,
         default_platform,
         my_pool,
         my_profile,
+        swap_spells,
     }
 }
 
@@ -457,8 +478,13 @@ pub fn save_settings_in(dir: &Path, settings: &AppSettings) {
         Some(p) => escape_json_str(p),
         None => "null".to_owned(),
     };
+    let swap_json = if settings.swap_spells {
+        "true"
+    } else {
+        "false"
+    };
     let body = format!(
-        "{{\"version\":2,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{},\"myPool\":[{pool_json}],\"myProfile\":{profile_json}}}",
+        "{{\"version\":2,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{},\"myPool\":[{pool_json}],\"myProfile\":{profile_json},\"swapSpells\":{swap_json}}}",
         escape_json_str(theme_str),
         proxy_json,
         escape_json_str(settings.default_platform.code()),
@@ -665,6 +691,7 @@ mod tests {
             default_platform: Platform::Me1,
             my_pool: vec![145, 91, 103],
             my_profile: Some("Sky#EUW".to_owned()),
+            swap_spells: true,
         };
         save_settings_in(&dir, &settings);
         assert_eq!(load_settings_in(&dir), settings);
@@ -736,6 +763,22 @@ mod tests {
         );
         save_profile_icon_in(&dir, 8112, b"bad");
         assert!(load_profile_icon_in(&dir, 8112).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn spell_icon_cache_round_trips_and_validates_png() {
+        let dir =
+            std::env::temp_dir().join(format!("chercio-spell-icon-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let valid_png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 7, 6, 5, 4];
+        save_profile_icon_in(&dir, 4, &valid_png);
+        assert_eq!(
+            load_profile_icon_in(&dir, 4).as_deref(),
+            Some(&valid_png[..])
+        );
+        save_profile_icon_in(&dir, 21, b"bad");
+        assert!(load_profile_icon_in(&dir, 21).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

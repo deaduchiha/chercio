@@ -670,7 +670,7 @@ dependencies = [
 
 [[package]]
 name = "chercio"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "draft-core",
  "gpui",
@@ -1135,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "draft-core"
-version = "0.3.1"
+version = "0.3.2"
 
 [[package]]
 name = "dunce"
