@@ -122,8 +122,48 @@ fn assert_build_legal(draft: &Draft, champ_id: usize, role: Role) {
             }
         }
     }
-    assert_eq!(build.situational.len(), 3);
-    assert!(build.total_gold > 10_000);
+    assert_eq!(
+        build.support_item.is_some(),
+        role == Role::Support,
+        "support_item mismatch for {} ({role:?})",
+        CHAMPIONS[champ_id].en
+    );
+    if let Some(sup) = build.support_item {
+        assert!(
+            item_info(sup.id).is_some(),
+            "Invalid support quest item {}",
+            sup.id
+        );
+        assert!(
+            matches!(sup.id, 3869 | 3870 | 3871 | 3876 | 3877),
+            "Unexpected support quest item {} for {}",
+            sup.id,
+            CHAMPIONS[champ_id].en
+        );
+        assert!(
+            !all_ids.contains(&sup.id) && !build.swaps.iter().any(|s| s.id == sup.id),
+            "Duplicate support quest item {} in build for {} ({role:?})",
+            sup.id,
+            CHAMPIONS[champ_id].en
+        );
+    }
+    for &id in all_ids.iter().chain(build.swaps.iter().map(|s| &s.id)) {
+        assert!(
+            !matches!(id, 3869 | 3870 | 3871 | 3876 | 3877),
+            "Support quest item {} leaked into core/sit/swaps for {} ({role:?})",
+            id,
+            CHAMPIONS[champ_id].en
+        );
+    }
+    let expected_sit = if role == Role::Support { 2 } else { 3 };
+    assert_eq!(build.situational.len(), expected_sit);
+    let min_gold = if role == Role::Support { 8_500 } else { 10_000 };
+    assert!(
+        build.total_gold > min_gold,
+        "Total gold {} too low for {} ({role:?})",
+        build.total_gold,
+        CHAMPIONS[champ_id].en
+    );
 }
 
 #[test]
@@ -460,4 +500,161 @@ fn mordekaiser_top_reads_both_blue_and_red_teams() {
     assert!(b.rune_page.primary.contains(&8299)); // Last Stand
     assert!(b.rune_page.secondary.contains(&8453)); // Revitalize
     assert_eq!(b.skill_order.max_order, ['Q', 'E', 'W']);
+}
+
+#[test]
+fn support_quest_upgrades_and_support_builds_adapt_to_both_teams() {
+    use draft_core::{BuildArchetype, BuildReason, BuildVariant, SummonerSpell};
+
+    let mut base_draft = Draft::example();
+    let jinx = index(222).unwrap();
+    let lulu = index(117).unwrap();
+    base_draft.set_pick(Role::Bottom.slot(true), Some(jinx));
+
+    // 1. Dream Maker (3870) on Enchanter Lulu with allied hypercarry Jinx
+    let lulu_b = base_draft.recommend_build(true, Role::Support, lulu, None);
+    assert_eq!(lulu_b.starter, 3865);
+    assert_eq!(lulu_b.support_item.unwrap().id, 3870);
+    assert_eq!(lulu_b.situational.len(), 2);
+    assert!(lulu_b.core.iter().any(|i| i.id == 3504)); // Ardent Censer
+    assert_eq!(lulu_b.boots.id, 3158); // Ionian Boots
+    assert!(!matches!(lulu_b.summoners[1], SummonerSpell::Ignite)); // Enchanter prefers Heal/Exhaust
+
+    // 2. Celestial Opposition (3869) on Leona vs heavy dive/burst
+    let dive_draft = build_enemy_draft([86, 254, 238, 145, 89]); // Garen, Vi, Zed, Kai'Sa, Leona
+    let leona = index(89).unwrap();
+    let mut leona_draft = dive_draft.clone();
+    leona_draft.set_pick(Role::Bottom.slot(true), Some(jinx));
+    leona_draft.set_pick(Role::Support.slot(true), Some(leona));
+    let leona_b = leona_draft.recommend_build(true, Role::Support, leona, None);
+    assert_eq!(leona_b.support_item.unwrap().id, 3869);
+    assert!(
+        leona_b
+            .situational
+            .iter()
+            .any(|i| i.id == 3109 && matches!(i.reason, BuildReason::SupportVowCarry(_))),
+        "Expected Knight's Vow with carry synergy on Leona, got {:?}",
+        leona_b.situational
+    );
+
+    // 3. Solstice Sleigh (3876) on Rakan/Blitz with carry vs low dive
+    let low_dive = build_enemy_draft([516, 57, 61, 51, 201]); // Ornn, Maokai, Orianna, Caitlyn, Braum
+    let mut rakan_draft = low_dive.clone();
+    rakan_draft.set_pick(Role::Bottom.slot(true), Some(jinx));
+    let rakan = index(497).unwrap();
+    let rakan_b = rakan_draft.recommend_build(true, Role::Support, rakan, None);
+    assert_eq!(rakan_b.support_item.unwrap().id, 3876);
+    assert_eq!(rakan_b.boots.id, 3111); // Mercs into Maokai + Orianna + Braum heavy CC
+    let mut low_cc = build_enemy_draft([516, 64, 8, 81, 16]); // Ornn, Lee Sin, Vlad, Ezreal, Soraka (mixed, no crit, low CC)
+    low_cc.set_pick(Role::Bottom.slot(true), Some(jinx));
+    assert_eq!(
+        low_cc
+            .recommend_build(true, Role::Support, rakan, None)
+            .boots
+            .id,
+        3158 // Ionian Boots on Rakan when CC is light
+    );
+    let blitz = index(53).unwrap();
+    let blitz_b = rakan_draft.recommend_build(true, Role::Support, blitz, None);
+    assert_eq!(blitz_b.support_item.unwrap().id, 3876);
+    assert_eq!(
+        low_cc
+            .recommend_build(true, Role::Support, blitz, None)
+            .boots
+            .id,
+        3009 // Swifties on Blitzcrank
+    );
+
+    // 4. Zaz'Zak's Realmspike (3871) on AP Supports (Lux, Swain)
+    let lux = index(99).unwrap();
+    let lux_b = base_draft.recommend_build(true, Role::Support, lux, None);
+    assert_eq!(lux_b.archetype, BuildArchetype::ApSupport);
+    assert_eq!(lux_b.support_item.unwrap().id, 3871);
+    assert_eq!(lux_b.core[0].id, 3118); // Malignance
+    assert_eq!(lux_b.core[1].id, 4628); // Horizon Focus
+
+    let swain = index(50).unwrap();
+    let swain_b = base_draft.recommend_build(true, Role::Support, swain, None);
+    assert_eq!(swain_b.archetype, BuildArchetype::ApSupport);
+    assert_eq!(swain_b.support_item.unwrap().id, 3871);
+    assert_eq!(swain_b.core[0].id, 3116); // Rylai's
+
+    // 5. Bloodsong (3877) on Pyke and Senna Primary; Enchanter Senna switches to Dream Maker
+    let pyke = index(555).unwrap();
+    let pyke_b = base_draft.recommend_build(true, Role::Support, pyke, None);
+    assert_eq!(pyke_b.support_item.unwrap().id, 3877);
+    assert_eq!(pyke_b.boots.id, 3009); // Swifties
+
+    let senna = index(235).unwrap();
+    let senna_ad = base_draft.recommend_build(true, Role::Support, senna, None);
+    assert_eq!(senna_ad.support_item.unwrap().id, 3877);
+    let senna_enc = base_draft.recommend_build_variant(
+        true,
+        Role::Support,
+        senna,
+        BuildVariant::Alternate,
+        None,
+    );
+    assert_eq!(senna_enc.archetype, BuildArchetype::Enchanter);
+    assert_eq!(senna_enc.support_item.unwrap().id, 3870);
+    assert_eq!(senna_enc.core[0].id, 6620); // Echoes of Helia
+    assert_eq!(senna_enc.core[1].id, 6617); // Moonstone Renewer
+
+    // 6. Bard Swifties + DMP + Locket; Yuumi never takes Flash; Shen Support uses TankSupport
+    let bard = index(432).unwrap();
+    let bard_b = base_draft.recommend_build(true, Role::Support, bard, None);
+    assert_eq!(bard_b.boots.id, 3009);
+    assert_eq!(bard_b.core[0].id, 3742); // Dead Man's Plate
+    assert_eq!(bard_b.core[1].id, 3190); // Locket
+
+    let yuumi = index(350).unwrap();
+    let yuumi_b = base_draft.recommend_build(true, Role::Support, yuumi, None);
+    assert!(!yuumi_b.summoners.contains(&SummonerSpell::Flash));
+    assert_eq!(yuumi_b.support_item.unwrap().id, 3870);
+
+    let shen = index(98).unwrap();
+    let shen_b = base_draft.recommend_build(true, Role::Support, shen, None);
+    assert_eq!(shen_b.archetype, BuildArchetype::TankSupport);
+    assert_eq!(shen_b.core[0].id, 3190);
+    assert_eq!(shen_b.core[1].id, 3109);
+
+    // 7. Ardent vs Staff of Flowing Water adapts to allied carry type on Sona (low CC)
+    let sona = index(37).unwrap();
+    let mut ap_ally_draft = low_cc.clone();
+    assert!(ap_ally_draft.set_pick(Role::Bottom.slot(true), index(115))); // Ziggs (AP bot)
+    assert!(ap_ally_draft.set_pick(Role::Mid.slot(true), index(134))); // Syndra (AP mid)
+    let sona_staff = ap_ally_draft.recommend_build(true, Role::Support, sona, None);
+    assert!(
+        sona_staff
+            .situational
+            .iter()
+            .any(|i| i.id == 6616 && matches!(i.reason, BuildReason::SupportStaffSynergy(_))),
+        "Expected Staff of Flowing Water on Sona with Syndra + Ezreal, got {:?}",
+        sona_staff.situational
+    );
+    let mut hyper_ally_draft = low_cc.clone();
+    hyper_ally_draft.set_pick(Role::Bottom.slot(true), Some(jinx));
+    let sona_ardent = hyper_ally_draft.recommend_build(true, Role::Support, sona, None);
+    assert!(
+        sona_ardent
+            .situational
+            .iter()
+            .any(|i| i.id == 3504 && matches!(i.reason, BuildReason::SupportArdentSynergy(_))),
+        "Expected Ardent Censer on Sona with Jinx, got {:?}",
+        sona_ardent.situational
+    );
+
+    // 8. Mikael's Blessing on Enchanter vs heavy reducible CC (Ashe + Leona + Lissandra)
+    let mut cc_draft = build_enemy_draft([516, 113, 127, 22, 89]); // Ornn, Sejuani, Lissandra, Ashe, Leona
+    cc_draft.set_pick(Role::Bottom.slot(true), Some(jinx));
+    let milio = index(902).unwrap();
+    let milio_b = cc_draft.recommend_build(true, Role::Support, milio, None);
+    assert!(
+        milio_b
+            .situational
+            .iter()
+            .any(|i| i.id == 3222 && matches!(i.reason, BuildReason::SupportMikaelsVsCc(_))),
+        "Expected Mikael's Blessing vs heavy reducible CC, got {:?}",
+        milio_b.situational
+    );
 }

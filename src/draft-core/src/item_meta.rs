@@ -353,7 +353,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         3118,
         0,
         IT_AP | IT_MANA,
-        ARCH_AP_BURST | ARCH_AP_BURN | ARCH_AP_ASSASSIN,
+        ARCH_AP_BURST | ARCH_AP_BURN | ARCH_AP_ASSASSIN | ARCH_AP_SUP,
         48,
     ), // Malignance
     im(
@@ -414,7 +414,13 @@ pub const ITEM_META: &[ItemMeta] = &[
         ARCH_AP_BURN | ARCH_AP_BRUISER | ARCH_AP_SUP,
         44,
     ), // Rylai's Crystal Scepter
-    im(3089, 0, IT_AP | IT_CAPSTONE, ALL_AP_CARRY, 56),    // Rabadon's Deathcap
+    im(
+        3089,
+        0,
+        IT_AP | IT_CAPSTONE,
+        ARCH_AP_BURST | ARCH_AP_BURN | ARCH_AP_ASSASSIN,
+        56,
+    ), // Rabadon's Deathcap
     im(3135, GRP_MAGIC_PEN, IT_AP | IT_MAGIC_PEN, ALL_AP_CARRY, 46), // Void Staff
     im(
         3137,
@@ -451,7 +457,13 @@ pub const ITEM_META: &[ItemMeta] = &[
         ALL_AP | ARCH_ENCHANTER,
         32,
     ), // Morellonomicon
-    im(3152, 0, IT_AP | IT_HP, ARCH_AP_ASSASSIN | ARCH_AP_BURST, 45), // Hextech Rocketbelt
+    im(
+        3152,
+        0,
+        IT_AP | IT_HP,
+        ARCH_AP_ASSASSIN | ARCH_AP_BURST | ARCH_AP_SUP,
+        45,
+    ), // Hextech Rocketbelt
     // --- Tank & Support ---
     im(3068, GRP_IMMOLATE, IT_HP | IT_ARMOR, ARCH_TANK, 50), // Sunfire Aegis
     im(

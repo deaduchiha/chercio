@@ -20,10 +20,10 @@ use crate::{
     updater::{self, CURRENT_VERSION, RELEASES_PAGE_URL, UpdateStatus},
 };
 use draft_core::{
-    BanReason, BuildReason, BuildSlotKind, BuildVariant, CHAMPIONS, CompArchetype, CompWarning,
-    DRAFT_FILTERS, DamageKind, DraftFilter, DraftReason, DraftRisk, EnemyFocus, GamePhase,
-    MatchupThreat, ROLES, Role, RunePageReason, SummonerSpell, champion_profile, item_info,
-    rune_info, rune_tree_info,
+    BanReason, BuildReason, BuildSlotKind, BuildVariant, CHAMPIONS, CompArchetype, CompMatchupEdge,
+    CompWarning, DRAFT_FILTERS, DamageKind, DraftFilter, DraftReason, DraftRisk, EnemyFocus,
+    GamePhase, LaneEdge, MatchupThreat, ROLES, Role, RunePageReason, SummonerSpell,
+    champion_profile, item_info, rune_info, rune_tree_info,
 };
 use gpui::{prelude::*, *};
 use strings::Label::{self, *};
@@ -41,13 +41,13 @@ pub struct Lab {
     settings: AppSettings,
     persist: bool,
     icons: RefCell<Vec<Option<Arc<RenderImage>>>>,
-    profile_icons: HashMap<u32, Arc<RenderImage>>,
+    profile_icons: HashMap<u32, Option<Arc<RenderImage>>>,
     loading_profile_icons: HashSet<u32>,
-    item_icons: RefCell<HashMap<u32, Arc<RenderImage>>>,
+    item_icons: RefCell<HashMap<u32, Option<Arc<RenderImage>>>>,
     loading_item_icons: HashSet<u32>,
-    rune_icons: RefCell<HashMap<u32, Arc<RenderImage>>>,
+    rune_icons: RefCell<HashMap<u32, Option<Arc<RenderImage>>>>,
     loading_rune_icons: HashSet<u32>,
-    spell_icons: RefCell<HashMap<u32, Arc<RenderImage>>>,
+    spell_icons: RefCell<HashMap<u32, Option<Arc<RenderImage>>>>,
     loading_spell_icons: HashSet<u32>,
     animate: bool,
     copied_draft: bool,
@@ -78,6 +78,8 @@ pub struct Lab {
     build_search_input: Entity<TextInput>,
     _build_search_subscription: Subscription,
     build_role_filter: Option<Role>,
+    font_slider_bounds: RefCell<Option<Bounds<Pixels>>>,
+    dragging_font_slider: bool,
     focus: FocusHandle,
     search_focus: FocusHandle,
 }
@@ -802,6 +804,8 @@ impl Lab {
             build_search_input,
             _build_search_subscription: build_search_subscription,
             build_role_filter: None,
+            font_slider_bounds: RefCell::new(None),
+            dragging_font_slider: false,
             icons: RefCell::new(portraits::empty()),
             profile_icons: HashMap::new(),
             loading_profile_icons: HashSet::new(),
@@ -846,6 +850,7 @@ impl Lab {
             this.start_lcu_polling(cx);
             this.check_for_updates(false, cx);
         }
+        window.set_rem_size(px(16.0 * (f32::from(this.settings.font_scale_pct) / 100.0)));
         this
     }
     #[cfg(feature = "preview")]
@@ -868,14 +873,20 @@ impl Lab {
         cx.notify();
     }
     #[cfg(feature = "preview")]
-    pub fn open_build_preview(&mut self, cx: &App) {
-        if let Some(first) = self.board.choices.first() {
-            self.board.apply(Action::InspectBuild(first.id));
+    pub fn open_build_preview(&mut self, support_slot: bool, cx: &App) {
+        if support_slot {
+            self.board.apply(Action::Select(Role::Support));
+        }
+        let preview_id = self.board.draft.picks()[self.board.target()]
+            .or_else(|| self.board.choices.first().map(|c| c.id));
+        if let Some(id) = preview_id {
+            self.board.apply(Action::InspectBuild(id));
         } else {
             self.board.apply(Action::SetRightTab(DraftRightTab::Build));
         }
         if let Some(build) = self.board.active_build.clone() {
             let ids: Vec<u32> = std::iter::once(build.starter)
+                .chain(build.support_item.iter().map(|s| s.id))
                 .chain(build.core.iter().map(|i| i.id))
                 .chain(std::iter::once(build.boots.id))
                 .chain(build.early_alerts.iter().map(|i| i.id))
@@ -896,7 +907,7 @@ impl Lab {
                     && let Ok(rendered) =
                         Image::from_bytes(ImageFormat::Png, bytes).to_image_data(cx.svg_renderer())
                 {
-                    self.item_icons.borrow_mut().insert(id, rendered);
+                    self.item_icons.borrow_mut().insert(id, Some(rendered));
                 }
             }
             let rids: Vec<u32> = build
@@ -922,7 +933,7 @@ impl Lab {
                     && let Ok(rendered) =
                         Image::from_bytes(ImageFormat::Png, bytes).to_image_data(cx.svg_renderer())
                 {
-                    self.rune_icons.borrow_mut().insert(rid, rendered);
+                    self.rune_icons.borrow_mut().insert(rid, Some(rendered));
                 }
             }
             for spell in build.summoners {
@@ -939,7 +950,7 @@ impl Lab {
                     && let Ok(rendered) =
                         Image::from_bytes(ImageFormat::Png, bytes).to_image_data(cx.svg_renderer())
                 {
-                    self.spell_icons.borrow_mut().insert(sid, rendered);
+                    self.spell_icons.borrow_mut().insert(sid, Some(rendered));
                 }
             }
         }
@@ -1021,11 +1032,41 @@ impl Lab {
     fn palette(&self) -> Palette {
         Palette::for_mode(self.board.theme)
     }
+    fn apply_rem_size(&self, w: &mut Window) {
+        let pct = cache::clamp_font_scale_pct(self.settings.font_scale_pct);
+        w.set_rem_size(px(16.0 * (f32::from(pct) / 100.0)));
+    }
+    fn set_font_scale_pct(&mut self, pct: u8, w: &mut Window, cx: &mut Context<Self>) {
+        let next = cache::clamp_font_scale_pct(pct);
+        if self.settings.font_scale_pct == next {
+            return;
+        }
+        self.settings.font_scale_pct = next;
+        self.apply_rem_size(w);
+        if self.persist {
+            cache::save_settings(&self.settings);
+        }
+        cx.notify();
+    }
+    fn set_font_scale_from_x(&mut self, mouse_x: Pixels, w: &mut Window, cx: &mut Context<Self>) {
+        let bounds_opt = *self.font_slider_bounds.borrow();
+        let Some(bounds) = bounds_opt else {
+            return;
+        };
+        let width = f32::from(bounds.size.width);
+        if width <= 1.0 {
+            return;
+        }
+        let ratio = ((f32::from(mouse_x - bounds.origin.x)) / width).clamp(0.0, 1.0);
+        let span = f32::from(cache::FONT_SCALE_MAX - cache::FONT_SCALE_MIN);
+        let raw = (f32::from(cache::FONT_SCALE_MIN) + ratio * span).round() as u8;
+        self.set_font_scale_pct(raw, w, cx);
+    }
     fn t(&self, label: Label) -> &'static str {
         label.get()
     }
     fn role(&self, role: Role) -> &'static str {
-        self.t([Top, Jungle, Mid, Bottom, Support][role as usize])
+        role_label_for(role).get()
     }
     fn tag_label(&self, id: usize) -> &'static str {
         match CHAMPIONS[id].tags[0] {
@@ -1049,11 +1090,14 @@ impl Lab {
             return;
         }
         self.lcu_polling = true;
+        let mut prev_status = self.lcu_status;
         let bg = cx.background_executor().clone();
         cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
             loop {
-                let (status, snap) = bg.spawn(async { lcu::poll_once() }).await;
-                let keep_going = this
+                let (status, snap, delay_ms) =
+                    bg.spawn(async move { lcu::poll_once(prev_status) }).await;
+                prev_status = status;
+                let alive = this
                     .update(cx, |lab, cx| {
                         let mut dirty = lab.lcu_status != status;
                         lab.lcu_status = status;
@@ -1075,14 +1119,11 @@ impl Lab {
                         if dirty {
                             cx.notify();
                         }
-                        status == LcuStatus::InChampSelect
                     })
-                    .unwrap_or(false);
-                // Keep polling continuously: faster in Champ Select for instant hover/pick response.
-                if this.read_with(cx, |_, _| ()).is_err() {
+                    .is_ok();
+                if !alive {
                     break;
                 }
-                let delay_ms = if keep_going { 600 } else { 1500 };
                 bg.timer(Duration::from_millis(delay_ms)).await;
             }
         })
@@ -1138,173 +1179,59 @@ impl Lab {
         }
     }
     fn warning_label(&self, warning: CompWarning) -> &'static str {
-        match warning {
-            CompWarning::HeavyAd => self.t(WarnHeavyAd),
-            CompWarning::HeavyAp => self.t(WarnHeavyAp),
-            CompWarning::NoFrontline => self.t(WarnNoFrontline),
-            CompWarning::NoEngage => self.t(WarnNoEngage),
-            CompWarning::LowCc => self.t(WarnLowCc),
-            CompWarning::LowWaveclear => self.t(WarnLowWaveclear),
-            CompWarning::NoPeel => self.t(WarnNoPeel),
-            CompWarning::WeakLate => self.t(WarnWeakLate),
-        }
+        warning_label_for(warning).get()
     }
     fn damage_label(&self, dmg: DamageKind) -> &'static str {
-        match dmg {
-            DamageKind::Physical => self.t(AdShort),
-            DamageKind::Magic => self.t(ApShort),
-            DamageKind::Hybrid => self.t(HybridShort),
-        }
+        damage_label_for(dmg).get()
     }
     fn reason_text(&self, reason: DraftReason) -> String {
-        match reason {
-            DraftReason::BalancesDamageAp => "Balances team with magic (AP) damage".to_owned(),
-            DraftReason::BalancesDamageAd => "Balances team with physical (AD) damage".to_owned(),
-            DraftReason::AddsFrontline => "Adds much-needed frontline durability".to_owned(),
-            DraftReason::AddsHardEngage => "Adds reliable engage to start fights".to_owned(),
-            DraftReason::AddsPeelDisengage => {
-                "Adds peel and disengage for your backline".to_owned()
-            }
-            DraftReason::AddsWaveclear => "Improves waveclear for holding lanes & siege".to_owned(),
-            DraftReason::AddsHardCc => "Adds hard crowd control for picks & teamfights".to_owned(),
-            DraftReason::CountersEnemyTank(id) => {
-                format!("Shreds enemy {} frontline", self.name(Some(id)))
-            }
-            DraftReason::CountersEnemyDive(id) => {
-                format!("Punishes enemy {} dive threat", self.name(Some(id)))
-            }
-            DraftReason::CountersEnemyPoke(id) => {
-                format!("Answers enemy {} poke range", self.name(Some(id)))
-            }
-            DraftReason::CountersEnemyMobility(id) => {
-                format!("Locks down enemy {} mobility", self.name(Some(id)))
-            }
-            DraftReason::HardCountersLane(id) => {
-                format!("Hard-counters {} in lane", self.name(Some(id)))
-            }
-            DraftReason::KitCountersEnemy(id) => {
-                format!("Kit shuts down {}", self.name(Some(id)))
-            }
-            DraftReason::StealsGameUlt(id) => {
-                format!("Steals game-changing {} ultimate", self.name(Some(id)))
-            }
-            DraftReason::StacksResistanceIntoComp => {
-                "Counters heavy enemy damage profile".to_owned()
-            }
-            DraftReason::CountersEnemyComp => "Strong macro counter to enemy comp".to_owned(),
-            DraftReason::AddsSplitPushPressure => {
-                "Adds sidelane pressure vs enemy engage".to_owned()
-            }
-            DraftReason::MidJungleSynergy(id) => {
-                format!("Strong Mid-Jungle 2v2 with {}", self.name(Some(id)))
-            }
-            DraftReason::StrongMidJungleTempo(id) => {
-                format!("Push-and-roam tempo with {}", self.name(Some(id)))
-            }
-            DraftReason::BotLaneSynergy(id) => {
-                format!("Strong 2v2 bot lane with {}", self.name(Some(id)))
-            }
-            DraftReason::SupportTriangleAdvantage(id) => {
-                format!("Wins support triangle vs {}", self.name(Some(id)))
-            }
-            DraftReason::PunishesEnemyJungleTempo(id) => {
-                format!("Invades & punishes {} early", self.name(Some(id)))
-            }
-            DraftReason::AnswersEnemyHealing(id) => {
-                format!("Controls enemy {} sustain", self.name(Some(id)))
-            }
-            DraftReason::SynergizesWithEnchanter(id) => {
-                format!("Hypercarry scaling with ally {}", self.name(Some(id)))
-            }
-            DraftReason::EnablesAllyCarry(id) => {
-                format!("Protects and enables ally {}", self.name(Some(id)))
-            }
-            DraftReason::SynergizesWithKnockup(id) => {
-                format!("Strong knockup combo with ally {}", self.name(Some(id)))
-            }
-            DraftReason::SynergizesWithDive(id) => {
-                format!("Follows up ally {} dive pressure", self.name(Some(id)))
-            }
-            DraftReason::SynergizesWithWombo(id) => {
-                format!("AoE wombo combo with ally {}", self.name(Some(id)))
-            }
-            DraftReason::IconicDuo(id) => {
-                format!("Proven duo synergy with ally {}", self.name(Some(id)))
-            }
-            DraftReason::SafeBlindPick => "Safe blind pick before seeing lane counter".to_owned(),
-            DraftReason::FlexPickValue => "Multi-role flex pick hides lane".to_owned(),
-            DraftReason::ReliableWeakside => {
-                "Low-economy weakside anchor for your carry".to_owned()
-            }
-            DraftReason::MatchesTempoCurve => "Matches your team's power-spike timing".to_owned(),
-            DraftReason::StrongScaling => "Adds late-game teamfight scaling".to_owned(),
-            DraftReason::MatchesLaneMeta => "Solid, well-rounded pick for this role".to_owned(),
-        }
+        format_reason_text(reason)
     }
     fn risk_text(&self, risk: DraftRisk) -> String {
-        match risk {
-            DraftRisk::StacksPhysicalDamage => {
-                "Pushes team even heavier into physical (AD) damage".to_owned()
-            }
-            DraftRisk::StacksMagicDamage => {
-                "Pushes team even heavier into magic (AP) damage".to_owned()
-            }
-            DraftRisk::NoTeamFrontline => "Team still lacks a durable frontline tank".to_owned(),
-            DraftRisk::OutrangedInLane(id) => {
-                format!("Outranged in lane by {}", self.name(Some(id)))
-            }
-            DraftRisk::CounteredInLane(id) => {
-                format!("Hard-countered by enemy {}", self.name(Some(id)))
-            }
-            DraftRisk::VulnerableToDive(id) => {
-                format!("Vulnerable to enemy {} dive", self.name(Some(id)))
-            }
-            DraftRisk::PassiveMidJungle(id) => {
-                format!("Double-passive Mid-JG with {}", self.name(Some(id)))
-            }
-            DraftRisk::ResourceConflict => "Competes for resources with ally carry".to_owned(),
-            DraftRisk::TempoMismatch => "Clashes with team's power-spike window".to_owned(),
-            DraftRisk::LowTeamWaveclear => "Leaves team light on safe waveclear".to_owned(),
-            DraftRisk::NicheRolePick => "Lower play-rate pick in this role".to_owned(),
-        }
+        format_risk_text(risk)
     }
     fn reason_tag(&self, reason: DraftReason) -> Label {
-        match reason {
-            DraftReason::CountersEnemyTank(_)
-            | DraftReason::CountersEnemyDive(_)
-            | DraftReason::CountersEnemyPoke(_)
-            | DraftReason::CountersEnemyMobility(_)
-            | DraftReason::HardCountersLane(_)
-            | DraftReason::KitCountersEnemy(_)
-            | DraftReason::StealsGameUlt(_)
-            | DraftReason::StacksResistanceIntoComp
-            | DraftReason::SupportTriangleAdvantage(_)
-            | DraftReason::PunishesEnemyJungleTempo(_)
-            | DraftReason::AnswersEnemyHealing(_)
-            | DraftReason::CountersEnemyComp => TagCounter,
-            DraftReason::IconicDuo(_) => TagDuo,
-            DraftReason::SynergizesWithEnchanter(_)
-            | DraftReason::EnablesAllyCarry(_)
-            | DraftReason::SynergizesWithKnockup(_)
-            | DraftReason::SynergizesWithDive(_)
-            | DraftReason::SynergizesWithWombo(_)
-            | DraftReason::MidJungleSynergy(_)
-            | DraftReason::StrongMidJungleTempo(_)
-            | DraftReason::BotLaneSynergy(_) => TagSynergy,
-            DraftReason::BalancesDamageAp
-            | DraftReason::BalancesDamageAd
-            | DraftReason::AddsFrontline
-            | DraftReason::AddsHardEngage
-            | DraftReason::AddsPeelDisengage
-            | DraftReason::AddsWaveclear
-            | DraftReason::AddsHardCc
-            | DraftReason::AddsSplitPushPressure
-            | DraftReason::ReliableWeakside
-            | DraftReason::MatchesTempoCurve
-            | DraftReason::StrongScaling => TagComp,
-            DraftReason::SafeBlindPick
-            | DraftReason::FlexPickValue
-            | DraftReason::MatchesLaneMeta => TagMeta,
+        reason_tag_label(reason)
+    }
+    fn champ_tooltip_builder(
+        &self,
+        blue: bool,
+        role: Role,
+        champ_id: usize,
+        note: Option<&'static str>,
+    ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+        let draft = self.board.draft.clone();
+        let bans = self.board.ban_mask();
+        let palette = self.palette();
+        move |_window: &mut Window, cx: &mut App| {
+            let pick = draft
+                .evaluate_pick(blue, role, champ_id, &bans, None)
+                .unwrap_or_else(|| draft_core::DraftPick {
+                    id: champ_id,
+                    fit_score: 50,
+                    breakdown: draft_core::ScoreBreakdown {
+                        comp: 50,
+                        counter: 50,
+                        synergy: 50,
+                        viability: 50,
+                    },
+                    share: CHAMPIONS[champ_id].rates[role as usize],
+                    observed: 0,
+                    damage: champion_profile(champ_id).damage_kind(),
+                    reasons: Vec::new(),
+                    risks: Vec::new(),
+                });
+            let delta = draft.preview_pick(blue, role, champ_id);
+            cx.new(|_| ChampTooltipView {
+                palette,
+                blue,
+                role,
+                champ_id,
+                pick,
+                delta,
+                note,
+            })
+            .into()
         }
     }
     fn ban_reason_short(&self, reason: BanReason) -> String {
@@ -1315,6 +1242,9 @@ impl Lab {
             BanReason::ThreatensYourCarry(id) => format!("Threatens {}", self.name(Some(id))),
             BanReason::ShutsDownYourDive(id) => format!("Stops {} dive", self.name(Some(id))),
             BanReason::HighMetaThreat => "High meta priority".to_owned(),
+            BanReason::TargetsEnemyOpenRole(id) => {
+                format!("Open-role counter to {}", self.name(Some(id)))
+            }
         }
     }
     fn gameplan_text(&self) -> Option<String> {
@@ -1896,6 +1826,9 @@ impl Lab {
             let is_my_filled = pick.is_some() && is_my_slot;
             let mut slot = self
                 .button(("slot", i), Action::Open(i), cx)
+                .when_some(display_champ, |d, id| {
+                    d.tooltip(self.champ_tooltip_builder(is_blue, role, id, None))
+                })
                 .aria_label(format!(
                     "{} {} {}",
                     self.t(label),
@@ -1960,7 +1893,7 @@ impl Lab {
                         .px(px(4.))
                         .py(px(1.))
                         .rounded_sm()
-                        .text_size(px(10.))
+                        .text_size(rems(10. / 16.))
                         .font_weight(FontWeight::MEDIUM)
                         .bg(rgb(if is_ap { p.blue_soft } else { p.accent_soft }))
                         .text_color(rgb(if is_ap { p.blue } else { p.muted }))
@@ -2000,7 +1933,7 @@ impl Lab {
                                             .py(px(1.))
                                             .rounded_sm()
                                             .bg(rgb(p.accent_soft))
-                                            .text_size(px(10.))
+                                            .text_size(rems(10. / 16.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(rgb(p.accent))
                                             .child(self.t(HoveringBadge)),
@@ -2013,7 +1946,7 @@ impl Lab {
                                             .py(px(1.))
                                             .rounded_sm()
                                             .bg(rgb(p.accent_fill))
-                                            .text_size(px(10.))
+                                            .text_size(rems(10. / 16.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(rgb(p.accent_text))
                                             .child(self.t(YouSlotBadge)),
@@ -2619,23 +2552,115 @@ impl Lab {
             })
             .child(warnings_row)
             .when_some(self.gameplan_text(), |d, plan| {
-                d.child(
-                    row()
-                        .gap_2()
-                        .px(px(10.))
-                        .py(px(6.))
-                        .rounded_md()
-                        .bg(rgb(p.accent_soft))
-                        .child(dot(p.accent, 5.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_xs()
-                                .text_color(rgb(p.text))
-                                .child(format!("{}: {plan}", self.t(GameplanTitle))),
-                        ),
-                )
+                let outlook = self.board.outlook.as_ref();
+                let mut box_col = column()
+                    .gap(px(5.))
+                    .px(px(10.))
+                    .py(px(6.))
+                    .rounded_md()
+                    .bg(rgb(p.accent_soft));
+
+                let mut top_row = row().gap(px(7.)).items_center();
+                if let Some(ol) = outlook {
+                    let (edge_lbl, edge_fg, edge_bg) = match ol.comp_edge {
+                        CompMatchupEdge::Favorable => (CompEdgeAhead, p.blue, p.blue_soft),
+                        CompMatchupEdge::Even => (CompEdgeEven, p.muted, p.surface),
+                        CompMatchupEdge::Unfavorable => (CompEdgeBehind, p.red, p.red_soft),
+                    };
+                    top_row = top_row.child(
+                        div()
+                            .flex_none()
+                            .px(px(6.))
+                            .py(px(1.))
+                            .rounded_sm()
+                            .bg(rgb(edge_bg))
+                            .text_size(rems(10. / 16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(edge_fg))
+                            .child(self.t(edge_lbl)),
+                    );
+                } else {
+                    top_row = top_row.child(dot(p.accent, 5.));
+                }
+                top_row = top_row.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_xs()
+                        .text_color(rgb(p.text))
+                        .child(format!("{}: {plan}", self.t(GameplanTitle))),
+                );
+                box_col = box_col.child(top_row);
+
+                if let Some(ol) = outlook {
+                    let lanes = [
+                        ("Top", ol.top_prio),
+                        ("JG", ol.jg_tempo),
+                        ("Mid", ol.mid_prio),
+                        ("Bot", ol.bot_prio),
+                    ];
+                    let has_lanes = lanes.iter().any(|(_, e)| *e != LaneEdge::Unmatched);
+                    if has_lanes || !ol.open_threats.is_empty() {
+                        let mut meta = row().flex_wrap().gap(px(6.)).items_center();
+                        if has_lanes {
+                            meta = meta.child(
+                                div()
+                                    .text_size(rems(10. / 16.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.muted))
+                                    .child(self.t(LanePrioTitle)),
+                            );
+                            for (lbl, edge) in lanes {
+                                if edge == LaneEdge::Unmatched {
+                                    continue;
+                                }
+                                let (sym, fg) = match edge {
+                                    LaneEdge::Ahead => ("↑", p.blue),
+                                    LaneEdge::Even => ("=", p.muted),
+                                    LaneEdge::Behind => ("↓", p.red),
+                                    LaneEdge::Unmatched => continue,
+                                };
+                                meta = meta.child(
+                                    row()
+                                        .gap(px(3.))
+                                        .px(px(5.))
+                                        .py(px(1.))
+                                        .rounded_sm()
+                                        .bg(rgb(p.surface))
+                                        .text_size(rems(10. / 16.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(div().text_color(rgb(p.muted)).child(lbl))
+                                        .child(div().text_color(rgb(fg)).child(sym)),
+                                );
+                            }
+                        }
+                        if !ol.open_threats.is_empty() {
+                            meta = meta.child(
+                                div()
+                                    .ml(px(4.))
+                                    .text_size(rems(10. / 16.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.muted))
+                                    .child(format!("{}:", self.t(WatchOpenPicks))),
+                            );
+                            for &tid in &ol.open_threats {
+                                meta = meta.child(
+                                    div()
+                                        .px(px(5.))
+                                        .py(px(1.))
+                                        .rounded_sm()
+                                        .bg(rgb(p.red_soft))
+                                        .text_size(rems(10. / 16.))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(rgb(p.red))
+                                        .child(champ_name_for(tid)),
+                                );
+                            }
+                        }
+                        box_col = box_col.child(meta);
+                    }
+                }
+                d.child(box_col)
             })
     }
     fn draft_command_bar(&self, compact: bool, cx: &mut Context<Self>) -> Div {
@@ -3162,7 +3187,7 @@ impl Lab {
                         .bg(rgb(p.accent_soft))
                         .border_1()
                         .border_color(rgb(p.accent_border))
-                        .text_size(px(10.))
+                        .text_size(rems(10. / 16.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(p.accent))
                         .child(num),
@@ -3246,7 +3271,7 @@ impl Lab {
                         .child(kbd("B", p))
                         .child(
                             div()
-                                .text_size(px(10.))
+                                .text_size(rems(10. / 16.))
                                 .text_color(rgb(p.muted))
                                 .child("shortcuts"),
                         ),
@@ -3297,8 +3322,10 @@ impl Lab {
                     && let Ok(rendered) =
                         Image::from_bytes(ImageFormat::Png, png).to_image_data(cx.svg_renderer())
                 {
-                    lab.item_icons.borrow_mut().insert(item_id, rendered);
+                    lab.item_icons.borrow_mut().insert(item_id, Some(rendered));
                     cx.notify();
+                } else {
+                    lab.item_icons.borrow_mut().insert(item_id, None);
                 }
             });
         })
@@ -3337,8 +3364,10 @@ impl Lab {
                     && let Ok(rendered) =
                         Image::from_bytes(ImageFormat::Png, png).to_image_data(cx.svg_renderer())
                 {
-                    lab.rune_icons.borrow_mut().insert(rune_id, rendered);
+                    lab.rune_icons.borrow_mut().insert(rune_id, Some(rendered));
                     cx.notify();
+                } else {
+                    lab.rune_icons.borrow_mut().insert(rune_id, None);
                 }
             });
         })
@@ -3373,8 +3402,12 @@ impl Lab {
                     && let Ok(rendered) =
                         Image::from_bytes(ImageFormat::Png, png).to_image_data(cx.svg_renderer())
                 {
-                    lab.spell_icons.borrow_mut().insert(spell_id, rendered);
+                    lab.spell_icons
+                        .borrow_mut()
+                        .insert(spell_id, Some(rendered));
                     cx.notify();
+                } else {
+                    lab.spell_icons.borrow_mut().insert(spell_id, None);
                 }
             });
         })
@@ -3406,17 +3439,7 @@ impl Lab {
             .text_color(rgb(0xffffff))
             .child(key_badge);
         let cached = self.spell_icons.borrow().get(&spell_id).cloned();
-        let img_opt = cached.or_else(|| {
-            let png = cache::load_spell_icon(spell_id)?;
-            let rendered = Image::from_bytes(ImageFormat::Png, png)
-                .to_image_data(cx.svg_renderer())
-                .ok()?;
-            self.spell_icons
-                .borrow_mut()
-                .insert(spell_id, rendered.clone());
-            Some(rendered)
-        });
-        if let Some(rendered) = img_opt {
+        if let Some(Some(rendered)) = cached {
             return div()
                 .relative()
                 .size(px(edge))
@@ -3432,7 +3455,7 @@ impl Lab {
                 )
                 .child(badge);
         }
-        if !self.loading_spell_icons.contains(&spell_id) {
+        if cached.is_none() && !self.loading_spell_icons.contains(&spell_id) {
             cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
                 let _ = this.update(cx, |lab, cx| {
                     lab.ensure_spell_icon(spell, cx);
@@ -3469,7 +3492,8 @@ impl Lab {
         } else {
             p.accent_soft
         };
-        if let Some(rendered) = self.rune_icons.borrow().get(&rune_id).cloned() {
+        let cached = self.rune_icons.borrow().get(&rune_id).cloned();
+        if let Some(Some(rendered)) = cached {
             return div()
                 .size(px(edge))
                 .flex_none()
@@ -3485,29 +3509,7 @@ impl Lab {
                 .overflow_hidden()
                 .child(img(rendered).size_full());
         }
-        if let Some(png) = cache::load_rune_icon(rune_id)
-            && let Ok(rendered) =
-                Image::from_bytes(ImageFormat::Png, png).to_image_data(cx.svg_renderer())
-        {
-            self.rune_icons
-                .borrow_mut()
-                .insert(rune_id, rendered.clone());
-            return div()
-                .size(px(edge))
-                .flex_none()
-                .rounded_full()
-                .bg(rgb(frame_bg))
-                .border_1()
-                .border_color(rgb(if is_keystone {
-                    p.accent_border
-                } else {
-                    p.border
-                }))
-                .p(px(if is_keystone { 2. } else { 1. }))
-                .overflow_hidden()
-                .child(img(rendered).size_full());
-        }
-        if !self.loading_rune_icons.contains(&rune_id) {
+        if cached.is_none() && !self.loading_rune_icons.contains(&rune_id) {
             let id = rune_id;
             cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
                 let _ = this.update(cx, |lab, cx| {
@@ -3532,7 +3534,8 @@ impl Lab {
     }
     fn item_tile(&self, item_id: u32, edge: f32, cx: &mut Context<Self>) -> Div {
         let p = self.palette();
-        if let Some(rendered) = self.item_icons.borrow().get(&item_id).cloned() {
+        let cached = self.item_icons.borrow().get(&item_id).cloned();
+        if let Some(Some(rendered)) = cached {
             return div()
                 .size(px(edge))
                 .flex_none()
@@ -3542,23 +3545,7 @@ impl Lab {
                 .border_color(rgb(p.border))
                 .child(img(rendered).size_full());
         }
-        if let Some(png) = cache::load_item_icon(item_id)
-            && let Ok(rendered) =
-                Image::from_bytes(ImageFormat::Png, png).to_image_data(cx.svg_renderer())
-        {
-            self.item_icons
-                .borrow_mut()
-                .insert(item_id, rendered.clone());
-            return div()
-                .size(px(edge))
-                .flex_none()
-                .rounded_md()
-                .overflow_hidden()
-                .border_1()
-                .border_color(rgb(p.border))
-                .child(img(rendered).size_full());
-        }
-        if !self.loading_item_icons.contains(&item_id) {
+        if cached.is_none() && !self.loading_item_icons.contains(&item_id) {
             let id = item_id;
             cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
                 let _ = this.update(cx, |lab, cx| {
@@ -3586,7 +3573,7 @@ impl Lab {
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(11.))
+            .text_size(rems(11. / 16.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(p.muted))
             .child(initials)
@@ -3663,12 +3650,49 @@ impl Lab {
             }
             BuildReason::SoloFrontlineDefense => "Frontline durability for team comp".to_owned(),
             BuildReason::TeamArmorShred => "Shreds armor for allied AD damage".to_owned(),
+            BuildReason::SupportQuestCelestial(Some(id)) => {
+                format!("Damage reduction vs {} burst/engage", self.name(Some(id)))
+            }
+            BuildReason::SupportQuestCelestial(None) => {
+                "Damage reduction & slow on engage".to_owned()
+            }
+            BuildReason::SupportQuestDreamMaker(Some(id)) => {
+                format!("Bubble shield & damage amp for {}", self.name(Some(id)))
+            }
+            BuildReason::SupportQuestDreamMaker(None) => {
+                "Bubble shield & damage amp for allies".to_owned()
+            }
+            BuildReason::SupportQuestZazZak => "Bonus %HP poke proc on ability hits".to_owned(),
+            BuildReason::SupportQuestSolstice(Some(id)) => {
+                format!("Heal & move speed burst with {}", self.name(Some(id)))
+            }
+            BuildReason::SupportQuestSolstice(None) => "Heal & move speed on immobilize".to_owned(),
+            BuildReason::SupportQuestBloodsong => "Spellblade damage amp on autos".to_owned(),
+            BuildReason::SupportArdentSynergy(id) => {
+                format!("Attack speed & on-hit buff for {}", self.name(Some(id)))
+            }
+            BuildReason::SupportStaffSynergy(id) => {
+                format!("Bonus AP & haste for {}", self.name(Some(id)))
+            }
+            BuildReason::SupportMikaelsVsCc(id) => {
+                format!("Cleanse {} CC off your carry", self.name(Some(id)))
+            }
+            BuildReason::SupportVowCarry(id) => {
+                format!("Redirects burst damage off {}", self.name(Some(id)))
+            }
+            BuildReason::SupportLocketVsBurst(id) => {
+                format!("Team shield vs {} burst/dive", self.name(Some(id)))
+            }
+            BuildReason::SupportRedemptionVsPoke(id) => {
+                format!("AoE heal recovery vs {} poke", self.name(Some(id)))
+            }
         }
     }
     fn build_kind_badge(&self, kind: BuildSlotKind) -> &'static str {
         match kind {
             BuildSlotKind::Core => "Core",
             BuildSlotKind::Boots => "Boots",
+            BuildSlotKind::SupportQuest => self.t(TagQuest),
             BuildSlotKind::EarlyAlert => "Alert",
             BuildSlotKind::AntiHeal => "Anti-Heal",
             BuildSlotKind::ArmorPen | BuildSlotKind::MagicPen => "% Pen",
@@ -4071,6 +4095,12 @@ impl Lab {
                             div().h(px(46.)).w_full().pb(px(4.)).child(
                                 row()
                                     .id(("bchamp-row", id))
+                                    .tooltip(this.champ_tooltip_builder(
+                                        this.board.blue,
+                                        primary_role,
+                                        id,
+                                        None,
+                                    ))
                                     .size_full()
                                     .px(px(8.))
                                     .gap(px(9.))
@@ -4140,7 +4170,7 @@ impl Lab {
                                                 } else {
                                                     p.red_soft
                                                 }))
-                                                .text_size(px(10.))
+                                                .text_size(rems(10. / 16.))
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(rgb(if is_blue {
                                                     p.blue
@@ -4449,7 +4479,7 @@ impl Lab {
             }));
         let (import_dot, import_status) = match self.lcu_status {
             LcuStatus::InChampSelect => (p.brand_spark, self.t(ImportClientReady)),
-            LcuStatus::ConnectedIdle => (p.accent, self.t(ImportClientReady)),
+            LcuStatus::ConnectedIdle | LcuStatus::InGame => (p.accent, self.t(ImportClientReady)),
             LcuStatus::WaitingForClient => (p.muted, self.t(ImportNeedClientMsg)),
         };
         let import_bar = row()
@@ -4477,7 +4507,7 @@ impl Lab {
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_size(rems(11. / 16.))
                             .text_color(rgb(p.muted))
                             .child(self.t(ImportScopeSummary)),
                     ),
@@ -4740,7 +4770,7 @@ impl Lab {
                             .py(px(2.))
                             .rounded_sm()
                             .bg(rgb(p.bg))
-                            .text_size(px(10.))
+                            .text_size(rems(10. / 16.))
                             .text_color(rgb(p.text))
                             .when(spark, |r| r.child(dot(p.brand_spark, 4.)))
                             .child(txt),
@@ -4811,7 +4841,7 @@ impl Lab {
                     .py(px(1.))
                     .rounded_sm()
                     .bg(rgb(p.accent_soft))
-                    .text_size(px(10.))
+                    .text_size(rems(10. / 16.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(p.text))
                     .when(spark, |d| d.child(dot(p.brand_spark, 4.)))
@@ -4824,7 +4854,7 @@ impl Lab {
                         .py(px(1.))
                         .rounded_sm()
                         .bg(rgb(p.elevated))
-                        .text_size(px(10.))
+                        .text_size(rems(10. / 16.))
                         .text_color(rgb(p.muted))
                         .child("Outranged"),
                 );
@@ -4836,7 +4866,7 @@ impl Lab {
                         .py(px(1.))
                         .rounded_sm()
                         .bg(rgb(p.elevated))
-                        .text_size(px(10.))
+                        .text_size(rems(10. / 16.))
                         .text_color(rgb(p.muted))
                         .child("Respect early"),
                 );
@@ -4893,15 +4923,25 @@ impl Lab {
         }
 
         // Visual 6-item build path strip + total gold
-        let mut path_ids = vec![build.core[0].id, build.core[1].id, build.boots.id];
+        let mut path_ids = Vec::with_capacity(6);
+        if let Some(sup) = build.support_item {
+            path_ids.push(sup.id);
+        }
+        path_ids.push(build.core[0].id);
+        path_ids.push(build.core[1].id);
+        path_ids.push(build.boots.id);
         for s in &build.situational {
             path_ids.push(s.id);
         }
         let mut path_strip = row().gap(px(4.)).items_center();
         for (idx, &iid) in path_ids.iter().enumerate() {
             if idx > 0 {
-                path_strip =
-                    path_strip.child(div().text_size(px(10.)).text_color(rgb(p.muted)).child("→"));
+                path_strip = path_strip.child(
+                    div()
+                        .text_size(rems(10. / 16.))
+                        .text_color(rgb(p.muted))
+                        .child("→"),
+                );
             }
             path_strip = path_strip.child(self.item_tile(iid, if compact { 30. } else { 36. }, cx));
         }
@@ -4932,7 +4972,7 @@ impl Lab {
                         .gap(px(1.))
                         .child(
                             div()
-                                .text_size(px(10.))
+                                .text_size(rems(10. / 16.))
                                 .text_color(rgb(p.muted))
                                 .child("Total cost"),
                         )
@@ -4989,7 +5029,7 @@ impl Lab {
                                                     .py(px(1.))
                                                     .rounded_sm()
                                                     .bg(rgb(p.accent_soft))
-                                                    .text_size(px(10.))
+                                                    .text_size(rems(10. / 16.))
                                                     .font_weight(FontWeight::MEDIUM)
                                                     .text_color(rgb(p.muted))
                                                     .child(tag),
@@ -5017,7 +5057,7 @@ impl Lab {
                                                     .py(px(1.))
                                                     .rounded_full()
                                                     .bg(rgb(p.accent_soft))
-                                                    .text_size(px(10.))
+                                                    .text_size(rems(10. / 16.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(rgb(p.text))
                                                     .child(format!("{sc}")),
@@ -5037,7 +5077,12 @@ impl Lab {
                                 .items_center()
                                 .when(highlight, |d| d.child(dot(p.brand_spark, 5.)))
                                 .when(
-                                    !matches!(kind, BuildSlotKind::Core | BuildSlotKind::Boots),
+                                    !matches!(
+                                        kind,
+                                        BuildSlotKind::Core
+                                            | BuildSlotKind::Boots
+                                            | BuildSlotKind::SupportQuest
+                                    ),
                                     |d| {
                                         d.child(
                                             div()
@@ -5045,7 +5090,7 @@ impl Lab {
                                                 .py(px(1.))
                                                 .rounded_sm()
                                                 .bg(rgb(p.accent_soft))
-                                                .text_size(px(10.))
+                                                .text_size(rems(10. / 16.))
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(rgb(p.muted))
                                                 .child(self.build_kind_badge(kind)),
@@ -5149,7 +5194,7 @@ impl Lab {
                 .py(px(2.))
                 .rounded_sm()
                 .bg(rgb(p.accent_soft))
-                .text_size(px(10.))
+                .text_size(rems(10. / 16.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(rgb(p.text))
                 .child(txt)
@@ -5160,7 +5205,7 @@ impl Lab {
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(px(10.))
+                        .text_size(rems(10. / 16.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(p.muted))
                         .child(self.t(RuneShardsTitle)),
@@ -5205,7 +5250,7 @@ impl Lab {
                                             .py(px(1.))
                                             .rounded_sm()
                                             .bg(rgb(p.accent_soft))
-                                            .text_size(px(10.))
+                                            .text_size(rems(10. / 16.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(rgb(p.text))
                                             .child(dot(p.brand_spark, 4.))
@@ -5278,6 +5323,32 @@ impl Lab {
                     sk.start[0], sk.start[1], sk.start[2]
                 ))),
         );
+
+        // 0b. Support Quest Upgrade (Season 16 Support slot 1)
+        if let Some(sup) = build.support_item {
+            root = root.child(
+                column()
+                    .gap_1()
+                    .child(
+                        row()
+                            .gap_1()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.muted))
+                            .child(dot(p.brand_spark, 5.))
+                            .child(self.t(BuildSupportQuestTitle)),
+                    )
+                    .child(item_card(
+                        Some("Quest"),
+                        sup.id,
+                        sup.kind,
+                        sup.reason,
+                        Some(sup.fit_score),
+                        true,
+                        cx,
+                    )),
+            );
+        }
 
         // 1. Core Items (1-2)
         root = root.child(
@@ -5378,14 +5449,19 @@ impl Lab {
             root = root.child(alerts_col);
         }
 
-        // 4. Situational Completed Items (3rd-5th)
+        // 4. Situational Completed Items (3rd-5th, or 3rd-4th for Support)
         const SLOT_TAGS: [&str; 3] = ["3rd", "4th", "5th"];
+        let sit_title = if build.support_item.is_some() {
+            self.t(BuildSupportSitTitle)
+        } else {
+            self.t(BuildSituationalTitle)
+        };
         let mut sit_col = column().gap_1().child(
             div()
                 .text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(rgb(p.muted))
-                .child(self.t(BuildSituationalTitle)),
+                .child(sit_title),
         );
         for (idx, item) in build.situational.iter().enumerate() {
             sit_col = sit_col.child(item_card(
@@ -5458,6 +5534,258 @@ impl Lab {
             );
         }
         list = list.child(filters);
+
+        // Live League Client hover analysis card (no reveal animation)
+        if let Some((hid, hpick, hdelta)) = &self.board.hover_eval {
+            let hid = *hid;
+            let hprof = champion_profile(hid);
+            let hname = self.name(Some(hid));
+            let dmg_str = format!("AD {}% / AP {}%", hprof.ad, hprof.ap);
+            let curve_str = format!(
+                "{}: E{} · M{} · L{}",
+                self.t(PowerCurve),
+                hprof.early,
+                hprof.mid,
+                hprof.late
+            );
+            let mut hover_card = column()
+                .p_3()
+                .gap(px(6.))
+                .rounded_lg()
+                .bg(rgb(p.elevated))
+                .border_1()
+                .border_color(rgb(p.accent_border))
+                .shadow_sm()
+                .child(
+                    row()
+                        .justify_between()
+                        .child(
+                            row()
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(10.))
+                                .child(self.portrait(hid, 38., cx))
+                                .child(
+                                    column()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .gap(px(2.))
+                                        .child(
+                                            row()
+                                                .gap(px(6.))
+                                                .child(
+                                                    div()
+                                                        .px(px(5.))
+                                                        .py(px(1.))
+                                                        .rounded_sm()
+                                                        .bg(rgb(p.accent_soft))
+                                                        .text_size(rems(10. / 16.))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(rgb(p.accent))
+                                                        .child(self.t(HoverCardTitle)),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_sm()
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(rgb(p.text))
+                                                        .text_ellipsis()
+                                                        .child(hname),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(rgb(p.muted))
+                                                .text_ellipsis()
+                                                .child(format!(
+                                                    "{} · {dmg_str} · {curve_str}",
+                                                    self.role(self.board.role)
+                                                )),
+                                        ),
+                                ),
+                        )
+                        .child(fit_ring(hpick.fit_score, 36., p.accent, p.border, p.text)),
+                )
+                .child(
+                    row()
+                        .gap(px(5.))
+                        .when(compact, |d| d.flex_wrap())
+                        .child(
+                            row()
+                                .flex_1()
+                                .min_w_0()
+                                .justify_between()
+                                .px(px(8.))
+                                .py(px(4.))
+                                .rounded_md()
+                                .bg(rgb(p.surface))
+                                .border_1()
+                                .border_color(rgb(p.border))
+                                .text_xs()
+                                .child(div().text_color(rgb(p.muted)).child(self.t(AxisComp)))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.text))
+                                        .child(format!("{}", hpick.breakdown.comp)),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .flex_1()
+                                .min_w_0()
+                                .justify_between()
+                                .px(px(8.))
+                                .py(px(4.))
+                                .rounded_md()
+                                .bg(rgb(p.surface))
+                                .border_1()
+                                .border_color(rgb(p.border))
+                                .text_xs()
+                                .child(div().text_color(rgb(p.muted)).child(self.t(AxisCounter)))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.text))
+                                        .child(format!("{}", hpick.breakdown.counter)),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .flex_1()
+                                .min_w_0()
+                                .justify_between()
+                                .px(px(8.))
+                                .py(px(4.))
+                                .rounded_md()
+                                .bg(rgb(p.surface))
+                                .border_1()
+                                .border_color(rgb(p.border))
+                                .text_xs()
+                                .child(div().text_color(rgb(p.muted)).child(self.t(AxisSynergy)))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.text))
+                                        .child(format!("{}", hpick.breakdown.synergy)),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .flex_1()
+                                .min_w_0()
+                                .justify_between()
+                                .px(px(8.))
+                                .py(px(4.))
+                                .rounded_md()
+                                .bg(rgb(p.surface))
+                                .border_1()
+                                .border_color(rgb(p.border))
+                                .text_xs()
+                                .child(div().text_color(rgb(p.muted)).child(self.t(AxisMeta)))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.text))
+                                        .child(format!("{}", hpick.breakdown.viability)),
+                                ),
+                        ),
+                );
+            let mut h_reasons = column().gap(px(3.));
+            for &reason in hpick.reasons.iter().take(3) {
+                let tag_lbl = self.reason_tag(reason);
+                h_reasons = h_reasons.child(
+                    row()
+                        .gap(px(6.))
+                        .items_center()
+                        .child(
+                            div()
+                                .w(px(50.))
+                                .flex_none()
+                                .flex()
+                                .justify_center()
+                                .py(px(1.))
+                                .rounded_sm()
+                                .bg(rgb(p.accent_soft))
+                                .text_size(rems(10. / 16.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(p.muted))
+                                .child(self.t(tag_lbl)),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_xs()
+                                .text_color(rgb(p.text))
+                                .text_ellipsis()
+                                .child(self.reason_text(reason)),
+                        ),
+                );
+            }
+            hover_card = hover_card.child(h_reasons);
+            if let Some(&risk) = hpick.risks.first() {
+                hover_card = hover_card.child(
+                    row()
+                        .gap(px(6.))
+                        .items_center()
+                        .px(px(8.))
+                        .py(px(4.))
+                        .rounded_md()
+                        .bg(rgb(p.surface))
+                        .border_1()
+                        .border_color(rgb(p.border))
+                        .child(dot(p.brand_spark, 5.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_xs()
+                                .text_color(rgb(p.text))
+                                .text_ellipsis()
+                                .child(self.risk_text(risk)),
+                        ),
+                );
+            }
+            let mut himpact = vec![
+                format!("AD {}→{}%", hdelta.ad_before, hdelta.ad_after),
+                format!("Late {}→{}", hdelta.late_before, hdelta.late_after),
+            ];
+            if let Some(&cleared) = hdelta.cleared_warnings.first() {
+                himpact.push(format!("Clears {}", self.warning_label(cleared)));
+            }
+            hover_card = hover_card.child(
+                row()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .px(px(8.))
+                            .py(px(4.))
+                            .rounded_md()
+                            .bg(rgb(p.accent_soft))
+                            .text_xs()
+                            .text_color(rgb(p.text))
+                            .text_ellipsis()
+                            .child(format!("{} · {}", self.t(CompImpact), himpact.join(" · "))),
+                    )
+                    .child(
+                        self.button("hover-open-build", Action::InspectBuild(hid), cx)
+                            .h(px(26.))
+                            .px(px(10.))
+                            .bg(rgb(p.accent_fill))
+                            .border_color(rgb(p.accent_fill))
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.accent_text))
+                            .child(self.t(BuildRunesBtn)),
+                    ),
+            );
+            list = list.child(hover_card);
+        }
 
         // Side-by-Side Pick Compare card when 2 candidates are selected
         if self.board.compare_ids.len() == 2 {
@@ -5644,6 +5972,14 @@ impl Lab {
 
             let head = self
                 .button(("card", i), Action::Expand(i), cx)
+                .when(!open, |d| {
+                    d.tooltip(self.champ_tooltip_builder(
+                        self.board.blue,
+                        self.board.role,
+                        pick.id,
+                        None,
+                    ))
+                })
                 .justify_between()
                 .rounded_lg()
                 .px_3()
@@ -5703,7 +6039,7 @@ impl Lab {
                                                     .py(px(1.))
                                                     .rounded_sm()
                                                     .bg(rgb(p.accent_soft))
-                                                    .text_size(px(10.))
+                                                    .text_size(rems(10. / 16.))
                                                     .font_weight(FontWeight::MEDIUM)
                                                     .text_color(rgb(p.accent))
                                                     .child(self.t(PoolBadge)),
@@ -5784,7 +6120,7 @@ impl Lab {
                                     .py(px(1.))
                                     .rounded_sm()
                                     .bg(rgb(p.accent_soft))
-                                    .text_size(px(10.))
+                                    .text_size(rems(10. / 16.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(p.muted))
                                     .child(self.t(tag_lbl)),
@@ -5840,7 +6176,7 @@ impl Lab {
                     .when(!compact, |d| {
                         d.child(
                             div()
-                                .text_size(px(10.))
+                                .text_size(rems(10. / 16.))
                                 .text_color(rgb(p.muted))
                                 .child(basis),
                         )
@@ -6260,7 +6596,7 @@ impl Lab {
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(10.))
+                                        .text_size(rems(10. / 16.))
                                         .text_color(rgb(p.muted))
                                         .child(reason_str),
                                 ),
@@ -6399,10 +6735,22 @@ impl Lab {
                 if is_first_hit && !compact {
                     child = child.child(kbd("↵", p));
                 }
+                let (tt_blue, tt_role, tt_note) = if is_ban {
+                    let primary_role = ROLES[CHAMPIONS[id]
+                        .rates
+                        .iter()
+                        .enumerate()
+                        .max_by_key(|&(_, r)| *r)
+                        .map_or(0, |(ri, _)| ri)];
+                    (!(slot < 5), primary_role, Some("Enemy threat if unbanned"))
+                } else {
+                    (slot < 5, ROLES[slot % 5], None)
+                };
                 if taken {
                     line = line.child(
                         row()
                             .id(("taken", id))
+                            .tooltip(self.champ_tooltip_builder(tt_blue, tt_role, id, tt_note))
                             .aria_label(format!("{}, {}", self.name(Some(id)), self.t(Taken)))
                             .flex_1()
                             .min_w_0()
@@ -6414,6 +6762,7 @@ impl Lab {
                 } else {
                     line = line.child(
                         self.button(("pick", id), Action::Pick(Some(id)), cx)
+                            .tooltip(self.champ_tooltip_builder(tt_blue, tt_role, id, tt_note))
                             .aria_label(format!(
                                 "{}, {}, {}",
                                 self.name(Some(id)),
@@ -6606,6 +6955,7 @@ impl Lab {
         let (lcu_dot, lcu_text_color, lcu_label) = match self.lcu_status {
             LcuStatus::InChampSelect => (p.brand_spark, p.text, self.t(LcuLive)),
             LcuStatus::ConnectedIdle => (p.accent, p.text, self.t(LcuConnected)),
+            LcuStatus::InGame => (p.accent, p.muted, self.t(LcuInGame)),
             LcuStatus::WaitingForClient => (p.muted, p.muted, self.t(LcuWaiting)),
         };
         let lcu_section = column()
@@ -6874,23 +7224,360 @@ impl Lab {
                 })
         };
 
+        let font_pct = cache::clamp_font_scale_pct(self.settings.font_scale_pct);
+        let font_ratio = f32::from(font_pct - cache::FONT_SCALE_MIN)
+            / f32::from(cache::FONT_SCALE_MAX - cache::FONT_SCALE_MIN);
+        let default_ratio = f32::from(cache::FONT_SCALE_DEFAULT - cache::FONT_SCALE_MIN)
+            / f32::from(cache::FONT_SCALE_MAX - cache::FONT_SCALE_MIN);
+        let is_default_font = font_pct == cache::FONT_SCALE_DEFAULT;
+        let at_min_font = font_pct <= cache::FONT_SCALE_MIN;
+        let at_max_font = font_pct >= cache::FONT_SCALE_MAX;
+        let zoom_hint = if cfg!(target_os = "macos") {
+            "⌘+/−"
+        } else {
+            "Ctrl+/−"
+        };
+        let font_slider_section = column()
+            .gap_2()
+            .child(
+                row()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.muted))
+                            .child(self.t(FontSizeTitle)),
+                    )
+                    .child(
+                        row()
+                            .gap(px(6.))
+                            .when(!is_default_font, |d| {
+                                d.child(
+                                    row()
+                                        .id("font-reset")
+                                        .tab_index(0)
+                                        .role(gpui::Role::Button)
+                                        .aria_label(self.t(FontSizeReset))
+                                        .px(px(6.))
+                                        .py(px(1.))
+                                        .rounded_sm()
+                                        .bg(rgb(p.surface))
+                                        .border_1()
+                                        .border_color(rgb(p.border))
+                                        .text_size(rems(10. / 16.))
+                                        .text_color(rgb(p.muted))
+                                        .cursor_pointer()
+                                        .hover(move |s| {
+                                            s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                                        })
+                                        .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                        .on_click(cx.listener(|this, _, w, cx| {
+                                            this.set_font_scale_pct(
+                                                cache::FONT_SCALE_DEFAULT,
+                                                w,
+                                                cx,
+                                            );
+                                        }))
+                                        .on_key_down(cx.listener(
+                                            |this, e: &KeyDownEvent, w, cx| {
+                                                if matches!(
+                                                    e.keystroke.key.as_str(),
+                                                    "enter" | "space"
+                                                ) {
+                                                    this.set_font_scale_pct(
+                                                        cache::FONT_SCALE_DEFAULT,
+                                                        w,
+                                                        cx,
+                                                    );
+                                                    cx.stop_propagation();
+                                                }
+                                            },
+                                        ))
+                                        .child(self.t(FontSizeReset)),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.))
+                                    .rounded_sm()
+                                    .bg(rgb(if is_default_font {
+                                        p.surface
+                                    } else {
+                                        p.accent_soft
+                                    }))
+                                    .border_1()
+                                    .border_color(rgb(if is_default_font {
+                                        p.border
+                                    } else {
+                                        p.accent_border
+                                    }))
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(if is_default_font {
+                                        p.text
+                                    } else {
+                                        p.accent
+                                    }))
+                                    .child(format!("{font_pct}%")),
+                            ),
+                    ),
+            )
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        row()
+                            .id("font-dec")
+                            .flex_none()
+                            .when(!at_min_font, |d| d.tab_index(0).cursor_pointer())
+                            .when(at_min_font, |d| d.tab_stop(false).opacity(0.4))
+                            .role(gpui::Role::Button)
+                            .aria_label(self.t(FontSizeDecAria))
+                            .size_7()
+                            .justify_center()
+                            .rounded_md()
+                            .bg(rgb(p.surface))
+                            .border_1()
+                            .border_color(rgb(p.border))
+                            .text_size(rems(11. / 16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .when(!at_min_font, |d| {
+                                d.hover(move |s| s.bg(rgb(p.surface_hover)))
+                                    .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                    .on_click(cx.listener(|this, _, w, cx| {
+                                        let next = this
+                                            .settings
+                                            .font_scale_pct
+                                            .saturating_sub(cache::FONT_SCALE_STEP);
+                                        this.set_font_scale_pct(next, w, cx);
+                                    }))
+                                    .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
+                                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                            let next = this
+                                                .settings
+                                                .font_scale_pct
+                                                .saturating_sub(cache::FONT_SCALE_STEP);
+                                            this.set_font_scale_pct(next, w, cx);
+                                            cx.stop_propagation();
+                                        }
+                                    }))
+                            })
+                            .child("A−"),
+                    )
+                    .child({
+                        let bounds_ref = self.font_slider_bounds.clone();
+                        div()
+                            .id("font-slider")
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(26.))
+                            .relative()
+                            .flex()
+                            .items_center()
+                            .tab_index(0)
+                            .role(gpui::Role::Slider)
+                            .aria_label(self.t(FontSizeTitle))
+                            .aria_value(format!("{font_pct}%"))
+                            .rounded_md()
+                            .cursor_pointer()
+                            .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(|this, e: &MouseDownEvent, w, cx| {
+                                    this.dragging_font_slider = true;
+                                    this.set_font_scale_from_x(e.position.x, w, cx);
+                                    cx.stop_propagation();
+                                }),
+                            )
+                            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, w, cx| {
+                                if !this.dragging_font_slider {
+                                    return;
+                                }
+                                if e.pressed_button == Some(MouseButton::Left) {
+                                    this.set_font_scale_from_x(e.position.x, w, cx);
+                                } else {
+                                    this.dragging_font_slider = false;
+                                }
+                            }))
+                            .on_mouse_up(
+                                MouseButton::Left,
+                                cx.listener(|this, _, _, _| {
+                                    this.dragging_font_slider = false;
+                                }),
+                            )
+                            .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
+                                match e.keystroke.key.as_str() {
+                                    "left" | "arrowleft" | "down" | "arrowdown" => {
+                                        let next = this
+                                            .settings
+                                            .font_scale_pct
+                                            .saturating_sub(cache::FONT_SCALE_STEP);
+                                        this.set_font_scale_pct(next, w, cx);
+                                        cx.stop_propagation();
+                                    }
+                                    "right" | "arrowright" | "up" | "arrowup" => {
+                                        let next = this
+                                            .settings
+                                            .font_scale_pct
+                                            .saturating_add(cache::FONT_SCALE_STEP);
+                                        this.set_font_scale_pct(next, w, cx);
+                                        cx.stop_propagation();
+                                    }
+                                    "home" => {
+                                        this.set_font_scale_pct(cache::FONT_SCALE_MIN, w, cx);
+                                        cx.stop_propagation();
+                                    }
+                                    "end" => {
+                                        this.set_font_scale_pct(cache::FONT_SCALE_MAX, w, cx);
+                                        cx.stop_propagation();
+                                    }
+                                    "0" => {
+                                        this.set_font_scale_pct(cache::FONT_SCALE_DEFAULT, w, cx);
+                                        cx.stop_propagation();
+                                    }
+                                    _ => (),
+                                }
+                            }))
+                            .child(
+                                // Lightweight zero-paint canvas solely to capture slider track bounds.
+                                canvas(
+                                    move |bounds, _, _| {
+                                        *bounds_ref.borrow_mut() = Some(bounds);
+                                    },
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                            // Background rail
+                            .child(
+                                div()
+                                    .w_full()
+                                    .h(px(5.))
+                                    .rounded_full()
+                                    .bg(rgb(p.border))
+                                    .overflow_hidden()
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(relative(font_ratio))
+                                            .rounded_full()
+                                            .bg(rgb(p.accent_fill)),
+                                    ),
+                            )
+                            // Default 100% tick notch
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(relative(default_ratio))
+                                    .top(px(7.))
+                                    .w(px(2.))
+                                    .h(px(12.))
+                                    .ml(px(-1.))
+                                    .rounded_full()
+                                    .bg(rgb(p.muted))
+                                    .opacity(0.45),
+                            )
+                            // Thumb
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(relative(font_ratio))
+                                    .top(px(5.))
+                                    .size(px(16.))
+                                    .ml(px(-8.))
+                                    .rounded_full()
+                                    .bg(rgb(p.elevated))
+                                    .border_2()
+                                    .border_color(rgb(p.accent_fill))
+                                    .shadow_sm(),
+                            )
+                    })
+                    .child(
+                        row()
+                            .id("font-inc")
+                            .flex_none()
+                            .when(!at_max_font, |d| d.tab_index(0).cursor_pointer())
+                            .when(at_max_font, |d| d.tab_stop(false).opacity(0.4))
+                            .role(gpui::Role::Button)
+                            .aria_label(self.t(FontSizeIncAria))
+                            .size_7()
+                            .justify_center()
+                            .rounded_md()
+                            .bg(rgb(p.surface))
+                            .border_1()
+                            .border_color(rgb(p.border))
+                            .text_size(rems(14. / 16.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .when(!at_max_font, |d| {
+                                d.hover(move |s| s.bg(rgb(p.surface_hover)))
+                                    .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                    .on_click(cx.listener(|this, _, w, cx| {
+                                        let next = this
+                                            .settings
+                                            .font_scale_pct
+                                            .saturating_add(cache::FONT_SCALE_STEP);
+                                        this.set_font_scale_pct(next, w, cx);
+                                    }))
+                                    .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
+                                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                            let next = this
+                                                .settings
+                                                .font_scale_pct
+                                                .saturating_add(cache::FONT_SCALE_STEP);
+                                            this.set_font_scale_pct(next, w, cx);
+                                            cx.stop_propagation();
+                                        }
+                                    }))
+                            })
+                            .child("A+"),
+                    ),
+            )
+            .child(
+                row()
+                    .justify_between()
+                    .text_size(rems(10. / 16.))
+                    .text_color(rgb(p.muted))
+                    .child(format!(
+                        "{} · {} · {}",
+                        self.t(FontSizeSmall),
+                        self.t(FontSizeDefault),
+                        self.t(FontSizeLarge)
+                    ))
+                    .child(zoom_hint),
+            );
+
+        let max_card_h =
+            (w.viewport_size().height - px(if compact { 64. } else { 78. })).max(px(260.));
         let card = column()
             .tab_group()
             .tab_stop(false)
             .absolute()
             .top(px(if compact { 50. } else { 58. }))
             .right(px(if compact { 12. } else { 20. }))
-            .w(px(if compact { 286. } else { 324. }))
+            .w(px(if compact { 292. } else { 332. }))
+            .max_h(max_card_h)
             .bg(rgb(p.elevated))
             .border_1()
             .border_color(rgb(p.border))
             .rounded_lg()
             .shadow_lg()
-            .when(compact, |d| d.p_3().gap_3())
+            .when(compact, |d| d.p_3().gap_2())
             .when(!compact, |d| d.p_4().gap_3())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| {
+                    this.dragging_font_slider = false;
+                }),
+            )
             .child(
                 row()
+                    .flex_none()
                     .justify_between()
                     .child(
                         row()
@@ -6937,95 +7624,114 @@ impl Lab {
                             ),
                     ),
             )
-            .child(div().h(px(1.)).bg(rgb(p.divider)))
+            .child(div().flex_none().h(px(1.)).bg(rgb(p.divider)))
             .child(
                 column()
-                    .gap_2()
+                    .id("settings-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap_3()
+                    .pr_1()
                     .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(p.muted))
-                            .child(self.t(Theme)),
-                    )
-                    .child(
-                        row()
-                            .p_1()
-                            .rounded_lg()
-                            .bg(rgb(p.surface))
-                            .border_1()
-                            .border_color(rgb(p.border))
-                            .gap_1()
-                            .child(self.segment_button(
-                                "theme-light",
-                                self.t(Light),
-                                self.board.theme == ThemeMode::Light,
-                                Action::SetTheme(ThemeMode::Light),
-                                cx,
-                            ))
-                            .child(self.segment_button(
-                                "theme-dark",
-                                self.t(Dark),
-                                self.board.theme == ThemeMode::Dark,
-                                Action::SetTheme(ThemeMode::Dark),
-                                cx,
-                            )),
-                    ),
-            )
-            .child(div().h(px(1.)).bg(rgb(p.divider)))
-            .child(lcu_section)
-            .child(div().h(px(1.)).bg(rgb(p.divider)))
-            .child(proxy_section)
-            .child(div().h(px(1.)).bg(rgb(p.divider)))
-            .child(updates_section)
-            .child(div().h(px(1.)).bg(rgb(p.divider)))
-            .child(
-                column()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(p.muted))
-                            .child(self.t(AboutHeading)),
-                    )
-                    .child(
-                        row()
-                            .justify_between()
+                        column()
                             .gap_2()
                             .child(
-                                row().gap_2().child(nikzad_mark(18., p.creator_mark)).child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(rgb(p.text))
-                                        .child(self.t(BuiltBy)),
-                                ),
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.muted))
+                                    .child(self.t(Theme)),
                             )
                             .child(
                                 row()
-                                    .id("creator-link")
-                                    .tab_index(0)
-                                    .role(gpui::Role::Button)
-                                    .aria_label(self.t(OpenWebsite))
-                                    .px_2()
-                                    .py_1()
-                                    .rounded_md()
+                                    .p_1()
+                                    .rounded_lg()
+                                    .bg(rgb(p.surface))
+                                    .border_1()
+                                    .border_color(rgb(p.border))
+                                    .gap_1()
+                                    .child(self.segment_button(
+                                        "theme-light",
+                                        self.t(Light),
+                                        self.board.theme == ThemeMode::Light,
+                                        Action::SetTheme(ThemeMode::Light),
+                                        cx,
+                                    ))
+                                    .child(self.segment_button(
+                                        "theme-dark",
+                                        self.t(Dark),
+                                        self.board.theme == ThemeMode::Dark,
+                                        Action::SetTheme(ThemeMode::Dark),
+                                        cx,
+                                    )),
+                            ),
+                    )
+                    .child(div().h(px(1.)).bg(rgb(p.divider)))
+                    .child(font_slider_section)
+                    .child(div().h(px(1.)).bg(rgb(p.divider)))
+                    .child(lcu_section)
+                    .child(div().h(px(1.)).bg(rgb(p.divider)))
+                    .child(proxy_section)
+                    .child(div().h(px(1.)).bg(rgb(p.divider)))
+                    .child(updates_section)
+                    .child(div().h(px(1.)).bg(rgb(p.divider)))
+                    .child(
+                        column()
+                            .gap_1()
+                            .child(
+                                div()
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(p.accent))
-                                    .cursor_pointer()
-                                    .hover(move |s| s.bg(rgb(p.accent_soft)))
-                                    .focus_visible(move |s| s.bg(rgb(p.accent_soft)))
-                                    .on_click(cx.listener(|_, _, _, cx| {
-                                        cx.open_url("https://nikzad.dev");
-                                    }))
-                                    .on_key_down(cx.listener(|_, e: &KeyDownEvent, _, cx| {
-                                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                                            cx.open_url("https://nikzad.dev");
-                                            cx.stop_propagation();
-                                        }
-                                    }))
-                                    .child(format!("{} ↗", self.t(CreatorSite))),
+                                    .text_color(rgb(p.muted))
+                                    .child(self.t(AboutHeading)),
+                            )
+                            .child(
+                                row()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        row()
+                                            .gap_2()
+                                            .child(nikzad_mark(18., p.creator_mark))
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(rgb(p.text))
+                                                    .child(self.t(BuiltBy)),
+                                            ),
+                                    )
+                                    .child(
+                                        row()
+                                            .id("creator-link")
+                                            .tab_index(0)
+                                            .role(gpui::Role::Button)
+                                            .aria_label(self.t(OpenWebsite))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgb(p.accent))
+                                            .cursor_pointer()
+                                            .hover(move |s| s.bg(rgb(p.accent_soft)))
+                                            .focus_visible(move |s| s.bg(rgb(p.accent_soft)))
+                                            .on_click(cx.listener(|_, _, _, cx| {
+                                                cx.open_url("https://nikzad.dev");
+                                            }))
+                                            .on_key_down(cx.listener(
+                                                |_, e: &KeyDownEvent, _, cx| {
+                                                    if matches!(
+                                                        e.keystroke.key.as_str(),
+                                                        "enter" | "space"
+                                                    ) {
+                                                        cx.open_url("https://nikzad.dev");
+                                                        cx.stop_propagation();
+                                                    }
+                                                },
+                                            ))
+                                            .child(format!("{} ↗", self.t(CreatorSite))),
+                                    ),
                             ),
                     ),
             );
@@ -7037,11 +7743,446 @@ impl Lab {
             .occlude()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _, w, cx| this.dispatch(Action::Cancel, w, cx)),
+                cx.listener(|this, _, w, cx| {
+                    this.dragging_font_slider = false;
+                    this.dispatch(Action::Cancel, w, cx);
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| {
+                    this.dragging_font_slider = false;
+                }),
             )
             .child(card)
     }
 }
+fn role_label_for(role: Role) -> Label {
+    [Top, Jungle, Mid, Bottom, Support][role as usize]
+}
+
+fn warning_label_for(warning: CompWarning) -> Label {
+    match warning {
+        CompWarning::HeavyAd => WarnHeavyAd,
+        CompWarning::HeavyAp => WarnHeavyAp,
+        CompWarning::NoFrontline => WarnNoFrontline,
+        CompWarning::NoEngage => WarnNoEngage,
+        CompWarning::LowCc => WarnLowCc,
+        CompWarning::LowWaveclear => WarnLowWaveclear,
+        CompWarning::NoPeel => WarnNoPeel,
+        CompWarning::WeakLate => WarnWeakLate,
+        CompWarning::LowObjectiveDps => WarnLowObjectiveDps,
+    }
+}
+
+fn damage_label_for(dmg: DamageKind) -> Label {
+    match dmg {
+        DamageKind::Physical => AdShort,
+        DamageKind::Magic => ApShort,
+        DamageKind::Hybrid => HybridShort,
+    }
+}
+
+fn champ_name_for(id: usize) -> &'static str {
+    CHAMPIONS.get(id).map_or("Empty slot", |c| c.en)
+}
+
+fn format_reason_text(reason: DraftReason) -> String {
+    match reason {
+        DraftReason::BalancesDamageAp => "Balances team with magic (AP) damage".to_owned(),
+        DraftReason::BalancesDamageAd => "Balances team with physical (AD) damage".to_owned(),
+        DraftReason::AddsFrontline => "Adds much-needed frontline durability".to_owned(),
+        DraftReason::AddsHardEngage => "Adds reliable engage to start fights".to_owned(),
+        DraftReason::AddsPeelDisengage => "Adds peel and disengage for your backline".to_owned(),
+        DraftReason::AddsWaveclear => "Improves waveclear for holding lanes & siege".to_owned(),
+        DraftReason::AddsHardCc => "Adds hard crowd control for picks & teamfights".to_owned(),
+        DraftReason::CountersEnemyTank(id) => {
+            format!("Shreds enemy {} frontline", champ_name_for(id))
+        }
+        DraftReason::CountersEnemyDive(id) => {
+            format!("Punishes enemy {} dive threat", champ_name_for(id))
+        }
+        DraftReason::CountersEnemyPoke(id) => {
+            format!("Answers enemy {} poke range", champ_name_for(id))
+        }
+        DraftReason::CountersEnemyMobility(id) => {
+            format!("Locks down enemy {} mobility", champ_name_for(id))
+        }
+        DraftReason::HardCountersLane(id) => {
+            format!("Hard-counters {} in lane", champ_name_for(id))
+        }
+        DraftReason::KitCountersEnemy(id) => {
+            format!("Kit shuts down {}", champ_name_for(id))
+        }
+        DraftReason::StealsGameUlt(id) => {
+            format!("Steals game-changing {} ultimate", champ_name_for(id))
+        }
+        DraftReason::StacksResistanceIntoComp => "Counters heavy enemy damage profile".to_owned(),
+        DraftReason::CountersEnemyComp => "Strong macro counter to enemy comp".to_owned(),
+        DraftReason::AddsSplitPushPressure => "Adds sidelane pressure vs enemy engage".to_owned(),
+        DraftReason::MidJungleSynergy(id) => {
+            format!("Strong Mid-Jungle 2v2 with {}", champ_name_for(id))
+        }
+        DraftReason::StrongMidJungleTempo(id) => {
+            format!("Push-and-roam tempo with {}", champ_name_for(id))
+        }
+        DraftReason::BotLaneSynergy(id) => {
+            format!("Strong 2v2 bot lane with {}", champ_name_for(id))
+        }
+        DraftReason::SupportTriangleAdvantage(id) => {
+            format!("Wins support triangle vs {}", champ_name_for(id))
+        }
+        DraftReason::PunishesEnemyJungleTempo(id) => {
+            format!("Invades & punishes {} early", champ_name_for(id))
+        }
+        DraftReason::AnswersEnemyHealing(id) => {
+            format!("Controls enemy {} sustain", champ_name_for(id))
+        }
+        DraftReason::SynergizesWithEnchanter(id) => {
+            format!("Hypercarry scaling with ally {}", champ_name_for(id))
+        }
+        DraftReason::EnablesAllyCarry(id) => {
+            format!("Protects and enables ally {}", champ_name_for(id))
+        }
+        DraftReason::SynergizesWithKnockup(id) => {
+            format!("Strong knockup combo with ally {}", champ_name_for(id))
+        }
+        DraftReason::SynergizesWithDive(id) => {
+            format!("Follows up ally {} dive pressure", champ_name_for(id))
+        }
+        DraftReason::SynergizesWithWombo(id) => {
+            format!("AoE wombo combo with ally {}", champ_name_for(id))
+        }
+        DraftReason::IconicDuo(id) => {
+            format!("Proven duo synergy with ally {}", champ_name_for(id))
+        }
+        DraftReason::SafeBlindPick => "Safe blind pick before seeing lane counter".to_owned(),
+        DraftReason::FlexPickValue => "Multi-role flex pick hides lane".to_owned(),
+        DraftReason::ReliableWeakside => "Low-economy weakside anchor for your carry".to_owned(),
+        DraftReason::MatchesTempoCurve => "Matches your team's power-spike timing".to_owned(),
+        DraftReason::StrongScaling => "Adds late-game teamfight scaling".to_owned(),
+        DraftReason::MatchesLaneMeta => "Solid, well-rounded pick for this role".to_owned(),
+        DraftReason::CompletesTeamComp => "Reinforces your team's comp identity".to_owned(),
+        DraftReason::InterruptsEnemyChannel(id) => {
+            format!("Interrupts {} channeled ult", champ_name_for(id))
+        }
+        DraftReason::BlocksEnemyProjectiles(id) => {
+            format!("Blocks key {} projectiles", champ_name_for(id))
+        }
+        DraftReason::RevealsEnemyStealth(id) => {
+            format!("Reveals or locks down {} stealth", champ_name_for(id))
+        }
+        DraftReason::CountersBotLanePartner(id) => {
+            format!("Strong 2v2 cross-lane vs {}", champ_name_for(id))
+        }
+        DraftReason::MeleeSynergySetup(id) => {
+            format!("Kit delivery & CC setup with {}", champ_name_for(id))
+        }
+        DraftReason::AddsObjectiveDps => "Provides sustained Baron & tower DPS".to_owned(),
+    }
+}
+
+fn format_risk_text(risk: DraftRisk) -> String {
+    match risk {
+        DraftRisk::StacksPhysicalDamage => {
+            "Pushes team even heavier into physical (AD) damage".to_owned()
+        }
+        DraftRisk::StacksMagicDamage => {
+            "Pushes team even heavier into magic (AP) damage".to_owned()
+        }
+        DraftRisk::NoTeamFrontline => "Team still lacks a durable frontline tank".to_owned(),
+        DraftRisk::OutrangedInLane(id) => {
+            format!("Outranged in lane by {}", champ_name_for(id))
+        }
+        DraftRisk::CounteredInLane(id) => {
+            format!("Hard-countered by enemy {}", champ_name_for(id))
+        }
+        DraftRisk::VulnerableToDive(id) => {
+            format!("Vulnerable to enemy {} dive", champ_name_for(id))
+        }
+        DraftRisk::PassiveMidJungle(id) => {
+            format!("Double-passive Mid-JG with {}", champ_name_for(id))
+        }
+        DraftRisk::ResourceConflict => "Competes for resources with ally carry".to_owned(),
+        DraftRisk::TempoMismatch => "Clashes with team's power-spike window".to_owned(),
+        DraftRisk::LowTeamWaveclear => "Leaves team light on safe waveclear".to_owned(),
+        DraftRisk::NicheRolePick => "Lower play-rate pick in this role".to_owned(),
+        DraftRisk::HighBlindExposure(id) => {
+            format!("Blind risk — {} counter is open", champ_name_for(id))
+        }
+        DraftRisk::BreaksTeamComp => "Clashes with your team's comp win condition".to_owned(),
+        DraftRisk::CounteredByBotPartner(id) => {
+            format!("Punished in 2v2 by {}", champ_name_for(id))
+        }
+    }
+}
+
+fn reason_tag_label(reason: DraftReason) -> Label {
+    match reason {
+        DraftReason::CountersEnemyTank(_)
+        | DraftReason::CountersEnemyDive(_)
+        | DraftReason::CountersEnemyPoke(_)
+        | DraftReason::CountersEnemyMobility(_)
+        | DraftReason::HardCountersLane(_)
+        | DraftReason::KitCountersEnemy(_)
+        | DraftReason::StealsGameUlt(_)
+        | DraftReason::StacksResistanceIntoComp
+        | DraftReason::SupportTriangleAdvantage(_)
+        | DraftReason::PunishesEnemyJungleTempo(_)
+        | DraftReason::AnswersEnemyHealing(_)
+        | DraftReason::InterruptsEnemyChannel(_)
+        | DraftReason::BlocksEnemyProjectiles(_)
+        | DraftReason::RevealsEnemyStealth(_)
+        | DraftReason::CountersBotLanePartner(_)
+        | DraftReason::CountersEnemyComp => TagCounter,
+        DraftReason::IconicDuo(_) => TagDuo,
+        DraftReason::SynergizesWithEnchanter(_)
+        | DraftReason::EnablesAllyCarry(_)
+        | DraftReason::SynergizesWithKnockup(_)
+        | DraftReason::SynergizesWithDive(_)
+        | DraftReason::SynergizesWithWombo(_)
+        | DraftReason::MidJungleSynergy(_)
+        | DraftReason::StrongMidJungleTempo(_)
+        | DraftReason::MeleeSynergySetup(_)
+        | DraftReason::BotLaneSynergy(_) => TagSynergy,
+        DraftReason::BalancesDamageAp
+        | DraftReason::BalancesDamageAd
+        | DraftReason::AddsFrontline
+        | DraftReason::AddsHardEngage
+        | DraftReason::AddsPeelDisengage
+        | DraftReason::AddsWaveclear
+        | DraftReason::AddsHardCc
+        | DraftReason::AddsSplitPushPressure
+        | DraftReason::ReliableWeakside
+        | DraftReason::MatchesTempoCurve
+        | DraftReason::CompletesTeamComp
+        | DraftReason::AddsObjectiveDps
+        | DraftReason::StrongScaling => TagComp,
+        DraftReason::SafeBlindPick | DraftReason::FlexPickValue | DraftReason::MatchesLaneMeta => {
+            TagMeta
+        }
+    }
+}
+
+struct ChampTooltipView {
+    palette: Palette,
+    blue: bool,
+    role: Role,
+    champ_id: usize,
+    pick: draft_core::DraftPick,
+    delta: draft_core::CompDelta,
+    note: Option<&'static str>,
+}
+
+impl Render for ChampTooltipView {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let p = self.palette;
+        let prof = champion_profile(self.champ_id);
+        let name = champ_name_for(self.champ_id);
+        let side_color = if self.blue { p.blue } else { p.red };
+        let side_soft = if self.blue { p.blue_soft } else { p.red_soft };
+        let role_str = role_label_for(self.role).get();
+        let play_rate = self.pick.share as f64 / 1000.;
+        let dmg_split = format!("AD {}% / AP {}%", prof.ad, prof.ap);
+
+        let axis_box = |label: &'static str, val: u8| {
+            column()
+                .flex_1()
+                .min_w_0()
+                .items_center()
+                .gap_0()
+                .py(px(3.))
+                .rounded_sm()
+                .bg(rgb(p.surface))
+                .border_1()
+                .border_color(rgb(p.border))
+                .child(
+                    div()
+                        .text_size(rems(9.5 / 16.))
+                        .text_color(rgb(p.muted))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.text))
+                        .child(format!("{val}")),
+                )
+        };
+
+        let mut impact_parts = vec![
+            format!("AD {}→{}%", self.delta.ad_before, self.delta.ad_after),
+            format!("Late {}→{}", self.delta.late_before, self.delta.late_after),
+        ];
+        if let Some(&cleared) = self.delta.cleared_warnings.first() {
+            impact_parts.push(format!("Clears {}", warning_label_for(cleared).get()));
+        }
+
+        let mut card = column()
+            .w(px(286.))
+            .p(px(10.))
+            .gap(px(6.))
+            .rounded_lg()
+            .bg(rgb(p.elevated))
+            .border_1()
+            .border_color(rgb(p.accent_border))
+            .shadow_lg()
+            .child(
+                row()
+                    .justify_between()
+                    .child(
+                        column()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(2.))
+                            .child(
+                                row()
+                                    .gap(px(6.))
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(p.text))
+                                            .child(name),
+                                    )
+                                    .child(
+                                        div()
+                                            .px(px(5.))
+                                            .py(px(1.))
+                                            .rounded_sm()
+                                            .bg(rgb(side_soft))
+                                            .text_size(rems(10. / 16.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgb(side_color))
+                                            .child(role_str),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(rems(10.5 / 16.))
+                                    .text_color(rgb(p.muted))
+                                    .child(format!("{dmg_split} · {play_rate:.2}% rate")),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(7.))
+                            .py(px(3.))
+                            .rounded_full()
+                            .bg(rgb(p.accent_soft))
+                            .border_1()
+                            .border_color(rgb(p.accent_border))
+                            .text_xs()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(p.accent))
+                            .child(format!("{}", self.pick.fit_score)),
+                    ),
+            )
+            .when_some(self.note, |d, note| {
+                d.child(
+                    div()
+                        .text_size(rems(10.5 / 16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(p.brand_spark))
+                        .child(note),
+                )
+            })
+            .child(
+                row()
+                    .gap(px(4.))
+                    .child(axis_box(AxisComp.get(), self.pick.breakdown.comp))
+                    .child(axis_box(AxisCounter.get(), self.pick.breakdown.counter))
+                    .child(axis_box(AxisSynergy.get(), self.pick.breakdown.synergy))
+                    .child(axis_box(AxisMeta.get(), self.pick.breakdown.viability)),
+            )
+            .child(
+                row()
+                    .justify_between()
+                    .text_size(rems(10. / 16.))
+                    .text_color(rgb(p.muted))
+                    .child(format!(
+                        "{}: E{} · M{} · L{}",
+                        PowerCurve.get(),
+                        prof.early,
+                        prof.mid,
+                        prof.late
+                    ))
+                    .child(format!(
+                        "Fr {} · En {} · Pl {} · CC {} · Wv {}",
+                        prof.frontline, prof.engage, prof.peel, prof.cc, prof.waveclear
+                    )),
+            );
+
+        for &reason in self.pick.reasons.iter().take(2) {
+            let tag = reason_tag_label(reason).get();
+            card = card.child(
+                row()
+                    .gap(px(5.))
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_none()
+                            .px(px(4.))
+                            .py(px(1.))
+                            .rounded_sm()
+                            .bg(rgb(p.accent_soft))
+                            .text_size(rems(9.5 / 16.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.muted))
+                            .child(tag),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(rems(10.5 / 16.))
+                            .text_color(rgb(p.text))
+                            .text_ellipsis()
+                            .child(format_reason_text(reason)),
+                    ),
+            );
+        }
+
+        if let Some(&risk) = self.pick.risks.first() {
+            card = card.child(
+                row()
+                    .gap(px(5.))
+                    .items_center()
+                    .px(px(6.))
+                    .py(px(3.))
+                    .rounded_sm()
+                    .bg(rgb(p.surface))
+                    .border_1()
+                    .border_color(rgb(p.border))
+                    .child(dot(p.brand_spark, 5.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(rems(10.5 / 16.))
+                            .text_color(rgb(p.text))
+                            .text_ellipsis()
+                            .child(format_risk_text(risk)),
+                    ),
+            );
+        }
+
+        card.child(
+            div()
+                .px(px(6.))
+                .py(px(3.))
+                .rounded_sm()
+                .bg(rgb(p.accent_soft))
+                .text_size(rems(10. / 16.))
+                .text_color(rgb(p.text))
+                .text_ellipsis()
+                .child(impact_parts.join(" · ")),
+        )
+    }
+}
+
 fn reveal(content: Div, animate: bool) -> AnyElement {
     if animate {
         content
@@ -7057,6 +8198,7 @@ fn reveal(content: Div, animate: bool) -> AnyElement {
 }
 impl Render for Lab {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.apply_rem_size(w);
         let p = self.palette();
         let compact = w.viewport_size().width < px(820.);
         let active_top_tab = if self.page_tab == AppPage::Player {
@@ -7462,16 +8604,39 @@ impl Render for Lab {
             .tab_stop(false)
             .bg(rgb(p.bg))
             .text_color(rgb(p.text))
-            .text_size(px(15.))
+            .text_size(rems(15. / 16.))
             .font_family("Arad")
             .gap_0()
-            .when(compact, |d| d.text_size(px(14.)))
+            .when(compact, |d| d.text_size(rems(14. / 16.)))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
                 let k = &e.keystroke;
                 if k.modifiers.control || k.modifiers.platform {
                     if matches!(k.key.as_str(), "," | "comma") {
                         this.dispatch(Action::Settings, w, cx);
                         return;
+                    }
+                    match k.key.as_str() {
+                        "=" | "+" => {
+                            let next = this
+                                .settings
+                                .font_scale_pct
+                                .saturating_add(cache::FONT_SCALE_STEP);
+                            this.set_font_scale_pct(next, w, cx);
+                            return;
+                        }
+                        "-" => {
+                            let next = this
+                                .settings
+                                .font_scale_pct
+                                .saturating_sub(cache::FONT_SCALE_STEP);
+                            this.set_font_scale_pct(next, w, cx);
+                            return;
+                        }
+                        "0" => {
+                            this.set_font_scale_pct(cache::FONT_SCALE_DEFAULT, w, cx);
+                            return;
+                        }
+                        _ => (),
                     }
                     if !this.board.settings {
                         match k.key.as_str() {

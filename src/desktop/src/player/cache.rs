@@ -15,6 +15,16 @@ const MAX_SETTINGS_BYTES: u64 = 8 * 1024;
 const MAX_FAVORITES_BYTES: u64 = 16 * 1024;
 pub const MAX_FAVORITES: usize = 12;
 pub const MAX_MY_POOL: usize = 16;
+pub const FONT_SCALE_MIN: u8 = 85;
+pub const FONT_SCALE_DEFAULT: u8 = 100;
+pub const FONT_SCALE_MAX: u8 = 130;
+pub const FONT_SCALE_STEP: u8 = 5;
+
+pub fn clamp_font_scale_pct(v: u8) -> u8 {
+    let clamped = v.clamp(FONT_SCALE_MIN, FONT_SCALE_MAX);
+    ((clamped + (FONT_SCALE_STEP / 2)) / FONT_SCALE_STEP) * FONT_SCALE_STEP
+}
+
 const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
 pub fn is_valid_png(bytes: &[u8]) -> bool {
@@ -31,6 +41,7 @@ pub struct AppSettings {
     pub my_pool: Vec<u16>,
     pub my_profile: Option<String>,
     pub swap_spells: bool,
+    pub font_scale_pct: u8,
 }
 
 impl Default for AppSettings {
@@ -42,6 +53,7 @@ impl Default for AppSettings {
             my_pool: Vec::new(),
             my_profile: None,
             swap_spells: false,
+            font_scale_pct: FONT_SCALE_DEFAULT,
         }
     }
 }
@@ -448,6 +460,12 @@ pub fn load_settings_in(dir: &Path) -> AppSettings {
         .get("swapSpells")
         .and_then(Json::as_bool)
         .unwrap_or(false);
+    let font_scale_pct = doc
+        .get("fontScalePct")
+        .and_then(Json::as_u64)
+        .and_then(|v| u8::try_from(v).ok())
+        .map(clamp_font_scale_pct)
+        .unwrap_or(FONT_SCALE_DEFAULT);
     AppSettings {
         theme,
         proxy_url,
@@ -455,6 +473,7 @@ pub fn load_settings_in(dir: &Path) -> AppSettings {
         my_pool,
         my_profile,
         swap_spells,
+        font_scale_pct,
     }
 }
 
@@ -483,8 +502,9 @@ pub fn save_settings_in(dir: &Path, settings: &AppSettings) {
     } else {
         "false"
     };
+    let font_scale = clamp_font_scale_pct(settings.font_scale_pct);
     let body = format!(
-        "{{\"version\":2,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{},\"myPool\":[{pool_json}],\"myProfile\":{profile_json},\"swapSpells\":{swap_json}}}",
+        "{{\"version\":2,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{},\"myPool\":[{pool_json}],\"myProfile\":{profile_json},\"swapSpells\":{swap_json},\"fontScalePct\":{font_scale}}}",
         escape_json_str(theme_str),
         proxy_json,
         escape_json_str(settings.default_platform.code()),
@@ -692,9 +712,20 @@ mod tests {
             my_pool: vec![145, 91, 103],
             my_profile: Some("Sky#EUW".to_owned()),
             swap_spells: true,
+            font_scale_pct: 115,
         };
         save_settings_in(&dir, &settings);
         assert_eq!(load_settings_in(&dir), settings);
+
+        // Out-of-range font scale values clamp safely to 85..=130 in 5% steps.
+        assert_eq!(clamp_font_scale_pct(50), FONT_SCALE_MIN);
+        assert_eq!(clamp_font_scale_pct(102), 100);
+        assert_eq!(clamp_font_scale_pct(103), 105);
+        assert_eq!(clamp_font_scale_pct(200), FONT_SCALE_MAX);
+        std::fs::write(dir.join("settings.json"), r#"{"fontScalePct":250}"#).unwrap();
+        assert_eq!(load_settings_in(&dir).font_scale_pct, FONT_SCALE_MAX);
+        std::fs::write(dir.join("settings.json"), r#"{"fontScalePct":40}"#).unwrap();
+        assert_eq!(load_settings_in(&dir).font_scale_pct, FONT_SCALE_MIN);
 
         let favs = vec![FavoritePlayer {
             platform: Platform::Kr,

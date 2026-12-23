@@ -1,4 +1,5 @@
-use crate::CHAMPIONS;
+use crate::tactics::{HYPERCARRY, TANK_SHRED, champion_profile};
+use crate::{CHAMPIONS, Role};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CounterKind {
@@ -225,6 +226,11 @@ fn is_lane_counter(candidate_key: u16, enemy_key: u16) -> bool {
         10 => matches!(enemy_key, 14 | 516 | 31 | 36 | 57 | 86 | 122 | 75),
         266 => matches!(enemy_key, 14 | 31 | 516 | 82 | 86 | 75 | 57 | 420),
         31 => matches!(enemy_key, 54 | 57 | 516 | 14 | 98 | 266 | 875),
+        164 => matches!(enemy_key, 14 | 31 | 516 | 57 | 82 | 122 | 86 | 126 | 10),
+        150 => matches!(enemy_key, 14 | 31 | 516 | 57 | 82 | 86 | 122 | 875 | 420),
+        39 => matches!(enemy_key, 126 | 10 | 150 | 17 | 41 | 74 | 133 | 67 | 893),
+        92 => matches!(enemy_key, 14 | 31 | 10 | 157 | 777 | 126 | 150 | 82 | 86),
+        41 => matches!(enemy_key, 57 | 14 | 516 | 31 | 86 | 122 | 875 | 79),
         // --- Mid ---
         3 => matches!(
             enemy_key,
@@ -256,6 +262,10 @@ fn is_lane_counter(candidate_key: u16, enemy_key: u16) -> bool {
         103 => matches!(enemy_key, 45 | 136 | 112 | 134 | 910 | 99 | 101),
         55 => matches!(enemy_key, 45 | 136 | 101 | 161 | 99 | 112 | 134),
         517 => matches!(enemy_key, 45 | 136 | 13 | 3 | 127 | 90 | 800),
+        268 => matches!(enemy_key, 13 | 8 | 136 | 45 | 90 | 50 | 127 | 69),
+        7 => matches!(enemy_key, 45 | 136 | 101 | 161 | 99 | 112 | 134 | 910 | 800),
+        84 => matches!(enemy_key, 45 | 136 | 101 | 161 | 99 | 157 | 777 | 238 | 91),
+        245 => matches!(enemy_key, 45 | 136 | 101 | 161 | 99 | 112 | 134 | 103),
         // --- Jungle ---
         33 => matches!(enemy_key, 11 | 200 | 233 | 234 | 104 | 203 | 107),
         104 | 203 => matches!(enemy_key, 32 | 113 | 57 | 154 | 20 | 30 | 28 | 141 | 120),
@@ -271,6 +281,10 @@ fn is_lane_counter(candidate_key: u16, enemy_key: u16) -> bool {
         ),
         254 | 59 => matches!(enemy_key, 30 | 28 | 76 | 104 | 203 | 9),
         19 | 77 => matches!(enemy_key, 64 | 121 | 107 | 234 | 141 | 11 | 233 | 91 | 950),
+        234 => matches!(enemy_key, 30 | 28 | 9 | 141 | 11 | 427 | 20),
+        120 => matches!(enemy_key, 30 | 28 | 104 | 203 | 141 | 9 | 76),
+        5 => matches!(enemy_key, 30 | 28 | 104 | 203 | 121 | 60 | 76 | 9),
+        131 => matches!(enemy_key, 30 | 28 | 141 | 104 | 203 | 11 | 9),
         // --- Bot ---
         51 => matches!(enemy_key, 67 | 145 | 901 | 360 | 895 | 119),
         15 => matches!(enemy_key, 51 | 53 | 25 | 111 | 22 | 110 | 202 | 81),
@@ -284,6 +298,9 @@ fn is_lane_counter(candidate_key: u16, enemy_key: u16) -> bool {
         360 => matches!(enemy_key, 21 | 22 | 81 | 202 | 115 | 96),
         81 => matches!(enemy_key, 119 | 429 | 360 | 895 | 145),
         21 => matches!(enemy_key, 202 | 22 | 110 | 96 | 523 | 222),
+        145 => matches!(enemy_key, 81 | 202 | 96 | 901 | 222 | 523),
+        222 => matches!(enemy_key, 96 | 523 | 221 | 901 | 202 | 81),
+        18 => matches!(enemy_key, 96 | 901 | 222 | 29 | 523 | 202 | 115),
         // --- Support ---
         53 => matches!(enemy_key, 16 | 37 | 350 | 99 | 101 | 161 | 143 | 63 | 902),
         412 => matches!(enemy_key, 12 | 89 | 526 | 497 | 555 | 25),
@@ -294,7 +311,10 @@ fn is_lane_counter(candidate_key: u16, enemy_key: u16) -> bool {
         44 => matches!(enemy_key, 89 | 111 | 12 | 526 | 555 | 497 | 80),
         223 => matches!(enemy_key, 53 | 412 | 111 | 89 | 555),
         143 | 101 | 161 | 99 => matches!(enemy_key, 201 | 44 | 223 | 98 | 3 | 12 | 89),
-        16 | 37 | 267 | 902 | 117 | 147 | 43 => matches!(enemy_key, 63 | 143 | 99 | 101 | 161),
+        16 | 37 | 902 | 147 | 43 => matches!(enemy_key, 63 | 143 | 99 | 101 | 161),
+        117 => matches!(enemy_key, 63 | 143 | 99 | 101 | 161 | 12 | 497 | 555 | 245),
+        267 => matches!(enemy_key, 63 | 143 | 99 | 101 | 161 | 201 | 44 | 223),
+        432 => matches!(enemy_key, 201 | 44 | 223 | 98 | 3 | 16 | 37),
         888 => matches!(enemy_key, 12 | 89 | 526 | 111 | 497 | 555),
         _ => false,
     }
@@ -409,17 +429,177 @@ pub fn flex_role_count(champ_id: usize) -> u8 {
         .count() as u8
 }
 
+/// Systematic kit-vs-kit classifiers covering all 173 champions without relying solely on hand pairs.
+pub fn has_channeled_ult(key: u16) -> bool {
+    matches!(key, 55 | 360 | 9 | 21 | 90 | 161 | 20 | 101 | 19)
+}
+
+pub fn has_reliable_interrupt(key: u16) -> bool {
+    matches!(
+        key,
+        12 | 89
+            | 111
+            | 53
+            | 412
+            | 526
+            | 40
+            | 117
+            | 201
+            | 78
+            | 127
+            | 3
+            | 254
+            | 57
+            | 113
+            | 32
+            | 79
+            | 154
+            | 80
+            | 34
+            | 134
+            | 711
+            | 516
+            | 72
+            | 518
+            | 14
+            | 16
+            | 38
+    )
+}
+
+pub fn blocks_key_projectiles(key: u16) -> bool {
+    matches!(key, 157 | 360 | 201 | 800)
+}
+
+pub fn is_projectile_reliant(key: u16) -> bool {
+    matches!(
+        key,
+        21 | 22
+            | 51
+            | 81
+            | 222
+            | 119
+            | 110
+            | 236
+            | 202
+            | 145
+            | 267
+            | 147
+            | 516
+            | 99
+            | 134
+            | 103
+            | 45
+            | 115
+            | 901
+            | 29
+            | 96
+    )
+}
+
+pub fn is_stealth_or_flank_threat(key: u16) -> bool {
+    matches!(key, 28 | 121 | 107 | 35 | 84 | 29 | 67 | 555 | 91 | 141)
+}
+
+pub fn reveals_or_locks_stealth(key: u16) -> bool {
+    matches!(
+        key,
+        4 | 64 | 107 | 117 | 127 | 90 | 254 | 57 | 111 | 80 | 78
+    )
+}
+
+pub fn has_point_click_setup(key: u16) -> bool {
+    matches!(
+        key,
+        58 | 80 | 4 | 127 | 57 | 111 | 89 | 1 | 13 | 254 | 113 | 32 | 106 | 24
+    )
+}
+
+pub fn has_sustained_objective_dps(id: usize) -> bool {
+    let champ = &CHAMPIONS[id];
+    let prof = champion_profile(id);
+    (champ.tags.contains(&"Marksman") && champ.key != 202)
+        || prof.tags.has(TANK_SHRED)
+        || prof.tags.has(HYPERCARRY)
+        || matches!(
+            champ.key,
+            11 | 200
+                | 234
+                | 104
+                | 203
+                | 69
+                | 268
+                | 13
+                | 136
+                | 30
+                | 887
+                | 10
+                | 24
+                | 114
+                | 23
+                | 157
+                | 777
+                | 74
+                | 143
+                | 63
+        )
+}
+
+/// Bot 2v2 cross-lane interaction: Bot vs enemy Support, or Support vs enemy Bot.
+pub fn bot_cross_lane_delta(candidate_key: u16, role: Role, enemy_partner_key: u16) -> i32 {
+    match role {
+        Role::Bottom => {
+            let favors = matches!(
+                (candidate_key, enemy_partner_key),
+                (15, 53 | 111 | 412 | 25 | 89)
+                    | (81, 53 | 111 | 412 | 89)
+                    | (498, 89 | 111 | 12 | 526 | 497 | 555)
+            );
+            if favors {
+                return 14;
+            }
+            let punished = matches!(
+                (candidate_key, enemy_partner_key),
+                (21 | 236 | 360 | 145 | 119 | 22, 201)
+                    | (429 | 236 | 18 | 145 | 360 | 895 | 221, 78)
+                    | (360 | 895 | 119 | 429, 44 | 12 | 40)
+                    | (96 | 222 | 523 | 110 | 22, 53 | 111 | 412)
+            );
+            if punished { -14 } else { 0 }
+        }
+        Role::Support => {
+            let favors = matches!(
+                (candidate_key, enemy_partner_key),
+                (201, 21 | 236 | 360 | 119 | 81 | 22)
+                    | (78, 429 | 18 | 236 | 360 | 895 | 145)
+                    | (888, 429 | 119 | 360 | 222 | 29 | 96)
+                    | (40 | 44 | 12, 360 | 895 | 145 | 429 | 18)
+                    | (53 | 111 | 89, 96 | 222 | 523 | 110 | 22 | 901)
+            );
+            if favors {
+                return 14;
+            }
+            let punished = matches!(
+                (candidate_key, enemy_partner_key),
+                (53 | 111 | 412 | 89, 15 | 81 | 498)
+            );
+            if punished { -14 } else { 0 }
+        }
+        _ => 0,
+    }
+}
+
 /// All champion keys referenced in matchup tables, used by integration tests.
 pub fn all_referenced_matchup_keys() -> &'static [u16] {
     &[
-        2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
-        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 48, 50, 51, 53, 54, 55,
-        56, 57, 58, 59, 60, 61, 63, 64, 67, 68, 69, 72, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,
-        85, 86, 89, 90, 91, 92, 96, 98, 99, 101, 102, 103, 104, 105, 106, 107, 110, 111, 112, 113,
-        114, 115, 117, 119, 120, 121, 122, 126, 127, 131, 133, 134, 136, 141, 143, 145, 147, 150,
-        154, 157, 161, 164, 166, 200, 201, 202, 203, 221, 222, 223, 233, 234, 235, 236, 238, 240,
-        245, 246, 254, 266, 267, 268, 350, 360, 412, 420, 421, 427, 429, 432, 497, 498, 516, 517,
-        518, 523, 526, 555, 711, 777, 799, 800, 804, 875, 876, 887, 888, 893, 895, 897, 901, 902,
-        910, 950,
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+        26, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 45, 48, 50, 51, 53, 54,
+        55, 56, 57, 58, 59, 60, 61, 63, 64, 67, 68, 69, 72, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83,
+        84, 85, 86, 89, 90, 91, 92, 96, 98, 99, 101, 102, 103, 104, 105, 106, 107, 110, 111, 112,
+        113, 114, 115, 117, 119, 120, 121, 122, 126, 127, 131, 133, 134, 136, 141, 143, 145, 147,
+        150, 154, 157, 161, 164, 166, 200, 201, 202, 203, 221, 222, 223, 233, 234, 235, 236, 238,
+        240, 245, 246, 254, 266, 267, 268, 350, 360, 412, 420, 421, 427, 429, 432, 497, 498, 516,
+        517, 518, 523, 526, 555, 711, 777, 799, 800, 804, 875, 876, 887, 888, 893, 895, 897, 901,
+        902, 910, 950,
     ]
 }

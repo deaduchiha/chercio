@@ -1,7 +1,7 @@
 use draft_core::{
     ANTI_DIVE, AOE_WOMBO, BLIND_SAFE, BanSuggestion, Bans, BuildVariant, CHAMPIONS, Champion,
-    CompArchetype, CompDelta, CoreBuildSample, DamageKind, Draft, DraftFilter, DraftPick,
-    ENCHANTER, HYPERCARRY, KNOCKUP, MatchBuild, NO_BANS, POKE, Role, SPLIT_PUSH, Sample,
+    CompArchetype, CompDelta, CoreBuildSample, DamageKind, Draft, DraftFilter, DraftOutlook,
+    DraftPick, ENCHANTER, HYPERCARRY, KNOCKUP, MatchBuild, NO_BANS, POKE, Role, SPLIT_PUSH, Sample,
     TANK_SHRED, TeamProfile, WinPlan, champion_profile, item_info, rune_info, rune_tree_info,
 };
 
@@ -193,12 +193,14 @@ pub struct Board {
     pub choices: Vec<DraftPick>,
     pub ban_ideas: Vec<BanSuggestion>,
     pub win_plan: Option<WinPlan>,
+    pub outlook: Option<DraftOutlook>,
     pub blue_profile: TeamProfile,
     pub red_profile: TeamProfile,
     pub editing: Option<EditTarget>,
     pub expanded: Option<usize>,
     pub rejected: bool,
     pub lcu_hover: Option<usize>,
+    pub hover_eval: Option<(usize, DraftPick, CompDelta)>,
     pub lcu_turn: Option<bool>,
     history: std::collections::VecDeque<(Draft, [Option<usize>; 10])>,
 }
@@ -220,6 +222,7 @@ impl Board {
         let choices = draft.suggest(true, role, &NO_BANS, sample.as_ref(), filter, 5);
         let ban_ideas = draft.suggest_bans(true, &NO_BANS, 5);
         let win_plan = draft.win_condition(true);
+        let outlook = draft.draft_outlook(true, &NO_BANS);
         let blue_profile = draft.analyze_team(true);
         let red_profile = draft.analyze_team(false);
         let default_build_id =
@@ -246,12 +249,14 @@ impl Board {
             choices,
             ban_ideas,
             win_plan,
+            outlook,
             blue_profile,
             red_profile,
             editing: None,
             expanded: Some(0),
             rejected: false,
             lcu_hover: None,
+            hover_eval: None,
             lcu_turn: None,
             history: Default::default(),
         }
@@ -357,6 +362,7 @@ impl Board {
     }
     pub fn clear_lcu_live_state(&mut self) {
         self.lcu_hover = None;
+        self.hover_eval = None;
         self.lcu_turn = None;
     }
     pub fn apply_lcu_snapshot(&mut self, snap: &crate::lcu::LcuSnapshot) {
@@ -416,11 +422,13 @@ impl Board {
             .unwrap_or_default();
         let starter = item_info(b.starter).map_or("Starter", |i| i.name);
         let item_name = |id: u32| item_info(id).map_or("Item", |i| i.name);
-        let mut path = vec![
-            item_name(b.core[0].id),
-            item_name(b.core[1].id),
-            item_name(b.boots.id),
-        ];
+        let mut path = Vec::with_capacity(6);
+        if let Some(sup) = b.support_item {
+            path.push(item_name(sup.id));
+        }
+        path.push(item_name(b.core[0].id));
+        path.push(item_name(b.core[1].id));
+        path.push(item_name(b.boots.id));
         for s in &b.situational {
             path.push(item_name(s.id));
         }
@@ -468,6 +476,7 @@ impl Board {
             .draft
             .suggest_bans_for(self.blue, &mask, Some(self.role), planned, 5);
         self.win_plan = self.draft.win_condition(self.blue);
+        self.outlook = self.draft.draft_outlook(self.blue, &mask);
         self.choices = self.draft.suggest_with_pool(
             self.blue,
             self.role,
@@ -479,6 +488,13 @@ impl Board {
         );
         self.compare_ids
             .retain(|id| self.choices.iter().any(|c| c.id == *id));
+        self.hover_eval = self.lcu_hover.and_then(|hid| {
+            let eval =
+                self.draft
+                    .evaluate_pick(self.blue, self.role, hid, &mask, self.sample.as_ref())?;
+            let delta = self.draft.preview_pick(self.blue, self.role, hid);
+            Some((hid, eval, delta))
+        });
         self.recompute_build();
     }
     fn recompute_build(&mut self) {
@@ -1004,6 +1020,7 @@ mod tests {
         };
         b.apply_lcu_snapshot(&hover_snap);
         assert_eq!(b.lcu_hover, Some(morde));
+        assert!(matches!(b.hover_eval, Some((id, _, _)) if id == morde));
         assert_eq!(b.lcu_turn, Some(false));
         assert_eq!(b.right_tab, DraftRightTab::Picks); // Hover stays on Suggested
 
@@ -1025,6 +1042,7 @@ mod tests {
         assert!(!b.blue);
         assert_eq!(b.role, Role::Top);
         assert_eq!(b.lcu_hover, None);
+        assert!(b.hover_eval.is_none());
         assert_eq!(b.lcu_turn, None);
         assert_eq!(b.right_tab, DraftRightTab::Build); // Auto-opens Build on lock-in
         assert_eq!(b.draft.picks()[5], Some(morde));

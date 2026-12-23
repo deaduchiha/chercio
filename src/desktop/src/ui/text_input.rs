@@ -533,7 +533,7 @@ impl Render for TextInput {
         let cursor = self.cursor_offset();
         let prev_scroll = self.scroll_x;
 
-        let font_size = px(14.);
+        let font_size = window.rem_size() * (14. / 16.);
         let text_run = TextRun {
             len: display_text.len(),
             font: Font {

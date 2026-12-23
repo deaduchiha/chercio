@@ -578,3 +578,255 @@ fn split_push_archetype_detected_for_duelist_core() {
         profile.archetype
     );
 }
+
+#[test]
+fn evaluate_pick_scores_arbitrary_and_picked_champions() {
+    let draft = Draft::example();
+    let jinx = index(222).unwrap();
+    let garen = index(86).unwrap();
+
+    // Arbitrary unpicked candidate (even if banned in mask)
+    let mut bans = NO_BANS;
+    bans[jinx] = true;
+    let eval_jinx = draft
+        .evaluate_pick(true, Role::Bottom, jinx, &bans, None)
+        .expect("evaluate_pick should score Jinx even if banned");
+    assert_eq!(eval_jinx.id, jinx);
+    assert!(eval_jinx.fit_score <= 100);
+    assert!(!eval_jinx.reasons.is_empty());
+
+    // Already-picked champion evaluates cleanly against the remaining 9 slots
+    let eval_garen = draft
+        .evaluate_pick(true, Role::Top, garen, &NO_BANS, None)
+        .expect("evaluate_pick should score already-picked Garen");
+    assert_eq!(eval_garen.id, garen);
+    assert!(eval_garen.fit_score <= 100);
+    assert!(
+        draft
+            .evaluate_pick(true, Role::Top, 9999, &NO_BANS, None)
+            .is_none()
+    );
+}
+
+#[test]
+fn blind_exposure_penalizes_uncovered_counters_and_reacts_to_bans() {
+    let draft = Draft::default();
+    let malphite = index(54).unwrap();
+    let open = draft
+        .evaluate_pick(true, Role::Top, malphite, &NO_BANS, None)
+        .expect("Malphite blind eval");
+    assert!(
+        open.risks
+            .iter()
+            .any(|r| matches!(r, draft_core::DraftRisk::HighBlindExposure(_))),
+        "Expected HighBlindExposure for blind Malphite, got {:?}",
+        open.risks
+    );
+
+    // Ban all popular Top counters to Malphite -> score improves and exposure clears.
+    let mut bans = NO_BANS;
+    for key in [
+        517, 82, 887, 68, 31, 420, 875, 106, 6, 126, 10, 266, 41, 164, 150, 92, 122, 114, 2, 74,
+        83, 17,
+    ] {
+        if let Some(id) = index(key) {
+            bans[id] = true;
+        }
+    }
+    let safe = draft
+        .evaluate_pick(true, Role::Top, malphite, &bans, None)
+        .expect("Malphite safe blind eval");
+    assert!(
+        safe.fit_score > open.fit_score,
+        "Banning Malphite counters should improve blind fit score ({} > {})",
+        safe.fit_score,
+        open.fit_score
+    );
+    assert!(
+        !safe
+            .risks
+            .iter()
+            .any(|r| matches!(r, draft_core::DraftRisk::HighBlindExposure(_))),
+        "Expected HighBlindExposure cleared after banning counters, got {:?}",
+        safe.risks
+    );
+}
+
+#[test]
+fn comp_coherence_rewards_fit_and_flags_anti_synergy() {
+    // PokeSiege core: Jayce (Top), Nidalee (JG), Varus (Bot)
+    let mut poke = Draft::default();
+    poke.set_pick(Role::Top.slot(true), index(126));
+    poke.set_pick(Role::Jungle.slot(true), index(76));
+    poke.set_pick(Role::Bottom.slot(true), index(110));
+    assert_eq!(
+        poke.analyze_team(true).archetype,
+        draft_core::CompArchetype::PokeSiege
+    );
+
+    let xerath = index(101).unwrap();
+    let leona = index(89).unwrap();
+    let x_eval = poke
+        .evaluate_pick(true, Role::Support, xerath, &NO_BANS, None)
+        .unwrap();
+    assert!(
+        x_eval.reasons.contains(&DraftReason::CompletesTeamComp),
+        "Expected CompletesTeamComp on Xerath in PokeSiege, got {:?}",
+        x_eval.reasons
+    );
+    let l_eval = poke
+        .evaluate_pick(true, Role::Support, leona, &NO_BANS, None)
+        .unwrap();
+    assert!(
+        l_eval
+            .risks
+            .contains(&draft_core::DraftRisk::BreaksTeamComp),
+        "Expected BreaksTeamComp on Leona in PokeSiege, got {:?}",
+        l_eval.risks
+    );
+
+    // Zero sustained objective DPS comp triggers LowObjectiveDps
+    let mut no_dps = Draft::default();
+    no_dps.set_pick(Role::Top.slot(true), index(516)); // Ornn
+    no_dps.set_pick(Role::Jungle.slot(true), index(113)); // Sejuani
+    no_dps.set_pick(Role::Mid.slot(true), index(127)); // Lissandra
+    no_dps.set_pick(Role::Bottom.slot(true), index(202)); // Jhin (low DPS vs Baron)
+    assert!(
+        no_dps
+            .analyze_team(true)
+            .warnings
+            .contains(&CompWarning::LowObjectiveDps),
+        "Expected LowObjectiveDps warning, got {:?}",
+        no_dps.analyze_team(true).warnings
+    );
+}
+
+#[test]
+fn systematic_kit_counters_and_bot_cross_lane_work() {
+    // 1. Channel interrupt vs Katarina
+    let mut ch = Draft::default();
+    let kat = index(55).unwrap();
+    let liss = index(127).unwrap();
+    ch.set_pick(Role::Mid.slot(false), Some(kat));
+    let liss_eval = ch
+        .evaluate_pick(true, Role::Mid, liss, &NO_BANS, None)
+        .unwrap();
+    assert!(
+        liss_eval
+            .reasons
+            .contains(&DraftReason::InterruptsEnemyChannel(kat)),
+        "Expected InterruptsEnemyChannel(Katarina), got {:?}",
+        liss_eval.reasons
+    );
+
+    // 2. Projectile block (Braum vs MF + Ashe)
+    let mut proj = Draft::default();
+    let mf = index(21).unwrap();
+    let ashe = index(22).unwrap();
+    let braum = index(201).unwrap();
+    proj.set_pick(Role::Bottom.slot(false), Some(mf));
+    proj.set_pick(Role::Support.slot(false), Some(ashe));
+    let braum_eval = proj
+        .evaluate_pick(true, Role::Support, braum, &NO_BANS, None)
+        .unwrap();
+    assert!(
+        braum_eval
+            .reasons
+            .iter()
+            .any(|r| matches!(r, DraftReason::BlocksEnemyProjectiles(_))),
+        "Expected BlocksEnemyProjectiles on Braum, got {:?}",
+        braum_eval.reasons
+    );
+    assert!(
+        braum_eval
+            .reasons
+            .contains(&DraftReason::CountersBotLanePartner(mf)),
+        "Expected CountersBotLanePartner(MF) on Braum, got {:?}",
+        braum_eval.reasons
+    );
+
+    // 3. Cross-lane penalty (Samira into enemy Braum)
+    let mut vs_braum = Draft::default();
+    vs_braum.set_pick(Role::Support.slot(false), Some(braum));
+    let samira = index(360).unwrap();
+    let sam_eval = vs_braum
+        .evaluate_pick(true, Role::Bottom, samira, &NO_BANS, None)
+        .unwrap();
+    assert!(
+        sam_eval
+            .risks
+            .contains(&draft_core::DraftRisk::CounteredByBotPartner(braum)),
+        "Expected CounteredByBotPartner(Braum) on Samira, got {:?}",
+        sam_eval.risks
+    );
+
+    // 4. Stealth reveal vs Evelynn
+    let mut st = Draft::default();
+    let eve = index(28).unwrap();
+    let tf = index(4).unwrap();
+    st.set_pick(Role::Jungle.slot(false), Some(eve));
+    let tf_eval = st
+        .evaluate_pick(true, Role::Mid, tf, &NO_BANS, None)
+        .unwrap();
+    assert!(
+        tf_eval
+            .reasons
+            .contains(&DraftReason::RevealsEnemyStealth(eve)),
+        "Expected RevealsEnemyStealth(Evelynn) on TF, got {:?}",
+        tf_eval.reasons
+    );
+
+    // 5. Dynamic Sejuani melee synergy
+    let mut sej_d = Draft::default();
+    let sej = index(113).unwrap();
+    let jax = index(24).unwrap();
+    sej_d.set_pick(Role::Jungle.slot(true), Some(sej));
+    let jax_eval = sej_d
+        .evaluate_pick(true, Role::Top, jax, &NO_BANS, None)
+        .unwrap();
+    assert!(
+        jax_eval
+            .reasons
+            .contains(&DraftReason::MeleeSynergySetup(sej)),
+        "Expected MeleeSynergySetup(Sejuani) on Jax, got {:?}",
+        jax_eval.reasons
+    );
+}
+
+#[test]
+fn ban_advisor_respects_enemy_open_roles_and_outlook_computes_macro_edge() {
+    // Enemy already locked Bot (Caitlyn) and Support (Leona); Top/JG/Mid are open.
+    let mut draft = Draft::default();
+    draft.set_pick(Role::Bottom.slot(false), index(51));
+    draft.set_pick(Role::Support.slot(false), index(89));
+    draft.set_pick(Role::Top.slot(true), index(516)); // Ornn locked on Blue
+    draft.set_pick(Role::Mid.slot(true), index(103)); // Ahri locked on Blue (2v2 enables outlook)
+
+    let bans = draft.suggest_bans(true, &NO_BANS, 10);
+    assert!(!bans.is_empty());
+    for b in &bans {
+        let rates = CHAMPIONS[b.id].rates;
+        assert!(
+            rates[Role::Top as usize] >= 400
+                || rates[Role::Jungle as usize] >= 400
+                || rates[Role::Mid as usize] >= 400,
+            "Ban {} should be playable in an open enemy role (Top/JG/Mid), rates={rates:?}",
+            CHAMPIONS[b.id].en
+        );
+    }
+
+    let outlook = draft
+        .draft_outlook(true, &NO_BANS)
+        .expect("Expected DraftOutlook with 2 enemy picks");
+    assert_eq!(outlook.top_prio, draft_core::LaneEdge::Unmatched);
+    assert_eq!(outlook.open_threats.len(), 3);
+
+    let full = Draft::example();
+    let full_ol = full
+        .draft_outlook(true, &NO_BANS)
+        .expect("Expected outlook on Draft::example");
+    assert_ne!(full_ol.top_prio, draft_core::LaneEdge::Unmatched);
+    assert_ne!(full_ol.jg_tempo, draft_core::LaneEdge::Unmatched);
+    assert_ne!(full_ol.mid_prio, draft_core::LaneEdge::Unmatched);
+    assert!(full_ol.open_threats.is_empty()); // All 5 enemy roles locked
+}

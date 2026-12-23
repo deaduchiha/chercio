@@ -47,6 +47,24 @@ pub enum LcuStatus {
     WaitingForClient,
     ConnectedIdle,
     InChampSelect,
+    InGame,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GameflowPhase {
+    ChampSelect,
+    MatchmakingOrReady,
+    InGame,
+    Idle,
+}
+
+pub fn parse_gameflow_phase(body: &str) -> GameflowPhase {
+    match Json::parse(body).as_ref().and_then(Json::as_str) {
+        Some("ChampSelect") => GameflowPhase::ChampSelect,
+        Some("Matchmaking" | "ReadyCheck") => GameflowPhase::MatchmakingOrReady,
+        Some("GameStart" | "InProgress" | "Reconnect") => GameflowPhase::InGame,
+        _ => GameflowPhase::Idle,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -580,10 +598,12 @@ fn lcu_request(
     path: &str,
     json_body: Option<&str>,
     max_bytes: usize,
+    timeout_secs: u8,
 ) -> Option<(u16, String)> {
     let bin = if cfg!(windows) { "curl.exe" } else { "curl" };
     let url = format!("https://127.0.0.1:{}{path}", lf.port);
     let max_size = max_bytes.to_string();
+    let max_time = timeout_secs.max(1).to_string();
     let creds = format!("riot:{}", lf.password);
     let auth_b64 = base64_encode(creds.as_bytes());
     let mut config_stdin = format!(
@@ -596,9 +616,9 @@ fn lcu_request(
         "--noproxy".to_owned(),
         "127.0.0.1".to_owned(),
         "--connect-timeout".to_owned(),
-        "2".to_owned(),
+        "1".to_owned(),
         "--max-time".to_owned(),
-        "4".to_owned(),
+        max_time,
         "--max-filesize".to_owned(),
         max_size,
         "-X".to_owned(),
@@ -749,10 +769,22 @@ pub fn build_chercio_item_set_json(build: &MatchBuild) -> Json {
     let champ = &CHAMPIONS[build.champ_id];
     let title = format!("Chercio · {} ({})", champ.en, role_short(build.role));
     let mut blocks = Vec::new();
-    if let Some(b) = make_item_block("Starter", &[build.starter, 2003, 2055, 3340]) {
+    let ward = if build.role == Role::Support {
+        3364 // Oracle Lens
+    } else {
+        3340 // Stealth Ward
+    };
+    if let Some(b) = make_item_block("Starter", &[build.starter, 2003, 2055, ward]) {
         blocks.push(b);
     }
-    if let Some(b) = make_item_block(
+    if let Some(sup) = build.support_item {
+        if let Some(b) = make_item_block(
+            "Support Quest & Core",
+            &[sup.id, build.core[0].id, build.core[1].id, build.boots.id],
+        ) {
+            blocks.push(b);
+        }
+    } else if let Some(b) = make_item_block(
         "Core & Boots",
         &[build.core[0].id, build.core[1].id, build.boots.id],
     ) {
@@ -817,7 +849,7 @@ pub fn merge_item_sets_payload(
 }
 
 fn import_runes(lf: &Lockfile, build: &MatchBuild) -> bool {
-    let pages_body = lcu_request(lf, "GET", "/lol-perks/v1/pages", None, MAX_API_BYTES)
+    let pages_body = lcu_request(lf, "GET", "/lol-perks/v1/pages", None, MAX_API_BYTES, 4)
         .filter(|(s, _)| (200..300).contains(s))
         .map(|(_, b)| b);
     if let Some(body) = &pages_body
@@ -829,6 +861,7 @@ fn import_runes(lf: &Lockfile, build: &MatchBuild) -> bool {
             &format!("/lol-perks/v1/pages/{old_id}"),
             None,
             MAX_SESSION_BYTES,
+            4,
         );
     }
     let payload = build_rune_page_json(build);
@@ -838,12 +871,13 @@ fn import_runes(lf: &Lockfile, build: &MatchBuild) -> bool {
         "/lol-perks/v1/pages",
         Some(&payload),
         MAX_SESSION_BYTES,
+        4,
     ) && (200..300).contains(&status)
     {
         return true;
     }
     // Rune slots may be full — retry once after replacing an editable user page.
-    let retry_body = lcu_request(lf, "GET", "/lol-perks/v1/pages", None, MAX_API_BYTES)
+    let retry_body = lcu_request(lf, "GET", "/lol-perks/v1/pages", None, MAX_API_BYTES, 4)
         .filter(|(s, _)| (200..300).contains(s))
         .map(|(_, b)| b)
         .or(pages_body);
@@ -856,6 +890,7 @@ fn import_runes(lf: &Lockfile, build: &MatchBuild) -> bool {
             &format!("/lol-perks/v1/pages/{rep_id}"),
             None,
             MAX_SESSION_BYTES,
+            4,
         );
         if let Some((status, _)) = lcu_request(
             lf,
@@ -863,6 +898,7 @@ fn import_runes(lf: &Lockfile, build: &MatchBuild) -> bool {
             "/lol-perks/v1/pages",
             Some(&payload),
             MAX_SESSION_BYTES,
+            4,
         ) {
             return (200..300).contains(&status);
         }
@@ -877,6 +913,7 @@ fn import_item_set(lf: &Lockfile, build: &MatchBuild) -> bool {
         "/lol-summoner/v1/current-summoner",
         None,
         MAX_SESSION_BYTES,
+        4,
     ) else {
         return false;
     };
@@ -891,13 +928,13 @@ fn import_item_set(lf: &Lockfile, build: &MatchBuild) -> bool {
         .and_then(Json::as_u64)
         .unwrap_or(0);
     let sets_path = format!("/lol-item-sets/v1/item-sets/{summoner_id}/sets");
-    let existing = match lcu_request(lf, "GET", &sets_path, None, MAX_API_BYTES) {
+    let existing = match lcu_request(lf, "GET", &sets_path, None, MAX_API_BYTES, 4) {
         Some((200..=299, body)) => Some(body),
         Some((404, _)) => None,
         _ => return false,
     };
     let merged = merge_item_sets_payload(existing.as_deref(), account_id, now_unix_ms(), build);
-    lcu_request(lf, "PUT", &sets_path, Some(&merged), MAX_API_BYTES)
+    lcu_request(lf, "PUT", &sets_path, Some(&merged), MAX_API_BYTES, 4)
         .is_some_and(|(s, _)| (200..300).contains(&s))
 }
 
@@ -939,6 +976,7 @@ fn import_summoner_spells(
         "/lol-champ-select/v1/session",
         None,
         MAX_SESSION_BYTES,
+        4,
     ) else {
         return SpellsImportState::Failed;
     };
@@ -955,6 +993,7 @@ fn import_summoner_spells(
         "/lol-champ-select/v1/session/my-selection",
         Some(&payload),
         MAX_SESSION_BYTES,
+        4,
     ) {
         Some((200..=299, _)) => SpellsImportState::Imported,
         _ => SpellsImportState::Failed,
@@ -993,26 +1032,51 @@ pub fn import_build(
     })
 }
 
-pub fn poll_once() -> (LcuStatus, Option<LcuSnapshot>) {
-    let Some(lf) = read_lockfile() else {
-        return (LcuStatus::WaitingForClient, None);
-    };
+fn fetch_champ_select_status(lf: &Lockfile) -> (LcuStatus, Option<LcuSnapshot>, u64) {
     let Some((status, body)) = lcu_request(
-        &lf,
+        lf,
         "GET",
         "/lol-champ-select/v1/session",
         None,
         MAX_SESSION_BYTES,
+        2,
     ) else {
-        return (LcuStatus::WaitingForClient, None);
+        return (LcuStatus::WaitingForClient, None, 4_000);
     };
     match status {
         200 => match parse_champ_select_json(&body) {
-            Some(snap) => (LcuStatus::InChampSelect, Some(snap)),
-            None => (LcuStatus::WaitingForClient, None),
+            Some(snap) => (LcuStatus::InChampSelect, Some(snap), 1_000),
+            None => (LcuStatus::WaitingForClient, None, 4_000),
         },
-        404 => (LcuStatus::ConnectedIdle, None),
-        _ => (LcuStatus::WaitingForClient, None),
+        404 => match query_gameflow_phase(lf) {
+            Some(GameflowPhase::InGame) => (LcuStatus::InGame, None, 15_000),
+            _ => (LcuStatus::ConnectedIdle, None, 3_500),
+        },
+        _ => (LcuStatus::WaitingForClient, None, 4_000),
+    }
+}
+
+fn query_gameflow_phase(lf: &Lockfile) -> Option<GameflowPhase> {
+    let (status, body) = lcu_request(lf, "GET", "/lol-gameflow/v1/gameflow-phase", None, 4_096, 2)?;
+    if !(200..300).contains(&status) {
+        return None;
+    }
+    Some(parse_gameflow_phase(&body))
+}
+
+pub fn poll_once(prev_status: LcuStatus) -> (LcuStatus, Option<LcuSnapshot>, u64) {
+    let Some(lf) = read_lockfile() else {
+        return (LcuStatus::WaitingForClient, None, 5_000);
+    };
+    if prev_status == LcuStatus::InChampSelect {
+        return fetch_champ_select_status(&lf);
+    }
+    match query_gameflow_phase(&lf) {
+        Some(GameflowPhase::ChampSelect) => fetch_champ_select_status(&lf),
+        Some(GameflowPhase::InGame) => (LcuStatus::InGame, None, 15_000),
+        Some(GameflowPhase::MatchmakingOrReady) => (LcuStatus::ConnectedIdle, None, 2_000),
+        Some(GameflowPhase::Idle) => (LcuStatus::ConnectedIdle, None, 4_000),
+        None => (LcuStatus::WaitingForClient, None, 4_000),
     }
 }
 
@@ -1288,6 +1352,60 @@ mod tests {
         assert_eq!(
             sets[1].get("title").and_then(Json::as_str),
             Some("My Jungle Page")
+        );
+    }
+
+    #[test]
+    fn parses_gameflow_phases() {
+        assert_eq!(
+            parse_gameflow_phase("\"ChampSelect\""),
+            GameflowPhase::ChampSelect
+        );
+        assert_eq!(
+            parse_gameflow_phase("\"InProgress\""),
+            GameflowPhase::InGame
+        );
+        assert_eq!(parse_gameflow_phase("\"GameStart\""), GameflowPhase::InGame);
+        assert_eq!(parse_gameflow_phase("\"Reconnect\""), GameflowPhase::InGame);
+        assert_eq!(
+            parse_gameflow_phase("\"ReadyCheck\""),
+            GameflowPhase::MatchmakingOrReady
+        );
+        assert_eq!(
+            parse_gameflow_phase("\"Matchmaking\""),
+            GameflowPhase::MatchmakingOrReady
+        );
+        assert_eq!(parse_gameflow_phase("\"Lobby\""), GameflowPhase::Idle);
+        assert_eq!(parse_gameflow_phase("not json"), GameflowPhase::Idle);
+    }
+
+    #[test]
+    fn support_item_set_includes_oracle_lens_and_quest_upgrade() {
+        let draft = draft_core::Draft::example();
+        let lulu = index(117).unwrap();
+        let build = draft.recommend_build(true, Role::Support, lulu, None);
+        assert_eq!(build.starter, 3865);
+        assert_eq!(build.support_item.map(|s| s.id), Some(3870));
+
+        let set = build_chercio_item_set_json(&build);
+        let blocks = set.get("blocks").and_then(Json::as_arr).unwrap();
+        let starter_items = blocks[0].get("items").and_then(Json::as_arr).unwrap();
+        let starter_ids: Vec<&str> = starter_items
+            .iter()
+            .filter_map(|it| it.get("id").and_then(Json::as_str))
+            .collect();
+        assert!(starter_ids.contains(&"3865"));
+        assert!(starter_ids.contains(&"3364")); // Oracle Lens for Support
+        assert!(!starter_ids.contains(&"3340"));
+
+        assert_eq!(
+            blocks[1].get("type").and_then(Json::as_str),
+            Some("Support Quest & Core")
+        );
+        let core_items = blocks[1].get("items").and_then(Json::as_arr).unwrap();
+        assert_eq!(
+            core_items[0].get("id").and_then(Json::as_str),
+            Some("3870") // Dream Maker
         );
     }
 }

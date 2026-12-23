@@ -8,7 +8,8 @@ use crate::item_meta::{
 };
 use crate::runes::{RunePage, recommend_rune_page};
 use crate::tactics::{
-    CRIT_AUTO, ENCHANTER, HEAVY_SHIELDS, KNOCKUP, POKE, SUPPRESSION, SUSTAIN_HEAL, champion_profile,
+    CRIT_AUTO, ENCHANTER, HEAVY_SHIELDS, HYPERCARRY, KNOCKUP, POKE, SUPPRESSION, SUSTAIN_HEAL,
+    champion_profile,
 };
 use crate::{CHAMPIONS, Draft, Role};
 use std::cmp::Reverse;
@@ -598,16 +599,16 @@ pub fn champion_core_spec(id: usize) -> ChampionCoreSpec {
         223 => spec(TankArmor, 3084, 3065, Some([3190, 3109]), GraspOfTheUndying), // Tahm Kench
 
         // --- Tank / Engage Supports ---
-        12 => spec(TankSupport, 3190, 3109, Some([3190, 3050]), Aftershock), // Alistar
-        53 => spec(TankSupport, 3190, 3109, Some([3050, 3109]), GlacialAugment), // Blitzcrank
+        12 => spec(TankSupport, 3190, 3050, Some([3190, 3109]), Aftershock), // Alistar
+        53 => spec(TankSupport, 3190, 3050, Some([3050, 3109]), GlacialAugment), // Blitzcrank
         201 => spec(TankSupport, 3190, 3109, Some([3109, 3107]), Guardian),  // Braum
         89 => spec(TankSupport, 3190, 3050, Some([3190, 3109]), Aftershock), // Leona
-        111 => spec(TankSupport, 3190, 3109, Some([3190, 3050]), Aftershock), // Nautilus
+        111 => spec(TankSupport, 3190, 3050, Some([3190, 3109]), Aftershock), // Nautilus
         497 => spec(TankSupport, 3190, 3050, Some([2065, 3050]), Guardian),  // Rakan
-        526 => spec(TankSupport, 3190, 3109, Some([3190, 3050]), Aftershock), // Rell
+        526 => spec(TankSupport, 3190, 3050, Some([3190, 3109]), Aftershock), // Rell
         44 => spec(TankSupport, 3190, 3109, Some([3190, 3107]), Guardian),   // Taric
         412 => spec(TankSupport, 3190, 3109, Some([3109, 3107]), Aftershock), // Thresh
-        432 => spec(TankSupport, 3190, 3107, Some([3190, 3109]), Guardian),  // Bard
+        432 => spec(TankSupport, 3742, 3190, Some([3190, 2524]), Guardian),  // Bard
 
         // --- Enchanters ---
         117 => spec(Enchanter, 6617, 3504, Some([6617, 3107]), SummonAery), // Lulu
@@ -619,7 +620,7 @@ pub fn champion_core_spec(id: usize) -> ChampionCoreSpec {
         43 => spec(Enchanter, 6617, 3107, Some([2065, 6617]), SummonAery),  // Karma
         147 => spec(Enchanter, 6620, 6617, Some([6617, 6616]), SummonAery), // Seraphine
         350 => spec(Enchanter, 6617, 3504, Some([6617, 3107]), SummonAery), // Yuumi
-        888 => spec(Enchanter, 4005, 3190, Some([3190, 3107]), Guardian),   // Renata
+        888 => spec(Enchanter, 3190, 3107, Some([4005, 3107]), Guardian),   // Renata
         26 => spec(Enchanter, 2065, 3107, Some([4005, 3107]), SummonAery),  // Zilean
         427 => spec(Enchanter, 6617, 3107, Some([6620, 6617]), SummonAery), // Ivern
 
@@ -848,10 +849,138 @@ pub fn champion_role_spec(id: usize, role: Role) -> ChampionCoreSpec {
             // Jinx — IE 3rd + LDR / Hexoptics
             s.preferred_pool = &[3031, 3036, 3033, 2523, 3094, 3072];
         }
-        201 | 111 | 526 => {
-            // Braum / Nautilus / Rell — Bandlepipes 3rd
+        // --- Dedicated Supports (Season 16 boots, 3rd spikes & pools) ---
+        432 => {
+            // Bard — Swifties roam into DMP + Locket
+            s.preferred_boots = Some(3009);
             s.preferred_third = Some(2524);
-            s.preferred_pool = &[2524, 3109, 3050, 3190, 3107];
+            s.preferred_pool = &[2524, 3107, 3109, 3110, 2504];
+        }
+        555 => {
+            // Pyke — Swifties roam + Edge of Night
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3814);
+            s.preferred_pool = &[3814, 6696, 6695, 3026];
+        }
+        497 => {
+            // Rakan
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(3109);
+            s.preferred_pool = &[3109, 3107, 2065, 2524, 3222];
+        }
+        53 => {
+            // Blitzcrank
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3109);
+            s.preferred_pool = &[3109, 2524, 3110, 3742, 3107];
+        }
+        12 => {
+            // Alistar
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3109);
+            s.preferred_pool = &[3109, 2524, 3110, 3075, 3107];
+        }
+        89 => {
+            // Leona
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3109);
+            s.preferred_pool = &[3109, 2524, 3075, 3110, 2504];
+        }
+        111 => {
+            // Nautilus
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3109);
+            s.preferred_pool = &[3109, 2524, 3075, 3110, 3107];
+        }
+        526 => {
+            // Rell
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3109);
+            s.preferred_pool = &[3109, 2524, 3075, 3110, 3107];
+        }
+        412 => {
+            // Thresh
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3050);
+            s.preferred_pool = &[3050, 2524, 3107, 3222, 3110];
+        }
+        201 => {
+            // Braum
+            s.preferred_boots = Some(3047);
+            s.preferred_third = Some(3107);
+            s.preferred_pool = &[3107, 3050, 2524, 3110, 3222];
+        }
+        44 => {
+            // Taric
+            s.preferred_boots = Some(3047);
+            s.preferred_third = Some(3107);
+            s.preferred_pool = &[3107, 3110, 2524, 3222, 3050];
+        }
+        117 => {
+            // Lulu
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(3107);
+            s.preferred_pool = &[3107, 6621, 3222, 6616, 2065, 2526];
+        }
+        902 => {
+            // Milio
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(6621);
+            s.preferred_pool = &[6621, 3107, 3504, 3222, 6616, 2526];
+        }
+        267 => {
+            // Nami
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(6621);
+            s.preferred_pool = &[6621, 3107, 3504, 6616, 2065, 3222];
+        }
+        40 => {
+            // Janna
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(6621);
+            s.preferred_pool = &[6621, 3504, 6616, 3222, 2065, 4005];
+        }
+        16 => {
+            // Soraka
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(6621);
+            s.preferred_pool = &[6621, 3222, 2526, 3504, 6616, 3190];
+        }
+        37 => {
+            // Sona
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(6621);
+            s.preferred_pool = &[6621, 6616, 3504, 3107, 2526, 3222];
+        }
+        43 => {
+            // Karma
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(6621);
+            s.preferred_pool = &[6621, 2065, 3504, 6616, 3222, 4005];
+        }
+        147 => {
+            // Seraphine
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(6621);
+            s.preferred_pool = &[6621, 3107, 6616, 3504, 3116, 3222];
+        }
+        350 => {
+            // Yuumi
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(6621);
+            s.preferred_pool = &[6621, 3107, 6616, 3222, 2526];
+        }
+        888 => {
+            // Renata
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(4005);
+            s.preferred_pool = &[4005, 3222, 2065, 3504, 6617];
+        }
+        26 => {
+            // Zilean
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(4005);
+            s.preferred_pool = &[4005, 3222, 3190, 6617];
         }
         _ => {}
     }
@@ -1049,6 +1178,118 @@ pub fn champion_role_spec(id: usize, role: Role) -> ChampionCoreSpec {
             s.keystone = ArcaneComet;
             s.preferred_pool = &[6694, 6695, 3814];
         }
+        (99, Role::Support) => {
+            s.archetype = ApSupport;
+            s.core = [3118, 4628];
+            s.preferred_boots = Some(3020);
+            s.preferred_third = Some(4645);
+            s.keystone = ArcaneComet;
+            s.preferred_pool = &[4645, 3157, 3137, 3165, 4005];
+        }
+        (101, Role::Support) => {
+            s.archetype = ApSupport;
+            s.core = [6655, 4628];
+            s.preferred_boots = Some(3020);
+            s.preferred_third = Some(4645);
+            s.keystone = ArcaneComet;
+            s.preferred_pool = &[4645, 3137, 3157, 3165, 6653];
+        }
+        (518, Role::Support) => {
+            s.archetype = ApSupport;
+            s.core = [3152, 3157];
+            s.preferred_boots = Some(3020);
+            s.preferred_third = Some(4645);
+            s.keystone = ArcaneComet;
+            s.preferred_pool = &[4645, 3118, 3137, 3165, 3190];
+        }
+        (50, Role::Support) => {
+            s.archetype = ApSupport;
+            s.core = [3116, 3118];
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3157);
+            s.keystone = Electrocute;
+            s.preferred_pool = &[3157, 6653, 3165, 3190, 8020];
+        }
+        (910, Role::Support) => {
+            s.archetype = ApSupport;
+            s.core = [2503, 4628];
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(6653);
+            s.keystone = ArcaneComet;
+            s.preferred_pool = &[6653, 3157, 3137, 3165, 4005];
+        }
+        (800, Role::Support) => {
+            s.archetype = ApSupport;
+            s.core = [2503, 4628];
+            s.preferred_boots = Some(3020);
+            s.preferred_third = Some(6653);
+            s.keystone = ArcaneComet;
+            s.preferred_pool = &[6653, 4645, 3157, 3137, 3165];
+        }
+        (74, Role::Support) => {
+            s.archetype = ApSupport;
+            s.core = [3116, 6653];
+            s.preferred_boots = Some(3020);
+            s.preferred_third = Some(3157);
+            s.keystone = ArcaneComet;
+            s.preferred_pool = &[3157, 2503, 3165, 3137, 4645];
+        }
+        (17, Role::Support) => {
+            s.archetype = ApSupport;
+            s.core = [3118, 6653];
+            s.preferred_boots = Some(3020);
+            s.preferred_third = Some(4645);
+            s.keystone = DarkHarvest;
+            s.preferred_pool = &[4645, 3157, 3137, 3165, 2503];
+        }
+        (875, Role::Support) => {
+            s.archetype = TankSupport;
+            s.core = [3742, 3190];
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3109);
+            s.keystone = Aftershock;
+            s.preferred_pool = &[3109, 2524, 3050, 3075, 3083];
+        }
+        (98, Role::Support) => {
+            s.archetype = TankSupport;
+            s.core = [3190, 3109];
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(2524);
+            s.keystone = Aftershock;
+            s.preferred_pool = &[2524, 3050, 3075, 3107, 3742];
+        }
+        (154, Role::Support) => {
+            s.archetype = TankSupport;
+            s.core = [3190, 2524];
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(3109);
+            s.keystone = Aftershock;
+            s.preferred_pool = &[3109, 3050, 3075, 2504, 3107];
+        }
+        (54, Role::Support) => {
+            s.archetype = TankSupport;
+            s.core = [3190, 3050];
+            s.preferred_boots = Some(3047);
+            s.preferred_third = Some(3110);
+            s.keystone = ArcaneComet;
+            s.preferred_pool = &[3110, 3075, 2524, 3109];
+        }
+        (79, Role::Support) => {
+            s.archetype = TankSupport;
+            s.core = [3190, 3050];
+            s.preferred_boots = Some(3158);
+            s.preferred_third = Some(3109);
+            s.keystone = Aftershock;
+            s.preferred_pool = &[3109, 2524, 3107, 3157, 8020];
+        }
+        (235, Role::Support) => {
+            s.archetype = CritAdc;
+            s.core = [3071, 3094];
+            s.preferred_boots = Some(3009);
+            s.preferred_third = Some(3031);
+            s.keystone = FleetFootwork;
+            s.preferred_pool = &[3031, 3033, 3036, 3814, 3179];
+        }
         _ => {}
     }
     s
@@ -1058,6 +1299,7 @@ pub fn champion_role_spec(id: usize, role: Role) -> ChampionCoreSpec {
 pub enum BuildSlotKind {
     Core,
     Boots,
+    SupportQuest,
     EarlyAlert,
     AntiHeal,
     ArmorPen,
@@ -1102,6 +1344,17 @@ pub enum BuildReason {
     TeamMrShred(usize),
     SoloFrontlineDefense,
     TeamArmorShred,
+    SupportQuestCelestial(Option<usize>),
+    SupportQuestDreamMaker(Option<usize>),
+    SupportQuestZazZak,
+    SupportQuestSolstice(Option<usize>),
+    SupportQuestBloodsong,
+    SupportArdentSynergy(usize),
+    SupportStaffSynergy(usize),
+    SupportMikaelsVsCc(usize),
+    SupportVowCarry(usize),
+    SupportLocketVsBurst(usize),
+    SupportRedemptionVsPoke(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1429,6 +1682,36 @@ pub fn champion_alternate_variant(
             alt.keystone = Conqueror;
             ("Juggernaut", "Tank Shredder")
         }
+        (235, Role::Support) => {
+            alt.archetype = Enchanter;
+            alt.core = [6620, 6617];
+            alt.flex_core = Some([6617, 3107]);
+            alt.preferred_boots = Some(3009);
+            alt.preferred_third = Some(6621);
+            alt.preferred_pool = &[6621, 3107, 3504, 3222, 6616];
+            alt.keystone = SummonAery;
+            ("AD Marksman", "Enchanter Heal")
+        }
+        (43, Role::Support) => {
+            alt.archetype = ApSupport;
+            alt.core = [3118, 4628];
+            alt.flex_core = Some([2503, 4628]);
+            alt.preferred_boots = Some(3158);
+            alt.preferred_third = Some(3137);
+            alt.preferred_pool = &[3137, 3157, 4645, 3165];
+            alt.keystone = ArcaneComet;
+            ("Enchanter", "AP Malignance")
+        }
+        (99, Role::Support) => {
+            alt.archetype = Enchanter;
+            alt.core = [6617, 4005];
+            alt.flex_core = Some([6617, 3107]);
+            alt.preferred_boots = Some(3158);
+            alt.preferred_third = Some(3107);
+            alt.preferred_pool = &[3107, 6621, 6616, 3222];
+            alt.keystone = SummonAery;
+            ("AP Burst", "Enchanter Shield")
+        }
         _ => return None,
     };
     Some((prim_lbl, alt_lbl, alt))
@@ -1443,6 +1726,7 @@ pub struct MatchBuild {
     pub observed_games: u32,
     pub total_gold: u32,
     pub starter: u32,
+    pub support_item: Option<RecommendedItem>,
     pub core: [RecommendedItem; 2],
     pub boots: RecommendedItem,
     pub early_alerts: Vec<RecommendedItem>,
@@ -1502,6 +1786,67 @@ fn is_legal_candidate(
         || ((kit_flags & KIT_HYBRID_AP) != 0 && (m.traits & IT_HYBRID_AP) != 0)
 }
 
+fn recommend_support_quest(
+    champ_key: u16,
+    arch: BuildArchetype,
+    threats: &EnemyThreatSummary,
+    ally_carry: Option<usize>,
+) -> RecommendedItem {
+    // Ashe Support (22) uses poke proc Zaz'Zak's; AD engage/marksman supports take Bloodsong.
+    if champ_key == 22 || arch.is_ap() {
+        return RecommendedItem {
+            id: 3871, // Zaz'Zak's Realmspike
+            kind: BuildSlotKind::SupportQuest,
+            reason: BuildReason::SupportQuestZazZak,
+            fit_score: 96,
+        };
+    }
+    if arch.is_ad() || (champ_key == 78 && threats.burst_dive < 42) {
+        return RecommendedItem {
+            id: 3877, // Bloodsong
+            kind: BuildSlotKind::SupportQuest,
+            reason: BuildReason::SupportQuestBloodsong,
+            fit_score: 96,
+        };
+    }
+    if arch == BuildArchetype::Enchanter {
+        // Yuumi (350) is untargetable so she never pivots to Celestial Opposition.
+        // Only pivot enchanters defensively against extreme multi-diver burst comps (82+).
+        if threats.burst_dive >= 82 && champ_key != 350 {
+            return RecommendedItem {
+                id: 3869, // Celestial Opposition
+                kind: BuildSlotKind::SupportQuest,
+                reason: BuildReason::SupportQuestCelestial(threats.top_diver),
+                fit_score: 94,
+            };
+        }
+        return RecommendedItem {
+            id: 3870, // Dream Maker
+            kind: BuildSlotKind::SupportQuest,
+            reason: BuildReason::SupportQuestDreamMaker(ally_carry),
+            fit_score: 96,
+        };
+    }
+    // TankSupport: roam/peel kits favor Solstice Sleigh into lower dive, otherwise Celestial.
+    let prefers_sleigh = matches!(champ_key, 497 | 53 | 432 | 201 | 44 | 223 | 57);
+    if (prefers_sleigh && threats.burst_dive < 50)
+        || (threats.burst_dive < 30 && ally_carry.is_some())
+    {
+        return RecommendedItem {
+            id: 3876, // Solstice Sleigh
+            kind: BuildSlotKind::SupportQuest,
+            reason: BuildReason::SupportQuestSolstice(ally_carry),
+            fit_score: 95,
+        };
+    }
+    RecommendedItem {
+        id: 3869, // Celestial Opposition
+        kind: BuildSlotKind::SupportQuest,
+        reason: BuildReason::SupportQuestCelestial(threats.top_diver),
+        fit_score: 96,
+    }
+}
+
 impl Draft {
     pub fn recommend_build(
         &self,
@@ -1536,7 +1881,9 @@ impl Draft {
         let my_slot = role.slot(blue);
         let mut ally_enchanter: Option<usize> = None;
         let mut ally_ap_carry: Option<usize> = None;
+        let mut ally_as_carry: Option<usize> = None;
         let mut ally_other_frontline = 0u8;
+        let bot_slot = Role::Bottom.slot(blue);
         for (slot, pick) in self.picks().iter().enumerate() {
             if slot == my_slot || (slot < 5) != blue {
                 continue;
@@ -1549,11 +1896,19 @@ impl Draft {
                 if ap.ap >= 65 && ap.damage_weight() >= 3 && ally_ap_carry.is_none() {
                     ally_ap_carry = Some(aid);
                 }
+                if (ap.tags.has(CRIT_AUTO) || ap.tags.has(HYPERCARRY))
+                    && (slot == bot_slot || ally_as_carry.is_none())
+                {
+                    ally_as_carry = Some(aid);
+                }
                 if ap.frontline >= 2 {
                     ally_other_frontline += 1;
                 }
             }
         }
+        let ally_carry = ally_as_carry
+            .or(ally_ap_carry)
+            .or_else(|| self.picks()[bot_slot].filter(|&id| id != champ_id));
         let ally_frontline_thin = ally_other_frontline <= 1;
         let enemies: Vec<usize> = self
             .picks()
@@ -1810,7 +2165,16 @@ impl Draft {
                 ),
                 fit_score: 92,
             }
-        } else if threats.reducible_cc >= 40 && (enemy_reducible_cc.len() >= 2 || heavy_ap) {
+        } else if threats.reducible_cc >= 40
+            && (enemy_reducible_cc.len() >= 2 || heavy_ap)
+            && !(matches!(
+                base_spec.archetype,
+                BuildArchetype::Enchanter | BuildArchetype::ApSupport
+            ) && !(heavy_ap && threats.reducible_cc >= 60))
+            && !(base_spec.archetype == BuildArchetype::TankSupport
+                && base_spec.preferred_boots == Some(3009)
+                && threats.reducible_cc < 50)
+        {
             RecommendedItem {
                 id: 3111,
                 kind: BuildSlotKind::Boots,
@@ -2033,7 +2397,12 @@ impl Draft {
             }
 
             // Anti-Dive survival (prefer Zhonya's on Hybrid AP Kai'Sa & AP carries!)
-            if threats.burst_dive >= 34 && (m.traits & IT_ANTI_DIVE) != 0 {
+            let dive_threshold = if base_spec.archetype == BuildArchetype::Enchanter {
+                54
+            } else {
+                34
+            };
+            if threats.burst_dive >= dive_threshold && (m.traits & IT_ANTI_DIVE) != 0 {
                 let diver = threats.top_diver.unwrap_or(enemies[0]);
                 let mut bonus = if slot_num == 0 && !base_spec.archetype.is_tank() {
                     10
@@ -2120,16 +2489,114 @@ impl Draft {
                 }
             }
 
-            // Suppression QSS upgrade
+            // Suppression QSS upgrade (Mikael's Blessing does not cleanse suppression)
             if let Some(sup) = threats.suppression
                 && (m.traits & IT_QSS) != 0
+                && m.id != 3222
                 && !base_spec.archetype.is_tank()
             {
                 let bonus = 30;
                 score += bonus;
                 if bonus > best_weight {
+                    best_weight = bonus;
                     kind = BuildSlotKind::AntiSuppression;
                     reason = BuildReason::QssVsSuppression(sup);
+                }
+            }
+
+            // Support-specific both-teams synergy scoring
+            if role == Role::Support {
+                if base_spec.archetype == BuildArchetype::Enchanter
+                    && m.id == 3504
+                    && let Some(carry) = ally_as_carry
+                {
+                    let bonus = 34;
+                    score += bonus;
+                    if bonus > best_weight || reason == BuildReason::ScalingCapstone {
+                        best_weight = bonus;
+                        kind = BuildSlotKind::Scaling;
+                        reason = BuildReason::SupportArdentSynergy(carry);
+                    }
+                }
+                if base_spec.archetype == BuildArchetype::Enchanter
+                    && m.id == 6616
+                    && let Some(ap_ally) = ally_ap_carry
+                {
+                    let bonus = 32;
+                    score += bonus;
+                    if bonus > best_weight || reason == BuildReason::ScalingCapstone {
+                        best_weight = bonus;
+                        kind = BuildSlotKind::Scaling;
+                        reason = BuildReason::SupportStaffSynergy(ap_ally);
+                    }
+                }
+                if matches!(
+                    base_spec.archetype,
+                    BuildArchetype::Enchanter | BuildArchetype::TankSupport
+                ) && m.id == 3222
+                    && threats.reducible_cc >= 40
+                    && !enemy_reducible_cc.is_empty()
+                    && ally_carry.is_some()
+                {
+                    let bonus = 30 + i32::from(threats.reducible_cc / 6);
+                    score += bonus;
+                    if bonus > best_weight || reason == BuildReason::ScalingCapstone {
+                        best_weight = bonus;
+                        kind = BuildSlotKind::AntiSuppression;
+                        reason = BuildReason::SupportMikaelsVsCc(enemy_reducible_cc[0]);
+                    }
+                }
+                if base_spec.archetype == BuildArchetype::TankSupport
+                    && m.id == 3109
+                    && let Some(carry) = ally_as_carry
+                {
+                    let bonus = 24 + if threats.burst_dive >= 34 { 8 } else { 0 };
+                    score += bonus;
+                    if bonus > best_weight || reason == BuildReason::ScalingCapstone {
+                        best_weight = bonus;
+                        kind = BuildSlotKind::AntiDive;
+                        reason = BuildReason::SupportVowCarry(carry);
+                    }
+                }
+                if matches!(
+                    base_spec.archetype,
+                    BuildArchetype::TankSupport | BuildArchetype::Enchanter
+                ) && m.id == 3190
+                    && threats.burst_dive >= 34
+                {
+                    let bonus = if base_spec.archetype == BuildArchetype::TankSupport {
+                        10
+                    } else if threats.burst_dive >= 55 {
+                        8
+                    } else {
+                        0
+                    };
+                    score += bonus;
+                    if bonus > 0
+                        || matches!(
+                            reason,
+                            BuildReason::AntiDiveSurvival(_) | BuildReason::ScalingCapstone
+                        )
+                    {
+                        kind = BuildSlotKind::AntiDive;
+                        reason = BuildReason::SupportLocketVsBurst(
+                            threats.top_diver.unwrap_or(enemies[0]),
+                        );
+                    }
+                }
+                if matches!(
+                    base_spec.archetype,
+                    BuildArchetype::Enchanter | BuildArchetype::TankSupport
+                ) && m.id == 3107
+                    && enemy_poke.len() >= 2
+                {
+                    let bonus = 22;
+                    score += bonus;
+                    if bonus > best_weight || reason == BuildReason::ScalingCapstone {
+                        best_weight = bonus;
+                        kind = BuildSlotKind::Scaling;
+                        reason = BuildReason::SupportRedemptionVsPoke(enemy_poke[0]);
+                    }
                 }
             }
 
@@ -2223,8 +2690,9 @@ impl Draft {
             (score, kind, reason)
         };
 
+        let situational_slots = if role == Role::Support { 2 } else { 3 };
         let mut situational = Vec::new();
-        for slot_num in 0..3 {
+        for slot_num in 0..situational_slots {
             let mut candidates = Vec::new();
             for m in ITEM_META {
                 if !is_legal_candidate(
@@ -2372,6 +2840,9 @@ impl Draft {
             1055 // Doran's Blade
         };
 
+        let support_item = (role == Role::Support)
+            .then(|| recommend_support_quest(champ_key, base_spec.archetype, &threats, ally_carry));
+
         let summoners = if role == Role::Jungle {
             let mobility = if matches!(champ_key, 120 | 77) {
                 SummonerSpell::Ghost
@@ -2380,7 +2851,22 @@ impl Draft {
             };
             [mobility, SummonerSpell::Smite]
         } else if role == Role::Support {
-            if threats.burst_dive >= 50 {
+            if champ_key == 350 {
+                // Yuumi never takes Flash.
+                if threats.burst_dive >= 40 {
+                    [SummonerSpell::Exhaust, SummonerSpell::Heal]
+                } else {
+                    [SummonerSpell::Ignite, SummonerSpell::Heal]
+                }
+            } else if base_spec.archetype == BuildArchetype::Enchanter {
+                if threats.burst_dive >= 45 {
+                    [SummonerSpell::Flash, SummonerSpell::Exhaust]
+                } else if threats.healing >= 44 {
+                    [SummonerSpell::Flash, SummonerSpell::Ignite]
+                } else {
+                    [SummonerSpell::Flash, SummonerSpell::Heal]
+                }
+            } else if threats.burst_dive >= 55 {
                 [SummonerSpell::Flash, SummonerSpell::Exhaust]
             } else {
                 [SummonerSpell::Flash, SummonerSpell::Ignite]
@@ -2419,9 +2905,10 @@ impl Draft {
         );
 
         let mut total_gold = 0u32;
-        for id in core_ids
+        for id in support_item
             .iter()
-            .copied()
+            .map(|s| s.id)
+            .chain(core_ids.iter().copied())
             .chain(std::iter::once(boots.id))
             .chain(situational.iter().map(|i| i.id))
         {
@@ -2436,6 +2923,7 @@ impl Draft {
             observed_games,
             total_gold,
             starter,
+            support_item,
             core,
             boots,
             early_alerts,

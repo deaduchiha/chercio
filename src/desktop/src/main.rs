@@ -21,6 +21,9 @@ fn main() {
     let preview_build = cfg!(feature = "preview") && flag("--preview-build");
     #[cfg(not(feature = "preview"))]
     let _ = preview_build;
+    let preview_support = cfg!(feature = "preview") && flag("--preview-support");
+    #[cfg(not(feature = "preview"))]
+    let _ = preview_support;
     let preview_update = cfg!(feature = "preview") && flag("--preview-update");
     #[cfg(not(feature = "preview"))]
     let _ = preview_update;
@@ -115,7 +118,7 @@ fn main() {
                 }
                 #[cfg(feature = "preview")]
                 if preview_build {
-                    lab.open_build_preview(cx);
+                    lab.open_build_preview(preview_support, cx);
                 }
                 #[cfg(feature = "preview")]
                 if preview_update {
