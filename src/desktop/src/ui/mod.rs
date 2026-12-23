@@ -11,10 +11,13 @@ mod text_input;
 mod theme;
 use crate::{
     lcu::{self, LcuSnapshot, LcuStatus},
-    model::{Action, Board, DraftRightTab, EditTarget, ThemeMode, filter_champions},
+    model::{
+        Action, Board, DraftRightTab, EditTarget, MainAvailability, MainVerdict, ThemeMode,
+        filter_champions,
+    },
     player::{
         PlayerState,
-        cache::{self, AppSettings},
+        cache::{self, AppSettings, MAX_MAINS_PER_ROLE},
         client as player_client,
     },
     updater::{self, CURRENT_VERSION, RELEASES_PAGE_URL, UpdateStatus},
@@ -34,6 +37,7 @@ use theme::Palette;
 pub enum AppPage {
     Draft,
     Player,
+    Mains,
 }
 
 pub struct Lab {
@@ -78,6 +82,10 @@ pub struct Lab {
     build_search_input: Entity<TextInput>,
     _build_search_subscription: Subscription,
     build_role_filter: Option<Role>,
+    mains_role: Role,
+    mains_only_role: bool,
+    mains_search_input: Entity<TextInput>,
+    _mains_search_subscription: Subscription,
     font_slider_bounds: RefCell<Option<Bounds<Pixels>>>,
     dragging_font_slider: bool,
     focus: FocusHandle,
@@ -766,6 +774,40 @@ impl Lab {
                 _ => (),
             },
         );
+        let mains_search_input = cx.new(|cx| {
+            TextInput::new(
+                "mains-search-input",
+                48,
+                false,
+                false,
+                false,
+                gpui::Role::Search,
+                palette,
+                cx,
+            )
+        });
+        let mains_search_subscription = cx.subscribe_in(
+            &mains_search_input,
+            window,
+            |this, _, event: &InputEvent, w, cx| match event {
+                InputEvent::Changed => cx.notify(),
+                InputEvent::Submit => {
+                    if let Some(first_id) = this.mains_filtered_champions(cx).first().copied() {
+                        this.toggle_main(this.mains_role, first_id, cx);
+                    }
+                }
+                InputEvent::Escape => {
+                    let has_text = !this.mains_search_input.read(cx).text().is_empty();
+                    if has_text {
+                        this.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
+                    } else {
+                        w.focus(&this.focus, cx);
+                    }
+                    cx.notify();
+                }
+                _ => (),
+            },
+        );
         let mut board = Board::with_core_sample(
             settings.theme,
             crate::sample::load(),
@@ -773,6 +815,9 @@ impl Lab {
         );
         if !settings.my_pool.is_empty() {
             board.set_my_pool_keys(&settings.my_pool);
+        }
+        if settings.mains_by_role.iter().any(|l| !l.is_empty()) {
+            board.set_mains_by_role_keys(&settings.mains_by_role);
         }
         board.settings = open_settings;
         let mut query = String::new();
@@ -804,6 +849,10 @@ impl Lab {
             build_search_input,
             _build_search_subscription: build_search_subscription,
             build_role_filter: None,
+            mains_role: Role::Top,
+            mains_only_role: true,
+            mains_search_input,
+            _mains_search_subscription: mains_search_subscription,
             font_slider_bounds: RefCell::new(None),
             dragging_font_slider: false,
             icons: RefCell::new(portraits::empty()),
@@ -989,10 +1038,99 @@ impl Lab {
                 self.board.apply(Action::SetRightTab(DraftRightTab::Build));
                 self.switch_page(AppPage::Draft, window, cx);
             }
-            _ => {
+            2 => {
                 self.switch_page(AppPage::Player, window, cx);
             }
+            _ => {
+                self.switch_page(AppPage::Mains, window, cx);
+            }
         }
+    }
+    #[cfg(feature = "preview")]
+    pub fn load_preview_mains(&mut self, open_page: bool, role: Role, cx: &mut Context<Self>) {
+        let sample_mains: [Vec<u16>; 5] = [
+            vec![86, 516, 122, 82],  // Top: Garen, Ornn, Darius, Mordekaiser
+            vec![254, 64, 113],      // Jungle: Vi, Lee Sin, Sejuani
+            vec![103, 61, 134],      // Mid: Ahri, Orianna, Syndra
+            vec![145, 222, 360, 81], // Bot: Kai'Sa, Jinx, Samira, Ezreal
+            vec![117, 201, 89],      // Support: Lulu, Braum, Leona
+        ];
+        self.settings.mains_by_role = sample_mains.clone();
+        self.board.set_mains_by_role_keys(&sample_mains);
+        self.board.apply(Action::Select(role));
+        self.mains_role = role;
+        if !open_page {
+            // Ban Ezreal on draft preview so the Banned verdict state is visible too.
+            if let Some(ez) = draft_core::index(81) {
+                self.board.apply(Action::OpenBan(0));
+                self.board.apply(Action::Pick(Some(ez)));
+            }
+        } else {
+            self.page_tab = AppPage::Mains;
+        }
+        cx.notify();
+    }
+    fn mains_filtered_champions(&self, cx: &App) -> Vec<usize> {
+        let query = self.mains_search_input.read(cx).text().trim();
+        let role_idx = self.mains_role as usize;
+        let selected = self.board.role_mains(self.mains_role);
+        let mut ids = if !query.is_empty() {
+            filter_champions(query)
+        } else if self.mains_only_role {
+            let mut role_ids: Vec<usize> = (0..CHAMPIONS.len())
+                .filter(|&id| CHAMPIONS[id].rates[role_idx] > 0 || selected.contains(&id))
+                .collect();
+            role_ids.sort_by_key(|&id| {
+                (
+                    std::cmp::Reverse(selected.contains(&id)),
+                    std::cmp::Reverse(CHAMPIONS[id].rates[role_idx]),
+                    CHAMPIONS[id].en,
+                )
+            });
+            role_ids
+        } else {
+            let mut all_ids: Vec<usize> = (0..CHAMPIONS.len()).collect();
+            all_ids
+                .sort_by_key(|&id| (std::cmp::Reverse(selected.contains(&id)), CHAMPIONS[id].en));
+            all_ids
+        };
+        if !query.is_empty() {
+            ids.sort_by_key(|&id| std::cmp::Reverse(selected.contains(&id)));
+        }
+        ids
+    }
+    fn toggle_main(&mut self, role: Role, champ_id: usize, cx: &mut Context<Self>) {
+        if champ_id >= CHAMPIONS.len() {
+            return;
+        }
+        let key = CHAMPIONS[champ_id].key;
+        let list = &mut self.settings.mains_by_role[role as usize];
+        if let Some(pos) = list.iter().position(|&k| k == key) {
+            list.remove(pos);
+        } else if list.len() < MAX_MAINS_PER_ROLE {
+            list.push(key);
+        } else {
+            return;
+        }
+        self.board
+            .set_mains_by_role_keys(&self.settings.mains_by_role);
+        if self.persist {
+            cache::save_settings(&self.settings);
+        }
+        cx.notify();
+    }
+    fn clear_mains_for_role(&mut self, role: Role, cx: &mut Context<Self>) {
+        self.settings.mains_by_role[role as usize].clear();
+        self.board
+            .set_mains_by_role_keys(&self.settings.mains_by_role);
+        if self.persist {
+            cache::save_settings(&self.settings);
+        }
+        cx.notify();
+    }
+    fn open_mains_for_role(&mut self, role: Role, w: &mut Window, cx: &mut Context<Self>) {
+        self.mains_role = role;
+        self.switch_page(AppPage::Mains, w, cx);
     }
     pub fn player_initialized(&self) -> bool {
         self.player.is_some()
@@ -1189,9 +1327,6 @@ impl Lab {
     }
     fn risk_text(&self, risk: DraftRisk) -> String {
         format_risk_text(risk)
-    }
-    fn reason_tag(&self, reason: DraftReason) -> Label {
-        reason_tag_label(reason)
     }
     fn champ_tooltip_builder(
         &self,
@@ -1761,31 +1896,206 @@ impl Lab {
             .overflow_hidden()
             .child(img(image).size_full())
     }
+    fn signal_chip(
+        &self,
+        id_key: (&'static str, usize),
+        champ_id: Option<usize>,
+        label: &'static str,
+        tooltip_text: String,
+        tone: SignalTone,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let p = self.palette();
+        let (bg, border, fg) = match tone {
+            SignalTone::Risk => (p.red_soft, p.red_border, p.red),
+            SignalTone::Accent => (p.accent_soft, p.accent_border, p.accent),
+            SignalTone::Neutral => (p.surface, p.border, p.text),
+        };
+        row()
+            .id(id_key)
+            .h(px(22.))
+            .px(px(if champ_id.is_some() { 4. } else { 7. }))
+            .pr(px(7.))
+            .gap(px(4.))
+            .items_center()
+            .rounded_full()
+            .bg(rgb(bg))
+            .border_1()
+            .border_color(rgb(border))
+            .tooltip(move |_, cx| {
+                cx.new(|_| TextTooltip {
+                    text: tooltip_text.clone(),
+                    bg: p.elevated,
+                    border: p.border,
+                    fg: p.text,
+                })
+                .into()
+            })
+            .when_some(champ_id, |d, id| {
+                d.child(
+                    div()
+                        .size(px(16.))
+                        .flex_none()
+                        .rounded_full()
+                        .overflow_hidden()
+                        .child(self.portrait(id, 16., cx)),
+                )
+            })
+            .when(tone == SignalTone::Risk && champ_id.is_none(), |d| {
+                d.child(dot(p.red, 4.))
+            })
+            .child(
+                div()
+                    .text_size(rems(10.5 / 16.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(fg))
+                    .child(label),
+            )
+    }
+    fn mini_signal_pill(
+        &self,
+        champ_id: Option<usize>,
+        label: &'static str,
+        is_risk: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let p = self.palette();
+        let (bg, border, fg) = if is_risk {
+            (p.red_soft, p.red_border, p.red)
+        } else {
+            (p.surface, p.border, p.muted)
+        };
+        row()
+            .flex_none()
+            .h(px(20.))
+            .px(px(if champ_id.is_some() { 3. } else { 6. }))
+            .pr(px(6.))
+            .gap(px(4.))
+            .items_center()
+            .rounded_full()
+            .bg(rgb(bg))
+            .border_1()
+            .border_color(rgb(border))
+            .when_some(champ_id, |d, id| {
+                d.child(
+                    div()
+                        .size(px(14.))
+                        .flex_none()
+                        .rounded_full()
+                        .overflow_hidden()
+                        .child(self.portrait(id, 14., cx)),
+                )
+            })
+            .child(
+                div()
+                    .text_size(rems(10. / 16.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(fg))
+                    .child(label),
+            )
+    }
+    fn team_side_bans(&self, start: usize, compact: bool, cx: &mut Context<Self>) -> Div {
+        let p = self.palette();
+        let is_blue = start == 0;
+        let (team_lbl, color, soft, border_tint) = if is_blue {
+            (Blue, p.blue, p.blue_soft, p.blue_border)
+        } else {
+            (Red, p.red, p.red_soft, p.red_border)
+        };
+        let tile_edge = if compact { 22. } else { 26. };
+        let mut strip = row().gap(px(4.));
+        for offset in 0..5 {
+            let idx = start + offset;
+            let banned = self.board.bans[idx];
+            let empty_bg = if self.board.theme == ThemeMode::Light {
+                p.bg
+            } else {
+                p.elevated
+            };
+            let mut tile = self
+                .button(("ban", idx), Action::OpenBan(idx), cx)
+                .aria_label(format!(
+                    "{} {} {} {}",
+                    self.t(team_lbl),
+                    self.t(BanSlot),
+                    offset + 1,
+                    self.name(banned)
+                ))
+                .size(px(tile_edge))
+                .p_0()
+                .relative()
+                .rounded_md()
+                .overflow_hidden()
+                .border_color(rgb(if banned.is_some() {
+                    border_tint
+                } else {
+                    p.border
+                }))
+                .bg(rgb(if banned.is_some() { soft } else { empty_bg }));
+            if let Some(id) = banned {
+                tile = tile
+                    .child(
+                        div()
+                            .size_full()
+                            .opacity(0.55)
+                            .child(self.portrait(id, tile_edge, cx)),
+                    )
+                    .child(ban_slash(color));
+            } else {
+                tile = tile.child(div().text_xs().text_color(rgb(p.muted)).child("+"));
+            }
+            strip = strip.child(tile);
+        }
+        row()
+            .justify_between()
+            .items_center()
+            .px(px(8.))
+            .py(px(5.))
+            .rounded_lg()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(p.border))
+            .child(
+                div()
+                    .text_size(rems(10. / 16.))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(p.muted))
+                    .child(self.t(BansTitle)),
+            )
+            .child(strip)
+    }
     fn team(&self, first: usize, compact: bool, cx: &mut Context<Self>) -> Div {
         let p = self.palette();
         let is_blue = first == 0;
-        let (label, badge_text, color, soft, border_tint) = if is_blue {
+        let is_my_team = is_blue == self.board.blue;
+        let (side_label, badge_text, color, soft, border_tint) = if is_blue {
             (Blue, self.t(BlueBadge), p.blue, p.blue_soft, p.blue_border)
         } else {
             (Red, self.t(RedBadge), p.red, p.red_soft, p.red_border)
+        };
+        let header_title = if is_my_team {
+            self.t(YourTeamTitle)
+        } else {
+            self.t(EnemyTeamTitle)
         };
         let picks = self.board.draft.picks();
         let count = picks[first..first + 5].iter().flatten().count();
         let pips = row().gap(px(3.)).children((first..first + 5).map(|idx| {
             let filled = picks[idx].is_some();
             div()
-                .w(px(8.))
+                .w(px(7.))
                 .h(px(4.))
                 .rounded_full()
                 .bg(rgb(if filled { color } else { p.border }))
         }));
         let badge = row()
             .justify_between()
+            .items_center()
+            .mb(px(2.))
             .child(
                 row()
-                    .gap_2()
-                    .text_color(rgb(color))
-                    .font_weight(FontWeight::MEDIUM)
+                    .gap(px(6.))
+                    .items_center()
                     .child(
                         div()
                             .size(px(18.))
@@ -1798,17 +2108,30 @@ impl Lab {
                             .bg(rgb(soft))
                             .border_1()
                             .border_color(rgb(border_tint))
-                            .text_xs()
+                            .text_size(rems(10. / 16.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(color))
                             .child(badge_text),
                     )
-                    .child(self.t(label)),
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .child(header_title),
+                    )
+                    .child(
+                        div()
+                            .text_size(rems(10. / 16.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(color))
+                            .child(self.t(if is_blue { SideBlueShort } else { SideRedShort })),
+                    ),
             )
             .child(
-                row().gap_2().child(pips).child(
+                row().gap(px(5.)).items_center().child(pips).child(
                     div()
-                        .text_sm()
+                        .text_xs()
                         .text_color(rgb(p.muted))
                         .child(format!("{count}/5")),
                 ),
@@ -1831,13 +2154,13 @@ impl Lab {
                 })
                 .aria_label(format!(
                     "{} {} {}",
-                    self.t(label),
+                    self.t(side_label),
                     self.role(role),
                     self.name(display_champ)
                 ))
                 .justify_start()
                 .rounded_lg()
-                .h(px(if compact { 50. } else { 52. }))
+                .h(px(if compact { 50. } else { 58. }))
                 .when(compact, |d| d.flex_1().px_0().justify_center())
                 .when(display_champ.is_none(), |d| {
                     d.bg(rgb(soft)).border_color(rgb(border_tint))
@@ -1862,7 +2185,7 @@ impl Lab {
                     .flex()
                     .items_center()
                     .when(!compact, |d| {
-                        d.child(div().w(px(2.)).h(px(28.)).mr(px(6.)).rounded_full().bg(rgb(
+                        d.child(div().w(px(2.)).h(px(30.)).mr(px(6.)).rounded_full().bg(rgb(
                             if hover_champ.is_some() {
                                 p.accent
                             } else {
@@ -1893,7 +2216,7 @@ impl Lab {
                         .px(px(4.))
                         .py(px(1.))
                         .rounded_sm()
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(9.5 / 16.))
                         .font_weight(FontWeight::MEDIUM)
                         .bg(rgb(if is_ap { p.blue_soft } else { p.accent_soft }))
                         .text_color(rgb(if is_ap { p.blue } else { p.muted }))
@@ -1904,7 +2227,7 @@ impl Lab {
                 } else if is_my_slot {
                     format!("{} {}", self.t(PickSlotPrompt), self.role(role))
                 } else {
-                    self.name(None).to_owned()
+                    self.role(role).to_owned()
                 };
                 slot = slot.child(
                     column()
@@ -1914,112 +2237,104 @@ impl Lab {
                         .child(
                             row()
                                 .justify_between()
-                                .child(
-                                    row()
-                                        .gap(px(4.))
-                                        .child(lane_icon(role, 11., p.muted))
-                                        .child(
+                                .child(row().gap(px(4.)).child(lane_icon(role, 11., p.muted)).when(
+                                    display_champ.is_some(),
+                                    |d| {
+                                        d.child(
                                             div()
                                                 .text_color(rgb(p.muted))
-                                                .text_xs()
+                                                .text_size(rems(10.5 / 16.))
                                                 .child(self.role(role)),
-                                        ),
-                                )
-                                .when_some(dmg_chip, |d, chip| d.child(chip))
-                                .when(hover_champ.is_some(), |d| {
-                                    d.child(
-                                        div()
-                                            .px(px(5.))
-                                            .py(px(1.))
-                                            .rounded_sm()
-                                            .bg(rgb(p.accent_soft))
-                                            .text_size(rems(10. / 16.))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(rgb(p.accent))
-                                            .child(self.t(HoveringBadge)),
-                                    )
-                                })
-                                .when(is_my_slot, |d| {
-                                    d.child(
-                                        div()
-                                            .px(px(5.))
-                                            .py(px(1.))
-                                            .rounded_sm()
-                                            .bg(rgb(p.accent_fill))
-                                            .text_size(rems(10. / 16.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(p.accent_text))
-                                            .child(self.t(YouSlotBadge)),
-                                    )
-                                })
-                                .when(pick.is_some(), |d| {
-                                    let tab_enabled = !self.board.settings;
-                                    let slot_name = self.name(pick);
-                                    d.child(
-                                        row()
-                                            .id(("slot-clear", i))
-                                            .when(tab_enabled, |b| b.tab_index(0))
-                                            .when(!tab_enabled, |b| b.tab_stop(false))
-                                            .role(gpui::Role::Button)
-                                            .aria_label(format!(
-                                                "{} {slot_name}",
-                                                self.t(ClearSlot)
-                                            ))
-                                            .size(px(18.))
-                                            .justify_center()
-                                            .rounded_sm()
-                                            .text_xs()
-                                            .text_color(rgb(p.muted))
-                                            .cursor_pointer()
-                                            .hover(move |s| {
-                                                s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
-                                            })
-                                            .focus_visible(move |s| {
-                                                s.border_1().border_color(rgb(p.accent))
-                                            })
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                cx.stop_propagation();
-                                                this.board.apply(Action::Open(i));
-                                                this.board.apply(Action::Pick(None));
-                                                cx.notify();
-                                            }))
-                                            .on_key_down(cx.listener(
-                                                move |this, e: &KeyDownEvent, _, cx| {
-                                                    if matches!(
-                                                        e.keystroke.key.as_str(),
-                                                        "enter" | "space"
-                                                    ) {
+                                        )
+                                    },
+                                ))
+                                .child(
+                                    row()
+                                        .gap(px(3.))
+                                        .items_center()
+                                        .when_some(dmg_chip, |d, chip| d.child(chip))
+                                        .when(hover_champ.is_some(), |d| {
+                                            d.child(
+                                                div()
+                                                    .px(px(4.))
+                                                    .py(px(1.))
+                                                    .rounded_sm()
+                                                    .bg(rgb(p.accent_soft))
+                                                    .text_size(rems(9.5 / 16.))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(rgb(p.accent))
+                                                    .child(self.t(HoveringBadge)),
+                                            )
+                                        })
+                                        .when(is_my_slot, |d| {
+                                            d.child(
+                                                div()
+                                                    .px(px(4.))
+                                                    .py(px(1.))
+                                                    .rounded_sm()
+                                                    .bg(rgb(p.accent_fill))
+                                                    .text_size(rems(9.5 / 16.))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(rgb(p.accent_text))
+                                                    .child(self.t(YouSlotBadge)),
+                                            )
+                                        })
+                                        .when(pick.is_some(), |d| {
+                                            let tab_enabled = !self.board.settings;
+                                            let slot_name = self.name(pick);
+                                            d.child(
+                                                row()
+                                                    .id(("slot-clear", i))
+                                                    .when(tab_enabled, |b| b.tab_index(0))
+                                                    .when(!tab_enabled, |b| b.tab_stop(false))
+                                                    .role(gpui::Role::Button)
+                                                    .aria_label(format!(
+                                                        "{} {slot_name}",
+                                                        self.t(ClearSlot)
+                                                    ))
+                                                    .size(px(16.))
+                                                    .justify_center()
+                                                    .rounded_sm()
+                                                    .text_xs()
+                                                    .text_color(rgb(p.muted))
+                                                    .cursor_pointer()
+                                                    .hover(move |s| {
+                                                        s.bg(rgb(p.surface_hover))
+                                                            .text_color(rgb(p.text))
+                                                    })
+                                                    .focus_visible(move |s| {
+                                                        s.border_1().border_color(rgb(p.accent))
+                                                    })
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
                                                         cx.stop_propagation();
                                                         this.board.apply(Action::Open(i));
                                                         this.board.apply(Action::Pick(None));
                                                         cx.notify();
-                                                    }
-                                                },
-                                            ))
-                                            .child("×"),
-                                    )
-                                })
-                                .when(is_next && !is_my_slot, |d| {
-                                    d.child(
-                                        div()
-                                            .px(px(6.))
-                                            .py(px(1.))
-                                            .rounded_sm()
-                                            .bg(rgb(p.accent_soft))
-                                            .border_1()
-                                            .border_color(rgb(p.accent_border))
-                                            .text_xs()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(rgb(p.accent))
-                                            .child(self.t(NextPick)),
-                                    )
-                                }),
+                                                    }))
+                                                    .on_key_down(cx.listener(
+                                                        move |this, e: &KeyDownEvent, _, cx| {
+                                                            if matches!(
+                                                                e.keystroke.key.as_str(),
+                                                                "enter" | "space"
+                                                            ) {
+                                                                cx.stop_propagation();
+                                                                this.board.apply(Action::Open(i));
+                                                                this.board
+                                                                    .apply(Action::Pick(None));
+                                                                cx.notify();
+                                                            }
+                                                        },
+                                                    ))
+                                                    .child("×"),
+                                            )
+                                        }),
+                                ),
                         )
                         .child(
                             div()
-                                .text_base()
+                                .text_sm()
                                 .font_weight(if display_champ.is_some() {
-                                    FontWeight::MEDIUM
+                                    FontWeight::SEMIBOLD
                                 } else {
                                     FontWeight::NORMAL
                                 })
@@ -2028,17 +2343,113 @@ impl Lab {
                                 } else {
                                     p.muted
                                 }))
+                                .text_ellipsis()
                                 .child(slot_title),
                         ),
                 );
             }
             slots = slots.child(slot);
         }
-        column()
+
+        let mut col = column()
             .min_w_0()
-            .when(!compact, |d| d.flex_1())
+            .gap(px(6.))
+            .when(!compact, |d| d.w_full())
             .child(badge)
-            .child(slots)
+            .child(slots);
+
+        if !compact {
+            let show_bans = self.show_bans || self.board.has_bans();
+            if show_bans {
+                col = col.child(self.team_side_bans(first, false, cx));
+            }
+            let prof = if is_blue {
+                &self.board.blue_profile
+            } else {
+                &self.board.red_profile
+            };
+            let ad_w = if prof.picked == 0 {
+                0.
+            } else {
+                (f32::from(prof.ad_pct) / 100.).clamp(0., 1.)
+            };
+            let ap_w = if prof.picked == 0 {
+                0.
+            } else {
+                (f32::from(prof.ap_pct) / 100.).clamp(0., 1.)
+            };
+            let mut summary = column()
+                .p(px(9.))
+                .gap(px(6.))
+                .rounded_lg()
+                .bg(rgb(p.surface))
+                .border_1()
+                .border_color(rgb(p.border))
+                .child(
+                    row()
+                        .justify_between()
+                        .items_center()
+                        .child(
+                            div()
+                                .px(px(6.))
+                                .py(px(1.))
+                                .rounded_sm()
+                                .bg(rgb(soft))
+                                .border_1()
+                                .border_color(rgb(border_tint))
+                                .text_size(rems(10. / 16.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(color))
+                                .child(self.archetype_label(prof.archetype)),
+                        )
+                        .child(
+                            div()
+                                .text_size(rems(10. / 16.))
+                                .text_color(rgb(p.muted))
+                                .child(if prof.picked == 0 {
+                                    "—".to_owned()
+                                } else {
+                                    format!("AD {}% · AP {}%", prof.ad_pct, prof.ap_pct)
+                                }),
+                        ),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .h(px(5.))
+                        .rounded_full()
+                        .overflow_hidden()
+                        .bg(rgb(p.border))
+                        .flex()
+                        .when(prof.picked > 0, |d| {
+                            d.child(div().h_full().w(relative(ad_w)).bg(rgb(p.text)))
+                                .child(div().h_full().w(relative(ap_w)).bg(rgb(p.blue)))
+                        }),
+                );
+            if !prof.warnings.is_empty() {
+                let mut wrow = row().flex_wrap().gap(px(4.));
+                for &w in &prof.warnings {
+                    wrow = wrow.child(
+                        row()
+                            .gap(px(4.))
+                            .px(px(6.))
+                            .py(px(2.))
+                            .rounded_sm()
+                            .bg(rgb(if is_my_team { p.red_soft } else { p.elevated }))
+                            .border_1()
+                            .border_color(rgb(if is_my_team { p.red_border } else { p.border }))
+                            .text_size(rems(10. / 16.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(if is_my_team { p.red } else { p.muted }))
+                            .child(dot(if is_my_team { p.red } else { p.muted }, 4.))
+                            .child(self.warning_label(w)),
+                    );
+                }
+                summary = summary.child(wrow);
+            }
+            col = col.child(summary);
+        }
+        col
     }
     fn bans_strip(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let p = self.palette();
@@ -2173,86 +2584,11 @@ impl Lab {
                 ),
             )
     }
-    fn comp_analyzer(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+    fn matchup_strip(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let p = self.palette();
         let blue = &self.board.blue_profile;
         let red = &self.board.red_profile;
-
-        let arch_pill =
-            |badge: &'static str, arch: CompArchetype, color: u32, soft: u32, border_tint: u32| {
-                row()
-                    .gap(px(4.))
-                    .px(px(6.))
-                    .py(px(2.))
-                    .rounded_sm()
-                    .bg(rgb(soft))
-                    .border_1()
-                    .border_color(rgb(border_tint))
-                    .text_xs()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(color))
-                    .child(badge)
-                    .child(
-                        div()
-                            .text_color(rgb(p.text))
-                            .child(self.archetype_label(arch)),
-                    )
-            };
-
-        let dmg_bar = |badge: &'static str, ad_pct: u8, ap_pct: u8, color: u32, picked: u8| {
-            let ad_w = if picked == 0 { 0. } else { f32::from(ad_pct) };
-            let ap_w = if picked == 0 { 0. } else { f32::from(ap_pct) };
-            let summary = if picked == 0 {
-                "—".to_owned()
-            } else {
-                format!(
-                    "{} {}% · {} {}%",
-                    self.t(AdShort),
-                    ad_pct,
-                    self.t(ApShort),
-                    ap_pct
-                )
-            };
-            column()
-                .flex_1()
-                .min_w_0()
-                .gap_1()
-                .child(
-                    row()
-                        .justify_between()
-                        .text_xs()
-                        .child(
-                            div()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(color))
-                                .child(badge),
-                        )
-                        .child(div().text_color(rgb(p.muted)).child(summary)),
-                )
-                .child(
-                    div()
-                        .w_full()
-                        .h(px(6.))
-                        .rounded_full()
-                        .overflow_hidden()
-                        .bg(rgb(p.border))
-                        .flex()
-                        .when(picked > 0, |d| {
-                            d.child(
-                                div()
-                                    .h_full()
-                                    .w(relative((ad_w / 100.0).clamp(0.0, 1.0)))
-                                    .bg(rgb(p.text)),
-                            )
-                            .child(
-                                div()
-                                    .h_full()
-                                    .w(relative((ap_w / 100.0).clamp(0.0, 1.0)))
-                                    .bg(rgb(p.blue)),
-                            )
-                        }),
-                )
-        };
+        let outlook = self.board.outlook.as_ref();
 
         let axis_row = |label: &'static str, b_val: u8, r_val: u8| {
             let b_frac = (f32::from(b_val) / 100.0).clamp(0.0, 1.0);
@@ -2273,7 +2609,7 @@ impl Lab {
                 .child(
                     div()
                         .flex_1()
-                        .h(px(6.))
+                        .h(px(5.))
                         .rounded_full()
                         .overflow_hidden()
                         .bg(rgb(p.border))
@@ -2291,7 +2627,7 @@ impl Lab {
                 )
                 .child(
                     div()
-                        .w(px(if compact { 66. } else { 76. }))
+                        .w(px(if compact { 60. } else { 70. }))
                         .flex_none()
                         .flex()
                         .justify_center()
@@ -2303,7 +2639,7 @@ impl Lab {
                 .child(
                     div()
                         .flex_1()
-                        .h(px(6.))
+                        .h(px(5.))
                         .rounded_full()
                         .overflow_hidden()
                         .bg(rgb(p.border))
@@ -2359,68 +2695,10 @@ impl Lab {
                 )
         };
 
-        let mut warning_chips = Vec::new();
-        for &w in &blue.warnings {
-            warning_chips.push((true, self.t(BlueBadge), w));
-        }
-        for &w in &red.warnings {
-            warning_chips.push((false, self.t(RedBadge), w));
-        }
-
-        let warnings_row = if warning_chips.is_empty() {
-            row()
-                .gap_1()
-                .text_xs()
-                .text_color(rgb(p.muted))
-                .child(dot(p.border, 6.))
-                .child(self.t(NoWarnings))
-        } else {
-            let mut r = row().flex_wrap().gap_1();
-            for (is_blue, badge, warn) in warning_chips {
-                let is_active_side = is_blue == self.board.blue;
-                let side_color = if is_blue { p.blue } else { p.red };
-                r = r.child(
-                    row()
-                        .gap(px(4.))
-                        .px(px(6.))
-                        .py(px(2.))
-                        .rounded_sm()
-                        .bg(rgb(p.elevated))
-                        .border_1()
-                        .border_color(rgb(if is_active_side {
-                            p.brand_spark
-                        } else {
-                            p.border
-                        }))
-                        .text_xs()
-                        .child(dot(
-                            if is_active_side {
-                                p.brand_spark
-                            } else {
-                                side_color
-                            },
-                            5.,
-                        ))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(side_color))
-                                .child(badge),
-                        )
-                        .child(
-                            div()
-                                .text_color(rgb(p.text))
-                                .child(self.warning_label(warn)),
-                        ),
-                );
-            }
-            r
-        };
-
         let tab_enabled = !self.board.settings;
-        let expanded = self.comp_expanded || compact;
         let toggle_btn = row()
             .id("comp-toggle")
+            .flex_none()
             .when(tab_enabled, |d| d.tab_index(0))
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
@@ -2439,7 +2717,7 @@ impl Lab {
             } else {
                 p.border
             }))
-            .text_xs()
+            .text_size(rems(10.5 / 16.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgb(if self.comp_expanded {
                 p.accent
@@ -2466,8 +2744,110 @@ impl Lab {
                 format!("{} ▾", self.t(DetailsShow))
             });
 
+        let mut head = row()
+            .flex_1()
+            .min_w_0()
+            .flex_wrap()
+            .gap(px(6.))
+            .items_center();
+        if let Some(ol) = outlook {
+            let (edge_lbl, edge_fg, edge_bg, edge_border) = match ol.comp_edge {
+                CompMatchupEdge::Favorable => (CompEdgeAhead, p.blue, p.blue_soft, p.blue_border),
+                CompMatchupEdge::Even => (CompEdgeEven, p.muted, p.bg, p.border),
+                CompMatchupEdge::Unfavorable => (CompEdgeBehind, p.red, p.red_soft, p.red_border),
+            };
+            head = head.child(
+                div()
+                    .flex_none()
+                    .px(px(7.))
+                    .py(px(2.))
+                    .rounded_sm()
+                    .bg(rgb(edge_bg))
+                    .border_1()
+                    .border_color(rgb(edge_border))
+                    .text_size(rems(10.5 / 16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(edge_fg))
+                    .child(self.t(edge_lbl)),
+            );
+            for (lbl, edge) in [
+                ("Top", ol.top_prio),
+                ("JG", ol.jg_tempo),
+                ("Mid", ol.mid_prio),
+                ("Bot", ol.bot_prio),
+            ] {
+                if edge == LaneEdge::Unmatched {
+                    continue;
+                }
+                let (sym, fg) = match edge {
+                    LaneEdge::Ahead => ("↑", p.blue),
+                    LaneEdge::Even => ("=", p.muted),
+                    LaneEdge::Behind => ("↓", p.red),
+                    LaneEdge::Unmatched => continue,
+                };
+                head = head.child(
+                    row()
+                        .gap(px(3.))
+                        .px(px(6.))
+                        .py(px(2.))
+                        .rounded_sm()
+                        .bg(rgb(p.bg))
+                        .border_1()
+                        .border_color(rgb(p.border))
+                        .text_size(rems(10.5 / 16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(div().text_color(rgb(p.muted)).child(lbl))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(fg))
+                                .child(sym),
+                        ),
+                );
+            }
+            if !ol.open_threats.is_empty() {
+                head = head.child(
+                    div()
+                        .ml(px(2.))
+                        .text_size(rems(10. / 16.))
+                        .text_color(rgb(p.muted))
+                        .child(self.t(WatchOpenPicks)),
+                );
+                for &tid in &ol.open_threats {
+                    let tname = champ_name_for(tid).to_owned();
+                    head = head.child(
+                        div()
+                            .id(("open-threat", tid))
+                            .size(px(20.))
+                            .rounded_full()
+                            .overflow_hidden()
+                            .border_1()
+                            .border_color(rgb(p.red_border))
+                            .tooltip(move |_, cx| {
+                                cx.new(|_| TextTooltip {
+                                    text: format!("Watch open pick: {tname}"),
+                                    bg: p.elevated,
+                                    border: p.border,
+                                    fg: p.text,
+                                })
+                                .into()
+                            })
+                            .child(self.portrait(tid, 20., cx)),
+                    );
+                }
+            }
+        } else {
+            head = head.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(p.muted))
+                    .child(self.t(CompAnalysisTitle)),
+            );
+        }
+
         column()
-            .p_3()
+            .px(px(10.))
+            .py(px(7.))
             .gap(px(8.))
             .rounded_lg()
             .bg(rgb(p.surface))
@@ -2476,58 +2856,16 @@ impl Lab {
             .child(
                 row()
                     .justify_between()
-                    .flex_wrap()
+                    .items_center()
                     .gap_2()
-                    .child(
-                        row()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(p.text))
-                                    .child(self.t(CompAnalysisTitle)),
-                            )
-                            .child(arch_pill(
-                                self.t(BlueBadge),
-                                blue.archetype,
-                                p.blue,
-                                p.blue_soft,
-                                p.blue_border,
-                            ))
-                            .child(arch_pill(
-                                self.t(RedBadge),
-                                red.archetype,
-                                p.red,
-                                p.red_soft,
-                                p.red_border,
-                            )),
-                    )
-                    .when(!compact, |d| d.child(toggle_btn)),
+                    .child(head)
+                    .child(toggle_btn),
             )
-            .child(
-                row()
-                    .gap_3()
-                    .when(compact, |d| d.flex_col().gap_2())
-                    .child(dmg_bar(
-                        self.t(BlueBadge),
-                        blue.ad_pct,
-                        blue.ap_pct,
-                        p.blue,
-                        blue.picked,
-                    ))
-                    .child(dmg_bar(
-                        self.t(RedBadge),
-                        red.ad_pct,
-                        red.ap_pct,
-                        p.red,
-                        red.picked,
-                    )),
-            )
-            .when(expanded, |d| {
+            .when(self.comp_expanded, |d| {
                 d.child(
                     column()
                         .gap(px(5.))
+                        .pt(px(2.))
                         .child(axis_row(
                             self.t(StatFrontline),
                             blue.frontline,
@@ -2540,127 +2878,35 @@ impl Lab {
                             self.t(StatWaveclear),
                             blue.waveclear,
                             red.waveclear,
-                        )),
+                        ))
+                        .child(
+                            row()
+                                .gap_2()
+                                .pt(px(2.))
+                                .child(curve_chip(self.t(EarlyShort), blue.early, red.early))
+                                .child(curve_chip(self.t(MidShort), blue.mid, red.mid))
+                                .child(curve_chip(self.t(LateShort), blue.late, red.late)),
+                        )
+                        .when_some(self.gameplan_text(), |c, plan| {
+                            c.child(
+                                row()
+                                    .gap(px(6.))
+                                    .px(px(8.))
+                                    .py(px(5.))
+                                    .rounded_md()
+                                    .bg(rgb(p.accent_soft))
+                                    .child(dot(p.accent, 5.))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .text_xs()
+                                            .text_color(rgb(p.text))
+                                            .child(format!("{}: {plan}", self.t(GameplanTitle))),
+                                    ),
+                            )
+                        }),
                 )
-                .child(
-                    row()
-                        .gap_2()
-                        .child(curve_chip(self.t(EarlyShort), blue.early, red.early))
-                        .child(curve_chip(self.t(MidShort), blue.mid, red.mid))
-                        .child(curve_chip(self.t(LateShort), blue.late, red.late)),
-                )
-            })
-            .child(warnings_row)
-            .when_some(self.gameplan_text(), |d, plan| {
-                let outlook = self.board.outlook.as_ref();
-                let mut box_col = column()
-                    .gap(px(5.))
-                    .px(px(10.))
-                    .py(px(6.))
-                    .rounded_md()
-                    .bg(rgb(p.accent_soft));
-
-                let mut top_row = row().gap(px(7.)).items_center();
-                if let Some(ol) = outlook {
-                    let (edge_lbl, edge_fg, edge_bg) = match ol.comp_edge {
-                        CompMatchupEdge::Favorable => (CompEdgeAhead, p.blue, p.blue_soft),
-                        CompMatchupEdge::Even => (CompEdgeEven, p.muted, p.surface),
-                        CompMatchupEdge::Unfavorable => (CompEdgeBehind, p.red, p.red_soft),
-                    };
-                    top_row = top_row.child(
-                        div()
-                            .flex_none()
-                            .px(px(6.))
-                            .py(px(1.))
-                            .rounded_sm()
-                            .bg(rgb(edge_bg))
-                            .text_size(rems(10. / 16.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(edge_fg))
-                            .child(self.t(edge_lbl)),
-                    );
-                } else {
-                    top_row = top_row.child(dot(p.accent, 5.));
-                }
-                top_row = top_row.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_xs()
-                        .text_color(rgb(p.text))
-                        .child(format!("{}: {plan}", self.t(GameplanTitle))),
-                );
-                box_col = box_col.child(top_row);
-
-                if let Some(ol) = outlook {
-                    let lanes = [
-                        ("Top", ol.top_prio),
-                        ("JG", ol.jg_tempo),
-                        ("Mid", ol.mid_prio),
-                        ("Bot", ol.bot_prio),
-                    ];
-                    let has_lanes = lanes.iter().any(|(_, e)| *e != LaneEdge::Unmatched);
-                    if has_lanes || !ol.open_threats.is_empty() {
-                        let mut meta = row().flex_wrap().gap(px(6.)).items_center();
-                        if has_lanes {
-                            meta = meta.child(
-                                div()
-                                    .text_size(rems(10. / 16.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(p.muted))
-                                    .child(self.t(LanePrioTitle)),
-                            );
-                            for (lbl, edge) in lanes {
-                                if edge == LaneEdge::Unmatched {
-                                    continue;
-                                }
-                                let (sym, fg) = match edge {
-                                    LaneEdge::Ahead => ("↑", p.blue),
-                                    LaneEdge::Even => ("=", p.muted),
-                                    LaneEdge::Behind => ("↓", p.red),
-                                    LaneEdge::Unmatched => continue,
-                                };
-                                meta = meta.child(
-                                    row()
-                                        .gap(px(3.))
-                                        .px(px(5.))
-                                        .py(px(1.))
-                                        .rounded_sm()
-                                        .bg(rgb(p.surface))
-                                        .text_size(rems(10. / 16.))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .child(div().text_color(rgb(p.muted)).child(lbl))
-                                        .child(div().text_color(rgb(fg)).child(sym)),
-                                );
-                            }
-                        }
-                        if !ol.open_threats.is_empty() {
-                            meta = meta.child(
-                                div()
-                                    .ml(px(4.))
-                                    .text_size(rems(10. / 16.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(p.muted))
-                                    .child(format!("{}:", self.t(WatchOpenPicks))),
-                            );
-                            for &tid in &ol.open_threats {
-                                meta = meta.child(
-                                    div()
-                                        .px(px(5.))
-                                        .py(px(1.))
-                                        .rounded_sm()
-                                        .bg(rgb(p.red_soft))
-                                        .text_size(rems(10. / 16.))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(p.red))
-                                        .child(champ_name_for(tid)),
-                                );
-                            }
-                        }
-                        box_col = box_col.child(meta);
-                    }
-                }
-                d.child(box_col)
             })
     }
     fn draft_command_bar(&self, compact: bool, cx: &mut Context<Self>) -> Div {
@@ -2861,6 +3107,7 @@ impl Lab {
             }));
 
         let guide_open = self.guide_visible();
+        let guide_tip = self.t(GuideBtn).to_owned();
         let guide_toggle = row()
             .id("guide-toggle")
             .when(tab_enabled, |d| d.tab_index(0))
@@ -2868,9 +3115,17 @@ impl Lab {
             .role(gpui::Role::Button)
             .aria_selected(guide_open)
             .aria_label(self.t(GuideBtn))
-            .h(px(28.))
-            .px(px(8.))
-            .gap(px(4.))
+            .tooltip(move |_, cx| {
+                cx.new(|_| TextTooltip {
+                    text: guide_tip.clone(),
+                    bg: p.elevated,
+                    border: p.border,
+                    fg: p.text,
+                })
+                .into()
+            })
+            .size(px(28.))
+            .justify_center()
             .rounded_md()
             .bg(rgb(if guide_open { p.accent_soft } else { p.surface }))
             .border_1()
@@ -2880,7 +3135,7 @@ impl Lab {
                 p.surface
             }))
             .text_xs()
-            .font_weight(FontWeight::MEDIUM)
+            .font_weight(FontWeight::BOLD)
             .text_color(rgb(if guide_open { p.accent } else { p.muted }))
             .cursor_pointer()
             .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
@@ -2906,12 +3161,49 @@ impl Lab {
                     cx.stop_propagation();
                 }
             }))
-            .child("?")
-            .child(self.t(GuideBtn));
+            .child("?");
+
+        let my_locked = self.board.draft.picks()[self.board.target()];
+        let can_import = self.lcu_status != LcuStatus::WaitingForClient
+            && (my_locked.is_some() || self.board.lcu_hover.is_some());
+        let import_btn = can_import.then(|| {
+            let importing = self.importing_lcu;
+            row()
+                .id("cmd-bar-import")
+                .when(tab_enabled && !importing, |d| d.tab_index(0))
+                .when(!tab_enabled || importing, |d| d.tab_stop(false))
+                .role(gpui::Role::Button)
+                .gap(px(4.))
+                .h(px(28.))
+                .px(px(10.))
+                .rounded_md()
+                .bg(rgb(p.accent_fill))
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.accent_text))
+                .cursor_pointer()
+                .hover(move |s| s.bg(rgb(p.accent_hover)))
+                .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
+                .on_click(cx.listener(|this, _, _, cx| this.trigger_lcu_import(cx)))
+                .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        this.trigger_lcu_import(cx);
+                        cx.stop_propagation();
+                    }
+                }))
+                .child(import_icon(p.accent_text))
+                .child(self.t(if importing {
+                    ImportingToLolBtn
+                } else {
+                    ImportShortBtn
+                }))
+        });
 
         let mut actions = row()
             .flex_wrap()
+            .items_center()
             .gap(px(3.))
+            .when_some(import_btn, |d, btn| d.child(btn))
             .child(bans_toggle)
             .when(self.board.can_undo(), |d| {
                 d.child(
@@ -2971,200 +3263,6 @@ impl Lab {
                         d.child(div().w(px(1.)).h(px(18.)).bg(rgb(p.divider)))
                     })
                     .child(role_group),
-            )
-            .child(actions)
-    }
-    fn draft_role_banner(&self, compact: bool, cx: &mut Context<Self>) -> Div {
-        let p = self.palette();
-        let in_cs = self.lcu_status == LcuStatus::InChampSelect;
-        let side_color = if self.board.blue { p.blue } else { p.red };
-        let side_soft = if self.board.blue {
-            p.blue_soft
-        } else {
-            p.red_soft
-        };
-        let side_text = self.t(if self.board.blue { Blue } else { Red });
-        let my_locked = self.board.draft.picks()[self.board.target()];
-        let my_hover = self.board.lcu_hover;
-        let top_pick = self.board.choices.first();
-        let top_ban = self.board.ban_ideas.first();
-        let tab_enabled = !self.board.settings;
-
-        let role_pill = row()
-            .flex_none()
-            .gap(px(5.))
-            .px(px(8.))
-            .py(px(3.))
-            .rounded_md()
-            .bg(rgb(side_soft))
-            .text_xs()
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(side_color))
-            .child(lane_icon(self.board.role, 12., side_color))
-            .child(format!("{side_text} · {}", self.role(self.board.role)));
-
-        let status_text = if self.board.lcu_turn == Some(true) {
-            if let Some(ban) = top_ban {
-                format!(
-                    "{} · {} {}",
-                    self.t(YourTurnBan),
-                    self.t(BanAction),
-                    self.name(Some(ban.id))
-                )
-            } else {
-                self.t(YourTurnBan).to_owned()
-            }
-        } else if self.board.lcu_turn == Some(false) {
-            if let Some(c) = top_pick {
-                format!(
-                    "{} · {}: {} ({})",
-                    self.t(YourTurnPick),
-                    self.t(TopPickPrefix),
-                    self.name(Some(c.id)),
-                    c.fit_score
-                )
-            } else {
-                self.t(YourTurnPick).to_owned()
-            }
-        } else if let Some(hid) = my_hover {
-            format!(
-                "{} {} · {}",
-                self.t(HoveringBadge),
-                self.name(Some(hid)),
-                self.t(BuildReady)
-            )
-        } else if let Some(pid) = my_locked {
-            format!(
-                "{} {} · {}",
-                self.t(LockedPrefix),
-                self.name(Some(pid)),
-                self.t(BuildReady)
-            )
-        } else if let Some(c) = top_pick {
-            format!(
-                "{}: {} ({})",
-                self.t(TopPickPrefix),
-                self.name(Some(c.id)),
-                c.fit_score
-            )
-        } else {
-            self.t(Label::Empty).to_owned()
-        };
-
-        let mut actions = row().flex_none().gap(px(6.));
-        if my_locked.is_some() || my_hover.is_some() {
-            if self.board.right_tab != DraftRightTab::Build {
-                actions = actions.child(
-                    self.button(
-                        "role-banner-view-build",
-                        Action::SetRightTab(DraftRightTab::Build),
-                        cx,
-                    )
-                    .h(px(26.))
-                    .px(px(10.))
-                    .rounded_md()
-                    .bg(rgb(p.bg))
-                    .border_color(rgb(p.border))
-                    .text_xs()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(p.text))
-                    .child(self.t(ViewBuildBtn)),
-                );
-            }
-            if self.lcu_status != LcuStatus::WaitingForClient {
-                let importing = self.importing_lcu;
-                actions = actions.child(
-                    row()
-                        .id("role-banner-import")
-                        .when(tab_enabled && !importing, |d| d.tab_index(0))
-                        .when(!tab_enabled || importing, |d| d.tab_stop(false))
-                        .role(gpui::Role::Button)
-                        .gap(px(5.))
-                        .h(px(26.))
-                        .px(px(10.))
-                        .rounded_md()
-                        .bg(rgb(p.accent_fill))
-                        .text_xs()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.accent_text))
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(rgb(p.accent_hover)))
-                        .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
-                        .on_click(cx.listener(|this, _, _, cx| this.trigger_lcu_import(cx)))
-                        .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
-                            if matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                                this.trigger_lcu_import(cx);
-                                cx.stop_propagation();
-                            }
-                        }))
-                        .child(import_icon(p.accent_text))
-                        .child(self.t(if importing {
-                            ImportingToLolBtn
-                        } else {
-                            ImportToLolBtn
-                        })),
-                );
-            }
-        } else if let Some(c) = top_pick {
-            let pick_id = c.id;
-            actions = actions.child(
-                self.button("role-banner-pick", Action::Accept(pick_id), cx)
-                    .h(px(26.))
-                    .px(px(10.))
-                    .rounded_md()
-                    .bg(rgb(p.accent_fill))
-                    .border_color(rgb(p.accent_fill))
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.accent_text))
-                    .child(format!(
-                        "{} {}",
-                        self.t(PickSlotPrompt),
-                        self.name(Some(pick_id))
-                    )),
-            );
-        }
-
-        row()
-            .w_full()
-            .flex_none()
-            .flex_wrap()
-            .justify_between()
-            .gap_2()
-            .px_3()
-            .py(px(6.))
-            .rounded_lg()
-            .bg(rgb(p.surface))
-            .border_1()
-            .border_color(rgb(if self.board.lcu_turn.is_some() {
-                p.accent_border
-            } else {
-                p.border
-            }))
-            .child(
-                row()
-                    .flex_1()
-                    .min_w_0()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(dot(if in_cs { p.brand_spark } else { side_color }, 6.))
-                    .when(!compact, |d| {
-                        d.child(
-                            div()
-                                .text_xs()
-                                .text_color(rgb(p.muted))
-                                .child(self.t(YourRolePrefix)),
-                        )
-                    })
-                    .child(role_pill)
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(p.text))
-                            .text_ellipsis()
-                            .child(status_text),
-                    ),
             )
             .child(actions)
     }
@@ -4195,35 +4293,6 @@ impl Lab {
             .min_h_0();
             sidebar.child(list)
         }
-    }
-    fn right_header(&self) -> Div {
-        let p = self.palette();
-        let context_label = format!(
-            "{} · {} {}",
-            self.t(YourPickPrefix),
-            self.t(if self.board.blue { Blue } else { Red }),
-            self.role(self.board.role)
-        );
-        row()
-            .min_h(px(30.))
-            .py(px(1.))
-            .justify_between()
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.text))
-                    .child(self.t(TabPicks)),
-            )
-            .child(
-                row()
-                    .gap(px(5.))
-                    .text_xs()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(p.muted))
-                    .child(lane_icon(self.board.role, 11., p.muted))
-                    .child(context_label),
-            )
     }
     fn build_view(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let p = self.palette();
@@ -5499,23 +5568,797 @@ impl Lab {
 
         root
     }
+    fn draft_mains_panel(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+        let p = self.palette();
+        let tab_enabled = !self.board.settings;
+        let role = self.board.role;
+        let role_lbl = self.role(role);
+        let available_cnt = self
+            .board
+            .main_evals
+            .iter()
+            .filter(|m| m.availability == MainAvailability::Available)
+            .count();
+        let edit_btn = row()
+            .id("draft-edit-mains")
+            .when(tab_enabled, |d| d.tab_index(0))
+            .when(!tab_enabled, |d| d.tab_stop(false))
+            .role(gpui::Role::Button)
+            .aria_label(self.t(DraftMainsEditBtn))
+            .px(px(7.))
+            .py(px(2.))
+            .rounded_md()
+            .bg(rgb(p.bg))
+            .border_1()
+            .border_color(rgb(p.border))
+            .text_size(rems(10. / 16.))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(p.muted))
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .on_click(cx.listener(move |this, _, w, cx| {
+                this.open_mains_for_role(role, w, cx);
+            }))
+            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, w, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    this.open_mains_for_role(role, w, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(format!("{} →", self.t(DraftMainsEditBtn)));
+
+        let mut grid = column().gap(px(5.));
+        let cols = if compact { 1 } else { 2 };
+        for chunk in self.board.main_evals.chunks(cols) {
+            let mut r = row().gap(px(6.)).items_stretch();
+            for me in chunk {
+                let id = me.id;
+                let cname = self.name(Some(id));
+                let is_available = me.availability == MainAvailability::Available;
+                let (v_lbl, v_fg, v_bg, v_border) = match me.availability {
+                    MainAvailability::Banned => (VerdictBanned, p.muted, p.bg, p.border),
+                    MainAvailability::Taken => (VerdictTaken, p.muted, p.bg, p.border),
+                    MainAvailability::LockedByYou => match me.verdict {
+                        Some(MainVerdict::Great) => {
+                            (VerdictGreat, p.creator_mark, p.accent_soft, p.accent_border)
+                        }
+                        Some(MainVerdict::Good) => {
+                            (VerdictGood, p.blue, p.blue_soft, p.blue_border)
+                        }
+                        Some(MainVerdict::Risky) => {
+                            (VerdictRisky, p.brand_spark, p.elevated, p.accent_border)
+                        }
+                        Some(MainVerdict::Avoid) => (VerdictAvoid, p.red, p.red_soft, p.red_border),
+                        None => (VerdictLocked, p.muted, p.bg, p.border),
+                    },
+                    MainAvailability::Available => match me.verdict {
+                        Some(MainVerdict::Great) => {
+                            (VerdictGreat, p.creator_mark, p.accent_soft, p.accent_border)
+                        }
+                        Some(MainVerdict::Good) => {
+                            (VerdictGood, p.blue, p.blue_soft, p.blue_border)
+                        }
+                        Some(MainVerdict::Risky) => {
+                            (VerdictRisky, p.brand_spark, p.elevated, p.accent_border)
+                        }
+                        Some(MainVerdict::Avoid) => (VerdictAvoid, p.red, p.red_soft, p.red_border),
+                        None => (VerdictGood, p.muted, p.bg, p.border),
+                    },
+                };
+                let score = me.pick.as_ref().map(|pk| pk.fit_score);
+                let top_reason = me
+                    .pick
+                    .as_ref()
+                    .and_then(|pk| pk.reasons.first())
+                    .map(|&rs| reason_visual_chip(rs));
+                let top_risk = me
+                    .pick
+                    .as_ref()
+                    .and_then(|pk| pk.risks.first())
+                    .map(|&rk| risk_visual_chip(rk));
+
+                let mut card = row()
+                    .id(("draft-main", id))
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(8.))
+                    .py(px(6.))
+                    .gap(px(8.))
+                    .items_center()
+                    .rounded_lg()
+                    .bg(rgb(if is_available { p.elevated } else { p.bg }))
+                    .border_1()
+                    .border_color(rgb(v_border))
+                    .when(
+                        matches!(
+                            me.availability,
+                            MainAvailability::Banned | MainAvailability::Taken
+                        ),
+                        |d| d.opacity(0.55),
+                    )
+                    .when(
+                        is_available || me.availability == MainAvailability::LockedByYou,
+                        |d| {
+                            d.tooltip(self.champ_tooltip_builder(
+                                self.board.blue,
+                                self.board.role,
+                                id,
+                                None,
+                            ))
+                        },
+                    )
+                    .when(is_available, |d| {
+                        d.when(tab_enabled, |b| b.tab_index(0))
+                            .when(!tab_enabled, |b| b.tab_stop(false))
+                            .role(gpui::Role::Button)
+                            .aria_label(format!("{} {cname}", self.t(QuickPickBtn)))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(p.surface_hover)))
+                            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                this.dispatch(Action::Accept(id), w, cx);
+                            }))
+                            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, w, cx| {
+                                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                    this.dispatch(Action::Accept(id), w, cx);
+                                    cx.stop_propagation();
+                                }
+                            }))
+                    })
+                    .child(self.portrait(id, 30., cx))
+                    .child(
+                        column()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(3.))
+                            .child(
+                                row()
+                                    .justify_between()
+                                    .gap(px(4.))
+                                    .items_center()
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(p.text))
+                                            .text_ellipsis()
+                                            .child(cname),
+                                    )
+                                    .child(
+                                        row()
+                                            .flex_none()
+                                            .gap(px(4.))
+                                            .items_center()
+                                            .child(
+                                                div()
+                                                    .px(px(5.))
+                                                    .py(px(1.))
+                                                    .rounded_sm()
+                                                    .bg(rgb(v_bg))
+                                                    .border_1()
+                                                    .border_color(rgb(v_border))
+                                                    .text_size(rems(9.5 / 16.))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(rgb(v_fg))
+                                                    .child(self.t(v_lbl)),
+                                            )
+                                            .when_some(score, |srow, sc| {
+                                                srow.child(
+                                                    div()
+                                                        .text_size(rems(10.5 / 16.))
+                                                        .font_weight(FontWeight::BOLD)
+                                                        .text_color(rgb(p.text))
+                                                        .child(format!("{sc}")),
+                                                )
+                                            }),
+                                    ),
+                            )
+                            .when(
+                                top_reason.is_some()
+                                    || top_risk.is_some()
+                                    || me.availability == MainAvailability::LockedByYou,
+                                |col_d| {
+                                    let mut chips =
+                                        row().gap(px(4.)).items_center().overflow_hidden();
+                                    if me.availability == MainAvailability::LockedByYou {
+                                        chips = chips.child(
+                                            div()
+                                                .px(px(4.))
+                                                .py(px(1.))
+                                                .rounded_sm()
+                                                .bg(rgb(p.accent_fill))
+                                                .text_size(rems(9. / 16.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgb(p.accent_text))
+                                                .child(self.t(VerdictLocked)),
+                                        );
+                                    }
+                                    if let Some((cid, lbl)) = top_reason {
+                                        chips =
+                                            chips.child(self.mini_signal_pill(cid, lbl, false, cx));
+                                    }
+                                    if let Some((cid, lbl)) = top_risk {
+                                        chips =
+                                            chips.child(self.mini_signal_pill(cid, lbl, true, cx));
+                                    }
+                                    col_d.child(chips)
+                                },
+                            ),
+                    );
+                if is_available || me.availability == MainAvailability::LockedByYou {
+                    card = card.child(
+                        row()
+                            .id(("draft-main-build", id))
+                            .tab_stop(false)
+                            .flex_none()
+                            .px(px(5.))
+                            .py(px(3.))
+                            .rounded_sm()
+                            .bg(rgb(p.surface))
+                            .border_1()
+                            .border_color(rgb(p.border))
+                            .text_size(rems(9.5 / 16.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.muted))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                cx.stop_propagation();
+                                this.dispatch(Action::InspectBuild(id), w, cx);
+                            }))
+                            .child(self.t(NavBuildShort)),
+                    );
+                }
+                r = r.child(card);
+            }
+            if chunk.len() < cols {
+                r = r.child(div().flex_1().min_w_0());
+            }
+            grid = grid.child(r);
+        }
+
+        column()
+            .p(px(9.))
+            .gap(px(6.))
+            .rounded_lg()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(p.border))
+            .child(
+                row()
+                    .justify_between()
+                    .items_center()
+                    .child(
+                        row()
+                            .gap(px(6.))
+                            .items_center()
+                            .child(lane_icon(role, 11., p.muted))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.text))
+                                    .child(format!("{} · {role_lbl}", self.t(DraftMainsTitle))),
+                            )
+                            .child(
+                                div()
+                                    .text_size(rems(10. / 16.))
+                                    .text_color(rgb(p.muted))
+                                    .child(format!("{available_cnt} open")),
+                            ),
+                    )
+                    .child(edit_btn),
+            )
+            .child(grid)
+    }
+    fn mains_view(&self, compact: bool, w: &Window, cx: &mut Context<Self>) -> Div {
+        let p = self.palette();
+        let tab_enabled = !self.board.settings;
+        let active_role = self.mains_role;
+        let role_lbl = self.role(active_role);
+        let selected = self.board.role_mains(active_role);
+        let total_mains: usize = self.board.mains_by_role.iter().map(Vec::len).sum();
+        let placeholder = self.t(MainsSearchPlaceholder);
+        let title = self.t(MainsPageTitle);
+        self.mains_search_input.update(cx, |ti, _| {
+            ti.configure(placeholder, title, placeholder, p);
+        });
+        let query_empty = self.mains_search_input.read(cx).text().trim().is_empty();
+        let search_focused = self
+            .mains_search_input
+            .read(cx)
+            .focus_handle()
+            .is_focused(w);
+        let filtered = self.mains_filtered_champions(cx);
+
+        let header = row()
+            .justify_between()
+            .flex_wrap()
+            .gap_2()
+            .child(
+                column()
+                    .gap(px(2.))
+                    .child(
+                        row()
+                            .gap_2()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_lg()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.text))
+                                    .child(self.t(MainsPageTitle)),
+                            )
+                            .child(
+                                div()
+                                    .px(px(7.))
+                                    .py(px(2.))
+                                    .rounded_full()
+                                    .bg(rgb(p.accent_soft))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.text))
+                                    .child(format!("{total_mains} total")),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(p.muted))
+                            .child(self.t(MainsPageSubtitle)),
+                    ),
+            )
+            .child(
+                row()
+                    .id("mains-back-draft")
+                    .when(tab_enabled, |d| d.tab_index(0))
+                    .when(!tab_enabled, |d| d.tab_stop(false))
+                    .role(gpui::Role::Button)
+                    .h_8()
+                    .px_3()
+                    .rounded_lg()
+                    .bg(rgb(p.accent_fill))
+                    .text_xs()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.accent_text))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(rgb(p.accent_hover)))
+                    .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.select_top_tab(0, w, cx);
+                    }))
+                    .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
+                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                            this.select_top_tab(0, w, cx);
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(format!("{} →", self.t(NavDraft))),
+            );
+
+        let mut role_tabs = row()
+            .w_full()
+            .p(px(3.))
+            .gap(px(3.))
+            .rounded_xl()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(p.border));
+        for role in ROLES {
+            let active = role == active_role;
+            let count = self.board.role_mains(role).len();
+            let fg = if active { p.accent_text } else { p.muted };
+            role_tabs = role_tabs.child(
+                row()
+                    .id(("mains-role", role as usize))
+                    .flex_1()
+                    .min_w_0()
+                    .when(tab_enabled, |d| d.tab_index(0))
+                    .when(!tab_enabled, |d| d.tab_stop(false))
+                    .role(gpui::Role::Button)
+                    .aria_selected(active)
+                    .h(px(32.))
+                    .px(px(8.))
+                    .gap(px(5.))
+                    .justify_center()
+                    .rounded_lg()
+                    .bg(rgb(if active { p.accent_fill } else { p.surface }))
+                    .text_xs()
+                    .font_weight(if active {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    })
+                    .text_color(rgb(fg))
+                    .cursor_pointer()
+                    .hover(move |s| {
+                        if active {
+                            s.bg(rgb(p.accent_hover))
+                        } else {
+                            s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                        }
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.mains_role = role;
+                        cx.notify();
+                    }))
+                    .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                            this.mains_role = role;
+                            cx.notify();
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(lane_icon(role, 12., fg))
+                    .when(!compact, |d| d.child(self.role(role)))
+                    .when(count > 0, |d| {
+                        d.child(
+                            div()
+                                .px(px(5.))
+                                .py(px(1.))
+                                .rounded_full()
+                                .bg(rgb(if active { p.accent_text } else { p.accent_soft }))
+                                .text_size(rems(9.5 / 16.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(if active { p.accent_fill } else { p.text }))
+                                .child(format!("{count}")),
+                        )
+                    }),
+            );
+        }
+
+        let mut tray = column()
+            .p_3()
+            .gap(px(8.))
+            .rounded_xl()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(p.border))
+            .child(
+                row()
+                    .justify_between()
+                    .items_center()
+                    .child(
+                        row()
+                            .gap(px(6.))
+                            .items_center()
+                            .child(lane_icon(active_role, 12., p.muted))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.text))
+                                    .child(format!("{} {role_lbl}", self.t(MainsSelectedTitle))),
+                            )
+                            .child(
+                                div()
+                                    .px(px(6.))
+                                    .py(px(1.))
+                                    .rounded_full()
+                                    .bg(rgb(p.bg))
+                                    .border_1()
+                                    .border_color(rgb(p.border))
+                                    .text_xs()
+                                    .text_color(rgb(p.muted))
+                                    .child(format!("{} / {MAX_MAINS_PER_ROLE}", selected.len())),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .gap(px(8.))
+                            .items_center()
+                            .when(!compact, |d| {
+                                d.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(p.muted))
+                                        .child(self.t(MainsLimitHint)),
+                                )
+                            })
+                            .when(!selected.is_empty(), |d| {
+                                d.child(
+                                    row()
+                                        .id("mains-clear-lane")
+                                        .when(tab_enabled, |b| b.tab_index(0))
+                                        .when(!tab_enabled, |b| b.tab_stop(false))
+                                        .role(gpui::Role::Button)
+                                        .px(px(8.))
+                                        .py(px(3.))
+                                        .rounded_md()
+                                        .bg(rgb(p.bg))
+                                        .border_1()
+                                        .border_color(rgb(p.border))
+                                        .text_xs()
+                                        .text_color(rgb(p.muted))
+                                        .cursor_pointer()
+                                        .hover(move |s| {
+                                            s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                                        })
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.clear_mains_for_role(active_role, cx);
+                                        }))
+                                        .child(self.t(MainsClearLane)),
+                                )
+                            }),
+                    ),
+            );
+        if selected.is_empty() {
+            tray = tray.child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(p.muted))
+                    .child(self.t(MainsEmptyLane)),
+            );
+        } else {
+            let mut chips = row().flex_wrap().gap(px(6.));
+            for &id in selected {
+                let cname = self.name(Some(id));
+                chips = chips.child(
+                    row()
+                        .id(("selected-main", id))
+                        .when(tab_enabled, |d| d.tab_index(0))
+                        .when(!tab_enabled, |d| d.tab_stop(false))
+                        .role(gpui::Role::Button)
+                        .aria_label(format!("Remove {cname} from {role_lbl}"))
+                        .h(px(34.))
+                        .pl(px(4.))
+                        .pr(px(9.))
+                        .gap(px(6.))
+                        .items_center()
+                        .rounded_lg()
+                        .bg(rgb(p.accent_soft))
+                        .border_1()
+                        .border_color(rgb(p.accent_border))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(rgb(p.surface_hover)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.toggle_main(active_role, id, cx);
+                        }))
+                        .child(self.portrait(id, 26., cx))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.text))
+                                .child(cname),
+                        )
+                        .child(div().text_xs().text_color(rgb(p.muted)).child("×")),
+                );
+            }
+            tray = tray.child(chips);
+        }
+
+        let search_row = row()
+            .gap(px(8.))
+            .when(compact, |d| d.flex_col().items_stretch())
+            .child(
+                row()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(36.))
+                    .px(px(10.))
+                    .gap(px(7.))
+                    .rounded_lg()
+                    .bg(rgb(p.surface))
+                    .border_1()
+                    .border_color(rgb(if search_focused { p.accent } else { p.border }))
+                    .child(search_icon(p.muted))
+                    .child(self.mains_search_input.clone())
+                    .when(!query_empty, |d| {
+                        d.child(
+                            row()
+                                .id("mains-search-clear")
+                                .tab_stop(false)
+                                .role(gpui::Role::Button)
+                                .aria_label(self.t(ClearSearch))
+                                .size(px(18.))
+                                .justify_center()
+                                .rounded_sm()
+                                .text_xs()
+                                .text_color(rgb(p.muted))
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                                .on_click(cx.listener(|this, _, w, cx| {
+                                    this.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
+                                    cx.notify();
+                                }))
+                                .child("×"),
+                        )
+                    }),
+            )
+            .child(
+                row()
+                    .flex_none()
+                    .p(px(2.))
+                    .gap(px(2.))
+                    .rounded_lg()
+                    .bg(rgb(p.surface))
+                    .border_1()
+                    .border_color(rgb(p.border))
+                    .child(
+                        row()
+                            .id("mains-filter-role")
+                            .tab_stop(false)
+                            .role(gpui::Role::Button)
+                            .aria_selected(self.mains_only_role)
+                            .h(px(30.))
+                            .px(px(10.))
+                            .rounded_md()
+                            .bg(rgb(if self.mains_only_role {
+                                p.accent_fill
+                            } else {
+                                p.surface
+                            }))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(if self.mains_only_role {
+                                p.accent_text
+                            } else {
+                                p.muted
+                            }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.mains_only_role = true;
+                                cx.notify();
+                            }))
+                            .child(self.t(MainsRoleFilterOnly)),
+                    )
+                    .child(
+                        row()
+                            .id("mains-filter-all")
+                            .tab_stop(false)
+                            .role(gpui::Role::Button)
+                            .aria_selected(!self.mains_only_role)
+                            .h(px(30.))
+                            .px(px(10.))
+                            .rounded_md()
+                            .bg(rgb(if !self.mains_only_role {
+                                p.accent_fill
+                            } else {
+                                p.surface
+                            }))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(if !self.mains_only_role {
+                                p.accent_text
+                            } else {
+                                p.muted
+                            }))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.mains_only_role = false;
+                                cx.notify();
+                            }))
+                            .child(self.t(MainsRoleFilterAll)),
+                    ),
+            );
+
+        let cols = if compact { 3 } else { 6 };
+        let at_cap = selected.len() >= MAX_MAINS_PER_ROLE;
+        let mut grid = column().gap(px(8.));
+        for chunk in filtered.chunks(cols) {
+            let mut r = row().gap(px(8.));
+            for &id in chunk {
+                let is_sel = selected.contains(&id);
+                let cname = self.name(Some(id));
+                let disabled = !is_sel && at_cap;
+                r = r.child(
+                    column()
+                        .id(("mains-tile", id))
+                        .flex_1()
+                        .min_w_0()
+                        .relative()
+                        .p(px(8.))
+                        .gap(px(5.))
+                        .items_center()
+                        .rounded_lg()
+                        .bg(rgb(if is_sel { p.accent_soft } else { p.surface }))
+                        .border_1()
+                        .border_color(rgb(if is_sel { p.accent } else { p.border }))
+                        .when(disabled, |d| d.opacity(0.45))
+                        .when(!disabled, |d| {
+                            d.when(tab_enabled, |b| b.tab_index(0))
+                                .when(!tab_enabled, |b| b.tab_stop(false))
+                                .role(gpui::Role::Button)
+                                .aria_selected(is_sel)
+                                .aria_label(format!("{cname} ({role_lbl})"))
+                                .cursor_pointer()
+                                .hover(move |s| {
+                                    if is_sel {
+                                        s.bg(rgb(p.surface_hover))
+                                    } else {
+                                        s.bg(rgb(p.surface_hover))
+                                            .border_color(rgb(p.accent_border))
+                                    }
+                                })
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.toggle_main(active_role, id, cx);
+                                }))
+                                .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                        this.toggle_main(active_role, id, cx);
+                                        cx.stop_propagation();
+                                    }
+                                }))
+                        })
+                        .when(is_sel, |d| {
+                            d.child(
+                                div()
+                                    .absolute()
+                                    .top(px(5.))
+                                    .right(px(6.))
+                                    .size(px(16.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded_full()
+                                    .bg(rgb(p.accent_fill))
+                                    .text_size(rems(9.5 / 16.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(p.accent_text))
+                                    .child("✓"),
+                            )
+                        })
+                        .child(self.portrait(id, 44., cx))
+                        .child(
+                            div()
+                                .w_full()
+                                .flex()
+                                .justify_center()
+                                .text_xs()
+                                .font_weight(if is_sel {
+                                    FontWeight::SEMIBOLD
+                                } else {
+                                    FontWeight::MEDIUM
+                                })
+                                .text_color(rgb(p.text))
+                                .text_ellipsis()
+                                .child(cname),
+                        ),
+                );
+            }
+            for _ in chunk.len()..cols {
+                r = r.child(div().flex_1().min_w_0());
+            }
+            grid = grid.child(r);
+        }
+
+        column()
+            .flex_1()
+            .w_full()
+            .min_h_0()
+            .gap(px(10.))
+            .pb_3()
+            .child(header)
+            .child(role_tabs)
+            .child(tray)
+            .child(search_row)
+            .child(
+                div()
+                    .id("mains-grid-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .pr_1()
+                    .child(grid.pb_3()),
+            )
+    }
     fn choices(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let p = self.palette();
         let mut list = column()
             .min_w_0()
-            .gap(px(6.))
-            .when(!compact, |d| d.flex_1())
-            .child(self.right_header());
+            .gap(px(7.))
+            .when(!compact, |d| d.flex_1());
 
         let mut filters = row().flex_wrap().gap_1();
         for (fi, &filter) in DRAFT_FILTERS.iter().enumerate() {
             let active = filter == self.board.filter;
-            let text = if filter == DraftFilter::MyPool && !self.board.my_pool.is_empty() {
-                format!(
-                    "{} ({})",
-                    self.filter_label(filter),
-                    self.board.my_pool.len()
-                )
+            let eff_pool_len = self.board.effective_pool_for_role(self.board.role).len();
+            let text = if filter == DraftFilter::MyPool && eff_pool_len > 0 {
+                format!("{} ({eff_pool_len})", self.filter_label(filter))
             } else {
                 self.filter_label(filter).to_owned()
             };
@@ -5533,7 +6376,34 @@ impl Lab {
                     .child(text),
             );
         }
+        if self.board.main_evals.is_empty() {
+            let cur_role = self.board.role;
+            filters = filters.child(
+                row()
+                    .id("draft-set-mains")
+                    .tab_stop(false)
+                    .role(gpui::Role::Button)
+                    .px(px(8.))
+                    .py(px(3.))
+                    .rounded_full()
+                    .bg(rgb(p.bg))
+                    .border_1()
+                    .border_color(rgb(p.border))
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(p.muted))
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                    .on_click(cx.listener(move |this, _, w, cx| {
+                        this.open_mains_for_role(cur_role, w, cx);
+                    }))
+                    .child(self.t(DraftMainsAddPrompt)),
+            );
+        }
         list = list.child(filters);
+        if !self.board.main_evals.is_empty() {
+            list = list.child(self.draft_mains_panel(compact, cx));
+        }
 
         // Live League Client hover analysis card (no reveal animation)
         if let Some((hid, hpick, hdelta)) = &self.board.hover_eval {
@@ -5550,7 +6420,7 @@ impl Lab {
             );
             let mut hover_card = column()
                 .p_3()
-                .gap(px(6.))
+                .gap(px(7.))
                 .rounded_lg()
                 .bg(rgb(p.elevated))
                 .border_1()
@@ -5573,6 +6443,7 @@ impl Lab {
                                         .child(
                                             row()
                                                 .gap(px(6.))
+                                                .items_center()
                                                 .child(
                                                     div()
                                                         .px(px(5.))
@@ -5595,7 +6466,7 @@ impl Lab {
                                         )
                                         .child(
                                             div()
-                                                .text_xs()
+                                                .text_size(rems(10.5 / 16.))
                                                 .text_color(rgb(p.muted))
                                                 .text_ellipsis()
                                                 .child(format!(
@@ -5609,152 +6480,52 @@ impl Lab {
                 )
                 .child(
                     row()
-                        .gap(px(5.))
-                        .when(compact, |d| d.flex_wrap())
-                        .child(
-                            row()
-                                .flex_1()
-                                .min_w_0()
-                                .justify_between()
-                                .px(px(8.))
-                                .py(px(4.))
-                                .rounded_md()
-                                .bg(rgb(p.surface))
-                                .border_1()
-                                .border_color(rgb(p.border))
-                                .text_xs()
-                                .child(div().text_color(rgb(p.muted)).child(self.t(AxisComp)))
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(p.text))
-                                        .child(format!("{}", hpick.breakdown.comp)),
-                                ),
-                        )
-                        .child(
-                            row()
-                                .flex_1()
-                                .min_w_0()
-                                .justify_between()
-                                .px(px(8.))
-                                .py(px(4.))
-                                .rounded_md()
-                                .bg(rgb(p.surface))
-                                .border_1()
-                                .border_color(rgb(p.border))
-                                .text_xs()
-                                .child(div().text_color(rgb(p.muted)).child(self.t(AxisCounter)))
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(p.text))
-                                        .child(format!("{}", hpick.breakdown.counter)),
-                                ),
-                        )
-                        .child(
-                            row()
-                                .flex_1()
-                                .min_w_0()
-                                .justify_between()
-                                .px(px(8.))
-                                .py(px(4.))
-                                .rounded_md()
-                                .bg(rgb(p.surface))
-                                .border_1()
-                                .border_color(rgb(p.border))
-                                .text_xs()
-                                .child(div().text_color(rgb(p.muted)).child(self.t(AxisSynergy)))
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(p.text))
-                                        .child(format!("{}", hpick.breakdown.synergy)),
-                                ),
-                        )
-                        .child(
-                            row()
-                                .flex_1()
-                                .min_w_0()
-                                .justify_between()
-                                .px(px(8.))
-                                .py(px(4.))
-                                .rounded_md()
-                                .bg(rgb(p.surface))
-                                .border_1()
-                                .border_color(rgb(p.border))
-                                .text_xs()
-                                .child(div().text_color(rgb(p.muted)).child(self.t(AxisMeta)))
-                                .child(
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(p.text))
-                                        .child(format!("{}", hpick.breakdown.viability)),
-                                ),
-                        ),
+                        .gap(px(10.))
+                        .child(micro_axis_bar(self.t(AxisComp), hpick.breakdown.comp, &p))
+                        .child(micro_axis_bar(
+                            self.t(AxisCounter),
+                            hpick.breakdown.counter,
+                            &p,
+                        ))
+                        .child(micro_axis_bar(
+                            self.t(AxisSynergy),
+                            hpick.breakdown.synergy,
+                            &p,
+                        ))
+                        .child(micro_axis_bar(
+                            self.t(AxisMeta),
+                            hpick.breakdown.viability,
+                            &p,
+                        )),
                 );
-            let mut h_reasons = column().gap(px(3.));
-            for &reason in hpick.reasons.iter().take(3) {
-                let tag_lbl = self.reason_tag(reason);
-                h_reasons = h_reasons.child(
-                    row()
-                        .gap(px(6.))
-                        .items_center()
-                        .child(
-                            div()
-                                .w(px(50.))
-                                .flex_none()
-                                .flex()
-                                .justify_center()
-                                .py(px(1.))
-                                .rounded_sm()
-                                .bg(rgb(p.accent_soft))
-                                .text_size(rems(10. / 16.))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(p.muted))
-                                .child(self.t(tag_lbl)),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_xs()
-                                .text_color(rgb(p.text))
-                                .text_ellipsis()
-                                .child(self.reason_text(reason)),
-                        ),
-                );
+            let mut h_chips = row().flex_wrap().gap(px(5.)).items_center();
+            for (ri, &reason) in hpick.reasons.iter().take(4).enumerate() {
+                let (cid, lbl) = reason_visual_chip(reason);
+                h_chips = h_chips.child(self.signal_chip(
+                    ("hreason", ri),
+                    cid,
+                    lbl,
+                    self.reason_text(reason),
+                    if matches!(reason, DraftReason::IconicDuo(_)) {
+                        SignalTone::Accent
+                    } else {
+                        SignalTone::Neutral
+                    },
+                    cx,
+                ));
             }
-            hover_card = hover_card.child(h_reasons);
-            if let Some(&risk) = hpick.risks.first() {
-                hover_card = hover_card.child(
-                    row()
-                        .gap(px(6.))
-                        .items_center()
-                        .px(px(8.))
-                        .py(px(4.))
-                        .rounded_md()
-                        .bg(rgb(p.surface))
-                        .border_1()
-                        .border_color(rgb(p.border))
-                        .child(dot(p.brand_spark, 5.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_xs()
-                                .text_color(rgb(p.text))
-                                .text_ellipsis()
-                                .child(self.risk_text(risk)),
-                        ),
-                );
+            for (ki, &risk) in hpick.risks.iter().take(2).enumerate() {
+                let (cid, lbl) = risk_visual_chip(risk);
+                h_chips = h_chips.child(self.signal_chip(
+                    ("hrisk", ki),
+                    cid,
+                    lbl,
+                    self.risk_text(risk),
+                    SignalTone::Risk,
+                    cx,
+                ));
             }
-            let mut himpact = vec![
-                format!("AD {}→{}%", hdelta.ad_before, hdelta.ad_after),
-                format!("Late {}→{}", hdelta.late_before, hdelta.late_after),
-            ];
-            if let Some(&cleared) = hdelta.cleared_warnings.first() {
-                himpact.push(format!("Clears {}", self.warning_label(cleared)));
-            }
+            hover_card = hover_card.child(h_chips);
             hover_card = hover_card.child(
                 row()
                     .justify_between()
@@ -5763,14 +6534,24 @@ impl Lab {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .px(px(8.))
-                            .py(px(4.))
-                            .rounded_md()
-                            .bg(rgb(p.accent_soft))
-                            .text_xs()
-                            .text_color(rgb(p.text))
+                            .text_size(rems(10.5 / 16.))
+                            .text_color(rgb(p.muted))
                             .text_ellipsis()
-                            .child(format!("{} · {}", self.t(CompImpact), himpact.join(" · "))),
+                            .child(
+                                hdelta
+                                    .cleared_warnings
+                                    .first()
+                                    .map(|&w| format!("✓ Clears {}", self.warning_label(w)))
+                                    .unwrap_or_else(|| {
+                                        format!(
+                                            "AD {}→{}% · Late {}→{}",
+                                            hdelta.ad_before,
+                                            hdelta.ad_after,
+                                            hdelta.late_before,
+                                            hdelta.late_after
+                                        )
+                                    }),
+                            ),
                     )
                     .child(
                         self.button("hover-open-build", Action::InspectBuild(hid), cx)
@@ -5905,27 +6686,6 @@ impl Lab {
             return list.child(div().text_color(rgb(p.muted)).child(self.t(Label::Empty)));
         }
 
-        let stat_chip = |label: &'static str, score: u8| {
-            row()
-                .flex_1()
-                .min_w_0()
-                .justify_between()
-                .px(px(8.))
-                .py(px(4.))
-                .rounded_md()
-                .bg(rgb(p.surface))
-                .border_1()
-                .border_color(rgb(p.border))
-                .text_xs()
-                .child(div().text_color(rgb(p.muted)).child(label))
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.text))
-                        .child(format!("{score}")),
-                )
-        };
-
         for (i, pick) in self.board.choices.iter().enumerate() {
             let open = self.board.expanded == Some(i);
             let name = self.name(Some(pick.id));
@@ -5933,10 +6693,11 @@ impl Lab {
             let is_ap = pick.damage == DamageKind::Magic;
             let is_hybrid = pick.damage == DamageKind::Hybrid;
             let dmg_badge = div()
-                .px(px(5.))
+                .flex_none()
+                .px(px(4.))
                 .py(px(1.))
                 .rounded_sm()
-                .text_xs()
+                .text_size(rems(9.5 / 16.))
                 .font_weight(FontWeight::MEDIUM)
                 .bg(rgb(if is_ap {
                     p.blue_soft
@@ -5968,7 +6729,7 @@ impl Lab {
                     .text_color(rgb(p.text))
                     .child(format!("{}", pick.fit_score))
             };
-            let top_reason_preview = pick.reasons.first().map(|&r| self.reason_text(r));
+            let top_chip = pick.reasons.first().map(|&r| reason_visual_chip(r));
 
             let head = self
                 .button(("card", i), Action::Expand(i), cx)
@@ -5986,9 +6747,9 @@ impl Lab {
                 .bg(rgb(if open { p.elevated } else { p.bg }))
                 .border_color(rgb(if open { p.elevated } else { p.bg }))
                 .h(px(if compact {
-                    46.
+                    44.
                 } else if open {
-                    56.
+                    58.
                 } else {
                     46.
                 }))
@@ -5996,9 +6757,11 @@ impl Lab {
                     row()
                         .flex_1()
                         .min_w_0()
-                        .gap(px(10.))
+                        .gap(px(9.))
+                        .items_center()
                         .child(
                             div()
+                                .flex_none()
                                 .text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(rgb(if open { p.accent } else { p.muted }))
@@ -6007,67 +6770,65 @@ impl Lab {
                         .child(self.portrait(
                             pick.id,
                             if compact {
-                                32.
+                                30.
                             } else if open {
-                                40.
+                                42.
                             } else {
                                 32.
                             },
                             cx,
                         ))
                         .child(
-                            column()
+                            row()
                                 .flex_1()
                                 .min_w_0()
-                                .gap(px(1.))
+                                .gap(px(6.))
+                                .items_center()
                                 .child(
-                                    row()
-                                        .gap(px(6.))
-                                        .child(
-                                            div()
-                                                .text_sm()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(rgb(p.text))
-                                                .when(open && !compact, |d| d.text_lg())
-                                                .child(name),
-                                        )
-                                        .child(dmg_badge)
-                                        .when(self.board.my_pool.contains(&pick.id), |d| {
-                                            d.child(
-                                                div()
-                                                    .px(px(5.))
-                                                    .py(px(1.))
-                                                    .rounded_sm()
-                                                    .bg(rgb(p.accent_soft))
-                                                    .text_size(rems(10. / 16.))
-                                                    .font_weight(FontWeight::MEDIUM)
-                                                    .text_color(rgb(p.accent))
-                                                    .child(self.t(PoolBadge)),
-                                            )
-                                        }),
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.text))
+                                        .when(open && !compact, |d| d.text_lg())
+                                        .text_ellipsis()
+                                        .child(name),
                                 )
-                                .when(!open && !compact, |d| {
-                                    if let Some(preview) = top_reason_preview {
-                                        d.child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(rgb(p.muted))
-                                                .text_ellipsis()
-                                                .child(preview),
-                                        )
-                                    } else {
-                                        d
-                                    }
+                                .child(dmg_badge)
+                                .when(self.board.my_pool.contains(&pick.id), |d| {
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .px(px(4.))
+                                            .py(px(1.))
+                                            .rounded_sm()
+                                            .bg(rgb(p.accent_soft))
+                                            .text_size(rems(9.5 / 16.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(rgb(p.accent))
+                                            .child(self.t(PoolBadge)),
+                                    )
                                 }),
-                        ),
+                        )
+                        .when(!open && !compact, |d| {
+                            if let Some((cid, lbl)) = top_chip {
+                                d.child(self.mini_signal_pill(cid, lbl, false, cx))
+                            } else {
+                                d
+                            }
+                        }),
                 )
                 .child(
-                    row().gap_2().flex_none().child(score_pill).child(
-                        div()
-                            .text_base()
-                            .text_color(rgb(if open { p.accent } else { p.muted }))
-                            .child(if open { "−" } else { "+" }),
-                    ),
+                    row()
+                        .gap_2()
+                        .flex_none()
+                        .items_center()
+                        .child(score_pill)
+                        .child(
+                            div()
+                                .text_base()
+                                .text_color(rgb(if open { p.accent } else { p.muted }))
+                                .child(if open { "−" } else { "+" }),
+                        ),
                 );
             let mut card = column()
                 .gap_0()
@@ -6081,136 +6842,87 @@ impl Lab {
                 })
                 .child(head);
             if open {
-                let basis = if let Some(sample) = &self.board.sample {
-                    format!(
-                        "{} {} / {} {}",
-                        pick.observed,
-                        self.t(Observed),
-                        sample.matches,
-                        self.t(Games)
-                    )
-                } else {
-                    format!(
-                        "{}  ·  {:.2}% play rate",
-                        self.role(self.board.role),
-                        pick.share as f64 / 1000.
-                    )
-                };
                 let breakdown_strip = row()
-                    .gap(px(5.))
-                    .when(compact, |d| d.flex_wrap())
-                    .child(stat_chip(self.t(AxisComp), pick.breakdown.comp))
-                    .child(stat_chip(self.t(AxisCounter), pick.breakdown.counter))
-                    .child(stat_chip(self.t(AxisSynergy), pick.breakdown.synergy))
-                    .child(stat_chip(self.t(AxisMeta), pick.breakdown.viability));
+                    .gap(px(10.))
+                    .child(micro_axis_bar(self.t(AxisComp), pick.breakdown.comp, &p))
+                    .child(micro_axis_bar(
+                        self.t(AxisCounter),
+                        pick.breakdown.counter,
+                        &p,
+                    ))
+                    .child(micro_axis_bar(
+                        self.t(AxisSynergy),
+                        pick.breakdown.synergy,
+                        &p,
+                    ))
+                    .child(micro_axis_bar(
+                        self.t(AxisMeta),
+                        pick.breakdown.viability,
+                        &p,
+                    ));
 
-                let mut why_list = column().gap(px(3.));
-                for &reason in pick.reasons.iter().take(3) {
-                    let tag_lbl = self.reason_tag(reason);
-                    why_list = why_list.child(
-                        row()
-                            .gap(px(6.))
-                            .items_center()
-                            .child(
-                                div()
-                                    .w(px(50.))
-                                    .flex_none()
-                                    .flex()
-                                    .justify_center()
-                                    .py(px(1.))
-                                    .rounded_sm()
-                                    .bg(rgb(p.accent_soft))
-                                    .text_size(rems(10. / 16.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(p.muted))
-                                    .child(self.t(tag_lbl)),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_xs()
-                                    .text_color(rgb(p.text))
-                                    .text_ellipsis()
-                                    .child(self.reason_text(reason)),
-                            ),
-                    );
+                let mut signal_row = row().flex_wrap().gap(px(5.)).items_center();
+                for (ri, &reason) in pick.reasons.iter().take(4).enumerate() {
+                    let (cid, lbl) = reason_visual_chip(reason);
+                    signal_row = signal_row.child(self.signal_chip(
+                        ("reason-chip", i * 10 + ri),
+                        cid,
+                        lbl,
+                        self.reason_text(reason),
+                        if matches!(reason, DraftReason::IconicDuo(_)) {
+                            SignalTone::Accent
+                        } else {
+                            SignalTone::Neutral
+                        },
+                        cx,
+                    ));
                 }
-
+                for (ki, &risk) in pick.risks.iter().take(2).enumerate() {
+                    let (cid, lbl) = risk_visual_chip(risk);
+                    signal_row = signal_row.child(self.signal_chip(
+                        ("risk-chip", i * 10 + ki),
+                        cid,
+                        lbl,
+                        self.risk_text(risk),
+                        SignalTone::Risk,
+                        cx,
+                    ));
+                }
                 let delta = self.board.preview_choice(pick.id);
-                let mut impact_parts = vec![
-                    format!("AD {}→{}%", delta.ad_before, delta.ad_after),
-                    format!("Late {}→{}", delta.late_before, delta.late_after),
-                ];
                 if let Some(&cleared) = delta.cleared_warnings.first() {
-                    impact_parts.push(format!("Clears {}", self.warning_label(cleared)));
-                }
-                let impact_strip = row()
-                    .gap_2()
-                    .justify_between()
-                    .px(px(8.))
-                    .py(px(4.))
-                    .rounded_md()
-                    .bg(rgb(p.accent_soft))
-                    .text_xs()
-                    .child(
+                    let clr_lbl = self.warning_label(cleared);
+                    signal_row = signal_row.child(
                         row()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(p.muted))
-                                    .child(self.t(CompImpact)),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_color(rgb(p.text))
-                                    .text_ellipsis()
-                                    .child(impact_parts.join(" · ")),
-                            ),
-                    )
-                    .when(!compact, |d| {
-                        d.child(
-                            div()
-                                .text_size(rems(10. / 16.))
-                                .text_color(rgb(p.muted))
-                                .child(basis),
-                        )
-                    });
-
-                let mut details = column()
-                    .gap(px(6.))
-                    .px_3()
-                    .pb(px(10.))
-                    .pt(px(2.))
-                    .child(breakdown_strip)
-                    .child(why_list)
-                    .child(impact_strip);
-
-                if let Some(&risk) = pick.risks.first() {
-                    details = details.child(
-                        row()
-                            .gap(px(6.))
+                            .id(("cleared-chip", i))
+                            .h(px(22.))
+                            .px(px(7.))
+                            .gap(px(4.))
                             .items_center()
-                            .px(px(8.))
-                            .py(px(4.))
-                            .rounded_md()
-                            .bg(rgb(p.surface))
+                            .rounded_full()
+                            .bg(rgb(p.accent_soft))
                             .border_1()
-                            .border_color(rgb(p.border))
-                            .child(dot(p.brand_spark, 5.))
+                            .border_color(rgb(p.accent_border))
+                            .tooltip(move |_, cx| {
+                                cx.new(|_| TextTooltip {
+                                    text: format!(
+                                        "Clears team warning: {clr_lbl} · AD {}→{}% · Late {}→{}",
+                                        delta.ad_before,
+                                        delta.ad_after,
+                                        delta.late_before,
+                                        delta.late_after
+                                    ),
+                                    bg: p.elevated,
+                                    border: p.border,
+                                    fg: p.text,
+                                })
+                                .into()
+                            })
                             .child(
                                 div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_xs()
-                                    .text_color(rgb(p.text))
-                                    .text_ellipsis()
-                                    .child(self.risk_text(risk)),
+                                    .text_size(rems(10.5 / 16.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.accent))
+                                    .child(format!("✓ {clr_lbl}")),
                             ),
                     );
                 }
@@ -6218,48 +6930,59 @@ impl Lab {
                 let slot = self.board.target();
                 let current = self.board.draft.picks()[slot];
                 let action_label = if current.is_some() {
-                    format!("{} {} → {name}", self.t(Replace), self.name(current))
+                    format!("{} → {name}", self.t(Replace))
                 } else {
                     format!("{} {name}", self.t(QuickPickBtn))
                 };
-                details = details.child(
-                    row()
-                        .mt(px(2.))
-                        .gap(px(6.))
-                        .child(
-                            self.button(("add", i), Action::Accept(pick.id), cx)
-                                .flex_1()
-                                .h_8()
-                                .bg(rgb(p.accent_fill))
-                                .border_color(rgb(p.accent_fill))
-                                .text_sm()
-                                .text_color(rgb(p.accent_text))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(action_label),
-                        )
-                        .child(
-                            self.button(("view-build", i), Action::InspectBuild(pick.id), cx)
-                                .h_8()
-                                .px_3()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(p.text))
-                                .child(self.t(BuildRunesBtn)),
-                        )
-                        .child({
-                            let in_cmp = self.board.compare_ids.contains(&pick.id);
-                            self.button(("cmp", pick.id), Action::ToggleCompare(pick.id), cx)
-                                .aria_selected(in_cmp)
-                                .h_8()
-                                .px_3()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .border_color(rgb(if in_cmp { p.accent_border } else { p.border }))
-                                .bg(rgb(if in_cmp { p.accent_soft } else { p.surface }))
-                                .text_color(rgb(if in_cmp { p.accent } else { p.muted }))
-                                .child(self.t(if in_cmp { ComparingBtn } else { CompareBtn }))
-                        }),
-                );
+                let details = column()
+                    .gap(px(8.))
+                    .px_3()
+                    .pb(px(10.))
+                    .pt(px(2.))
+                    .child(breakdown_strip)
+                    .child(signal_row)
+                    .child(
+                        row()
+                            .mt(px(2.))
+                            .gap(px(6.))
+                            .child(
+                                self.button(("add", i), Action::Accept(pick.id), cx)
+                                    .flex_1()
+                                    .h_8()
+                                    .bg(rgb(p.accent_fill))
+                                    .border_color(rgb(p.accent_fill))
+                                    .text_sm()
+                                    .text_color(rgb(p.accent_text))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(action_label),
+                            )
+                            .child(
+                                self.button(("view-build", i), Action::InspectBuild(pick.id), cx)
+                                    .h_8()
+                                    .px_3()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.text))
+                                    .child(self.t(BuildRunesBtn)),
+                            )
+                            .child({
+                                let in_cmp = self.board.compare_ids.contains(&pick.id);
+                                self.button(("cmp", pick.id), Action::ToggleCompare(pick.id), cx)
+                                    .aria_selected(in_cmp)
+                                    .h_8()
+                                    .px_3()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .border_color(rgb(if in_cmp {
+                                        p.accent_border
+                                    } else {
+                                        p.border
+                                    }))
+                                    .bg(rgb(if in_cmp { p.accent_soft } else { p.surface }))
+                                    .text_color(rgb(if in_cmp { p.accent } else { p.muted }))
+                                    .child(self.t(if in_cmp { ComparingBtn } else { CompareBtn }))
+                            }),
+                    );
                 card = card.child(reveal(details, self.animate));
             }
             list = list.child(card)
@@ -7964,6 +8687,150 @@ fn reason_tag_label(reason: DraftReason) -> Label {
     }
 }
 
+fn reason_visual_chip(reason: DraftReason) -> (Option<usize>, &'static str) {
+    match reason {
+        DraftReason::BalancesDamageAp => (None, "+AP"),
+        DraftReason::BalancesDamageAd => (None, "+AD"),
+        DraftReason::AddsFrontline => (None, "+Tank"),
+        DraftReason::AddsHardEngage => (None, "+Engage"),
+        DraftReason::AddsPeelDisengage => (None, "+Peel"),
+        DraftReason::AddsWaveclear => (None, "+Clear"),
+        DraftReason::AddsHardCc => (None, "+CC"),
+        DraftReason::AddsObjectiveDps => (None, "+Obj DPS"),
+        DraftReason::CompletesTeamComp => (None, "Comp fit"),
+        DraftReason::CountersEnemyTank(id) => (Some(id), "Shred"),
+        DraftReason::CountersEnemyDive(id) => (Some(id), "Anti-dive"),
+        DraftReason::CountersEnemyPoke(id) => (Some(id), "Anti-poke"),
+        DraftReason::CountersEnemyMobility(id) => (Some(id), "Anti-dash"),
+        DraftReason::HardCountersLane(id) => (Some(id), "Counter"),
+        DraftReason::KitCountersEnemy(id) => (Some(id), "Shutdown"),
+        DraftReason::StealsGameUlt(id) => (Some(id), "Ult steal"),
+        DraftReason::InterruptsEnemyChannel(id) => (Some(id), "Interrupt"),
+        DraftReason::BlocksEnemyProjectiles(id) => (Some(id), "Block"),
+        DraftReason::RevealsEnemyStealth(id) => (Some(id), "Reveal"),
+        DraftReason::CountersBotLanePartner(id) => (Some(id), "2v2 edge"),
+        DraftReason::StacksResistanceIntoComp => (None, "Resist"),
+        DraftReason::CountersEnemyComp => (None, "Comp win"),
+        DraftReason::AddsSplitPushPressure => (None, "Split"),
+        DraftReason::MidJungleSynergy(id) => (Some(id), "Mid-JG"),
+        DraftReason::StrongMidJungleTempo(id) => (Some(id), "Tempo"),
+        DraftReason::BotLaneSynergy(id) => (Some(id), "Bot 2v2"),
+        DraftReason::SupportTriangleAdvantage(id) => (Some(id), "Triangle"),
+        DraftReason::PunishesEnemyJungleTempo(id) => (Some(id), "Invade"),
+        DraftReason::AnswersEnemyHealing(id) => (Some(id), "Anti-heal"),
+        DraftReason::SynergizesWithEnchanter(id) => (Some(id), "Synergy"),
+        DraftReason::EnablesAllyCarry(id) => (Some(id), "Enables"),
+        DraftReason::SynergizesWithKnockup(id) => (Some(id), "Knockup"),
+        DraftReason::SynergizesWithDive(id) => (Some(id), "Dive"),
+        DraftReason::SynergizesWithWombo(id) => (Some(id), "Wombo"),
+        DraftReason::MeleeSynergySetup(id) => (Some(id), "Setup"),
+        DraftReason::IconicDuo(id) => (Some(id), "Duo"),
+        DraftReason::SafeBlindPick => (None, "Safe blind"),
+        DraftReason::FlexPickValue => (None, "Flex"),
+        DraftReason::ReliableWeakside => (None, "Weakside"),
+        DraftReason::MatchesTempoCurve => (None, "Curve"),
+        DraftReason::StrongScaling => (None, "Scaling"),
+        DraftReason::MatchesLaneMeta => (None, "Meta"),
+    }
+}
+
+fn risk_visual_chip(risk: DraftRisk) -> (Option<usize>, &'static str) {
+    match risk {
+        DraftRisk::StacksPhysicalDamage => (None, "Heavy AD"),
+        DraftRisk::StacksMagicDamage => (None, "Heavy AP"),
+        DraftRisk::NoTeamFrontline => (None, "No tank"),
+        DraftRisk::OutrangedInLane(id) => (Some(id), "Outranged"),
+        DraftRisk::CounteredInLane(id) => (Some(id), "Countered"),
+        DraftRisk::VulnerableToDive(id) => (Some(id), "Dive risk"),
+        DraftRisk::PassiveMidJungle(id) => (Some(id), "Passive"),
+        DraftRisk::ResourceConflict => (None, "Greedy"),
+        DraftRisk::TempoMismatch => (None, "Tempo clash"),
+        DraftRisk::LowTeamWaveclear => (None, "Low clear"),
+        DraftRisk::NicheRolePick => (None, "Niche"),
+        DraftRisk::HighBlindExposure(id) => (Some(id), "Blind risk"),
+        DraftRisk::BreaksTeamComp => (None, "Anti-comp"),
+        DraftRisk::CounteredByBotPartner(id) => (Some(id), "2v2 risk"),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SignalTone {
+    Neutral,
+    Accent,
+    Risk,
+}
+
+struct TextTooltip {
+    text: String,
+    bg: u32,
+    border: u32,
+    fg: u32,
+}
+
+impl Render for TextTooltip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .max_w(px(260.))
+            .px(px(8.))
+            .py(px(5.))
+            .rounded_md()
+            .bg(rgb(self.bg))
+            .border_1()
+            .border_color(rgb(self.border))
+            .shadow_md()
+            .text_xs()
+            .text_color(rgb(self.fg))
+            .child(self.text.clone())
+    }
+}
+
+fn micro_axis_bar(label: &'static str, score: u8, p: &Palette) -> Div {
+    let frac = (f32::from(score) / 100.).clamp(0., 1.);
+    let fill = if score >= 70 {
+        p.accent
+    } else if score >= 50 {
+        p.text
+    } else {
+        p.muted
+    };
+    column()
+        .flex_1()
+        .min_w_0()
+        .gap(px(3.))
+        .child(
+            row()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(rems(10. / 16.))
+                        .text_color(rgb(p.muted))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(rems(11. / 16.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.text))
+                        .child(format!("{score}")),
+                ),
+        )
+        .child(
+            div()
+                .w_full()
+                .h(px(3.))
+                .rounded_full()
+                .overflow_hidden()
+                .bg(rgb(p.border))
+                .child(
+                    div()
+                        .h_full()
+                        .w(relative(frac))
+                        .rounded_full()
+                        .bg(rgb(fill)),
+                ),
+        )
+}
+
 struct ChampTooltipView {
     palette: Palette,
     blue: bool,
@@ -8201,12 +9068,11 @@ impl Render for Lab {
         self.apply_rem_size(w);
         let p = self.palette();
         let compact = w.viewport_size().width < px(820.);
-        let active_top_tab = if self.page_tab == AppPage::Player {
-            2
-        } else if self.board.right_tab == DraftRightTab::Build {
-            1
-        } else {
-            0
+        let active_top_tab = match self.page_tab {
+            AppPage::Player => 2,
+            AppPage::Mains => 3,
+            AppPage::Draft if self.board.right_tab == DraftRightTab::Build => 1,
+            AppPage::Draft => 0,
         };
         let is_light = self.board.theme == ThemeMode::Light;
         let pill_bg = if is_light { p.surface } else { p.bg };
@@ -8223,8 +9089,8 @@ impl Render for Lab {
             let active = active_top_tab == idx;
             let tab_enabled = !self.board.settings;
             let fg = if active { p.accent_text } else { p.muted };
-            let prev_idx = (idx + 2) % 3;
-            let next_idx = (idx + 1) % 3;
+            let prev_idx = (idx + 3) % 4;
+            let next_idx = (idx + 1) % 4;
             row()
                 .id(id)
                 .when(tab_enabled, |d| d.tab_index(0))
@@ -8304,6 +9170,13 @@ impl Render for Lab {
                 2,
                 self.t(if compact { NavPlayerShort } else { NavPlayer }),
                 format!("{} ({aria_mod}+3)", self.t(NavPlayer)),
+                cx,
+            ))
+            .child(nav_item(
+                "nav-mains",
+                3,
+                self.t(if compact { NavMainsShort } else { NavMains }),
+                format!("{} ({aria_mod}+4)", self.t(NavMains)),
                 cx,
             ));
         let next_theme = if self.board.theme == ThemeMode::Dark {
@@ -8493,6 +9366,8 @@ impl Render for Lab {
             );
         let body = if self.page_tab == AppPage::Player {
             self.player_view(compact, w, cx).into_any_element()
+        } else if self.page_tab == AppPage::Mains {
+            self.mains_view(compact, w, cx).into_any_element()
         } else if let Some(target) = self.board.editing {
             self.picker(target, compact, w, cx).into_any_element()
         } else if self.board.right_tab == DraftRightTab::Build {
@@ -8525,61 +9400,65 @@ impl Render for Lab {
             }
         } else {
             let cmd_bar = self.draft_command_bar(compact, cx);
-            let show_bans_strip = self.show_bans || self.board.has_bans();
-            let bans = show_bans_strip.then(|| self.bans_strip(compact, cx));
-            let teams = column()
-                .when(!compact, |d| d.flex_row().gap_3())
-                .child(self.team(0, compact, cx))
-                .child(self.team(5, compact, cx));
-            let analyzer = self.comp_analyzer(compact, cx);
+            let my_start = if self.board.blue { 0 } else { 5 };
+            let enemy_start = if self.board.blue { 5 } else { 0 };
+            let strip = self.matchup_strip(compact, cx);
             if compact {
-                let right_pane = self.choices(compact, cx);
-                let board = column()
+                let show_bans_strip = self.show_bans || self.board.has_bans();
+                let bans = show_bans_strip.then(|| self.bans_strip(true, cx));
+                let teams = column()
+                    .gap(px(6.))
+                    .child(self.team(my_start, true, cx))
+                    .child(self.team(enemy_start, true, cx));
+                let right_pane = self.choices(true, cx);
+                column()
                     .gap_2()
                     .child(cmd_bar)
-                    .child(self.draft_role_banner(compact, cx))
                     .when_some(bans, |d, b| d.child(b))
                     .child(teams)
-                    .child(analyzer);
-                column()
-                    .gap_3()
-                    .child(board)
+                    .child(strip)
                     .child(right_pane)
                     .into_any_element()
             } else {
                 let left_col = div()
-                    .id("draft-board-scroll")
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .pr_2()
-                    .child(
-                        column()
-                            .gap(px(10.))
-                            .pb_2()
-                            .when_some(bans, |d, b| d.child(b))
-                            .child(teams)
-                            .child(analyzer),
-                    );
-                let right_pane = self.choices(false, cx).pb_2();
-                let right_col = div()
-                    .id("draft-picks-scroll")
-                    .flex_1()
-                    .min_w_0()
+                    .id("draft-my-team-scroll")
+                    .w(px(236.))
+                    .flex_none()
                     .h_full()
                     .min_h_0()
                     .overflow_y_scroll()
                     .pr_1()
-                    .child(right_pane);
+                    .child(self.team(my_start, false, cx).pb_2());
+                let center_col = div()
+                    .id("draft-center-scroll")
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px_1()
+                    .child(
+                        column()
+                            .gap(px(8.))
+                            .pb_2()
+                            .child(strip)
+                            .child(self.choices(false, cx)),
+                    );
+                let right_col = div()
+                    .id("draft-enemy-team-scroll")
+                    .w(px(236.))
+                    .flex_none()
+                    .h_full()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .pl_1()
+                    .child(self.team(enemy_start, false, cx).pb_2());
                 column()
                     .flex_1()
                     .size_full()
                     .min_h_0()
                     .gap(px(10.))
                     .child(cmd_bar)
-                    .child(self.draft_role_banner(false, cx))
                     .when(self.guide_visible(), |d| {
                         d.child(self.draft_guide_strip(cx))
                     })
@@ -8588,9 +9467,10 @@ impl Render for Lab {
                             .flex_1()
                             .size_full()
                             .min_h_0()
-                            .gap_5()
+                            .gap(px(12.))
                             .items_start()
                             .child(left_col)
+                            .child(center_col)
                             .child(right_col),
                     )
                     .into_any_element()
@@ -8652,9 +9532,51 @@ impl Render for Lab {
                                 this.select_top_tab(2, w, cx);
                                 return;
                             }
+                            "4" => {
+                                this.select_top_tab(3, w, cx);
+                                return;
+                            }
                             _ => (),
                         }
                     }
+                }
+                if this.page_tab == AppPage::Mains && !this.board.settings {
+                    let no_mods = !k.modifiers.control && !k.modifiers.platform && !k.modifiers.alt;
+                    let search_focused = this
+                        .mains_search_input
+                        .read(cx)
+                        .focus_handle()
+                        .is_focused(w);
+                    match k.key.as_str() {
+                        "k" | "f" if k.modifiers.control || k.modifiers.platform => {
+                            let fh = this.mains_search_input.read(cx).focus_handle().clone();
+                            w.focus(&fh, cx);
+                            cx.notify();
+                        }
+                        "/" if no_mods && !search_focused => {
+                            let fh = this.mains_search_input.read(cx).focus_handle().clone();
+                            w.focus(&fh, cx);
+                            cx.notify();
+                        }
+                        "escape" => {
+                            let has_text = !this.mains_search_input.read(cx).text().is_empty();
+                            if has_text {
+                                this.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
+                            } else {
+                                w.focus(&this.focus, cx);
+                            }
+                            cx.notify();
+                        }
+                        "tab" => {
+                            if k.modifiers.shift {
+                                w.focus_prev(cx);
+                            } else {
+                                w.focus_next(cx);
+                            }
+                        }
+                        _ => (),
+                    }
+                    return;
                 }
                 if this.build_tab_active() && !this.board.settings {
                     let no_mods = !k.modifiers.control && !k.modifiers.platform && !k.modifiers.alt;
@@ -8937,8 +9859,9 @@ impl Render for Lab {
                     .when(compact, |d| d.px_3().pt_2().pb_2().gap_2())
                     .child(
                         if !compact
-                            && self.page_tab == AppPage::Draft
-                            && self.board.editing.is_none()
+                            && (self.page_tab == AppPage::Mains
+                                || (self.page_tab == AppPage::Draft
+                                    && self.board.editing.is_none()))
                         {
                             div()
                                 .id("board")

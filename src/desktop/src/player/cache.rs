@@ -15,6 +15,7 @@ const MAX_SETTINGS_BYTES: u64 = 8 * 1024;
 const MAX_FAVORITES_BYTES: u64 = 16 * 1024;
 pub const MAX_FAVORITES: usize = 12;
 pub const MAX_MY_POOL: usize = 16;
+pub const MAX_MAINS_PER_ROLE: usize = 10;
 pub const FONT_SCALE_MIN: u8 = 85;
 pub const FONT_SCALE_DEFAULT: u8 = 100;
 pub const FONT_SCALE_MAX: u8 = 130;
@@ -39,6 +40,7 @@ pub struct AppSettings {
     pub proxy_url: Option<String>,
     pub default_platform: Platform,
     pub my_pool: Vec<u16>,
+    pub mains_by_role: [Vec<u16>; 5],
     pub my_profile: Option<String>,
     pub swap_spells: bool,
     pub font_scale_pct: u8,
@@ -51,6 +53,7 @@ impl Default for AppSettings {
             proxy_url: None,
             default_platform: Platform::Euw1,
             my_pool: Vec::new(),
+            mains_by_role: Default::default(),
             my_profile: None,
             swap_spells: false,
             font_scale_pct: FONT_SCALE_DEFAULT,
@@ -435,22 +438,37 @@ pub fn load_settings_in(dir: &Path) -> AppSettings {
         .and_then(Json::as_str)
         .and_then(Platform::from_code)
         .unwrap_or(Platform::Euw1);
-    let my_pool = doc
-        .get("myPool")
-        .and_then(Json::as_arr)
-        .map(|arr| {
-            let mut keys = Vec::new();
-            for item in arr.iter().take(MAX_MY_POOL) {
-                if let Some(k) = item.as_u64()
-                    && let Ok(key) = u16::try_from(k)
-                    && !keys.contains(&key)
-                {
-                    keys.push(key);
+    let parse_key_list = |node: Option<&Json>, cap: usize| -> Vec<u16> {
+        node.and_then(Json::as_arr)
+            .map(|arr| {
+                let mut keys = Vec::new();
+                for item in arr.iter() {
+                    if keys.len() >= cap {
+                        break;
+                    }
+                    if let Some(k) = item.as_u64()
+                        && let Ok(key) = u16::try_from(k)
+                        && !keys.contains(&key)
+                    {
+                        keys.push(key);
+                    }
                 }
-            }
-            keys
-        })
-        .unwrap_or_default();
+                keys
+            })
+            .unwrap_or_default()
+    };
+    let my_pool = parse_key_list(doc.get("myPool"), MAX_MY_POOL);
+    let mains_node = doc.get("mainsByRole");
+    let mains_by_role: [Vec<u16>; 5] = [
+        parse_key_list(mains_node.and_then(|n| n.get("top")), MAX_MAINS_PER_ROLE),
+        parse_key_list(mains_node.and_then(|n| n.get("jungle")), MAX_MAINS_PER_ROLE),
+        parse_key_list(mains_node.and_then(|n| n.get("mid")), MAX_MAINS_PER_ROLE),
+        parse_key_list(mains_node.and_then(|n| n.get("bottom")), MAX_MAINS_PER_ROLE),
+        parse_key_list(
+            mains_node.and_then(|n| n.get("support")),
+            MAX_MAINS_PER_ROLE,
+        ),
+    ];
     let my_profile = doc
         .get("myProfile")
         .and_then(Json::as_str)
@@ -471,6 +489,7 @@ pub fn load_settings_in(dir: &Path) -> AppSettings {
         proxy_url,
         default_platform,
         my_pool,
+        mains_by_role,
         my_profile,
         swap_spells,
         font_scale_pct,
@@ -486,13 +505,30 @@ pub fn save_settings_in(dir: &Path, settings: &AppSettings) {
         Some(url) => escape_json_str(url),
         None => "null".to_owned(),
     };
-    let pool_json = settings
-        .my_pool
-        .iter()
-        .take(MAX_MY_POOL)
-        .map(u16::to_string)
-        .collect::<Vec<_>>()
-        .join(",");
+    let fmt_keys = |list: &[u16], cap: usize| {
+        let mut seen = Vec::new();
+        for &k in list {
+            if seen.len() >= cap {
+                break;
+            }
+            if !seen.contains(&k) {
+                seen.push(k);
+            }
+        }
+        seen.iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    let pool_json = fmt_keys(&settings.my_pool, MAX_MY_POOL);
+    let mains_json = format!(
+        "{{\"top\":[{}],\"jungle\":[{}],\"mid\":[{}],\"bottom\":[{}],\"support\":[{}]}}",
+        fmt_keys(&settings.mains_by_role[0], MAX_MAINS_PER_ROLE),
+        fmt_keys(&settings.mains_by_role[1], MAX_MAINS_PER_ROLE),
+        fmt_keys(&settings.mains_by_role[2], MAX_MAINS_PER_ROLE),
+        fmt_keys(&settings.mains_by_role[3], MAX_MAINS_PER_ROLE),
+        fmt_keys(&settings.mains_by_role[4], MAX_MAINS_PER_ROLE),
+    );
     let profile_json = match settings.my_profile.as_deref() {
         Some(p) => escape_json_str(p),
         None => "null".to_owned(),
@@ -504,7 +540,7 @@ pub fn save_settings_in(dir: &Path, settings: &AppSettings) {
     };
     let font_scale = clamp_font_scale_pct(settings.font_scale_pct);
     let body = format!(
-        "{{\"version\":2,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{},\"myPool\":[{pool_json}],\"myProfile\":{profile_json},\"swapSpells\":{swap_json},\"fontScalePct\":{font_scale}}}",
+        "{{\"version\":3,\"theme\":{},\"proxyUrl\":{},\"defaultPlatform\":{},\"myPool\":[{pool_json}],\"mainsByRole\":{mains_json},\"myProfile\":{profile_json},\"swapSpells\":{swap_json},\"fontScalePct\":{font_scale}}}",
         escape_json_str(theme_str),
         proxy_json,
         escape_json_str(settings.default_platform.code()),
@@ -710,6 +746,13 @@ mod tests {
             proxy_url: Some("https://proxy.example.workers.dev".to_owned()),
             default_platform: Platform::Me1,
             my_pool: vec![145, 91, 103],
+            mains_by_role: [
+                vec![86, 516],
+                vec![254],
+                vec![103],
+                vec![145, 222],
+                vec![117],
+            ],
             my_profile: Some("Sky#EUW".to_owned()),
             swap_spells: true,
             font_scale_pct: 115,
@@ -810,6 +853,37 @@ mod tests {
         );
         save_profile_icon_in(&dir, 21, b"bad");
         assert!(load_profile_icon_in(&dir, 21).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn round_trips_mains_by_role_with_cap_and_dedupe() {
+        let dir = std::env::temp_dir().join(format!("chercio-mains-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+
+        // Deduplicates and caps each role at MAX_MAINS_PER_ROLE; ignores invalid entries.
+        std::fs::write(
+            dir.join("settings.json"),
+            r#"{"mainsByRole":{"top":[86,86,516,1,2,3,4,5,6,7,8,9,10],"mid":["bad",-5,103]}}"#,
+        )
+        .unwrap();
+        let loaded = load_settings_in(&dir);
+        assert_eq!(loaded.mains_by_role[0].len(), MAX_MAINS_PER_ROLE);
+        assert_eq!(loaded.mains_by_role[0][0], 86);
+        assert_eq!(loaded.mains_by_role[0][1], 516);
+        assert!(loaded.mains_by_role[1].is_empty());
+        assert_eq!(loaded.mains_by_role[2], vec![103]);
+        assert!(loaded.mains_by_role[3].is_empty());
+        assert!(loaded.mains_by_role[4].is_empty());
+
+        // Legacy settings without mainsByRole load cleanly with empty mains.
+        std::fs::write(dir.join("settings.json"), r#"{"version":2,"theme":"dark"}"#).unwrap();
+        assert_eq!(
+            load_settings_in(&dir).mains_by_role,
+            <[Vec<u16>; 5]>::default()
+        );
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

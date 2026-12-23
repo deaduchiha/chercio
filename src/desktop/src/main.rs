@@ -24,6 +24,12 @@ fn main() {
     let preview_support = cfg!(feature = "preview") && flag("--preview-support");
     #[cfg(not(feature = "preview"))]
     let _ = preview_support;
+    let preview_mains = cfg!(feature = "preview") && flag("--preview-mains");
+    #[cfg(not(feature = "preview"))]
+    let _ = preview_mains;
+    let preview_mains_draft = cfg!(feature = "preview") && flag("--preview-mains-draft");
+    #[cfg(not(feature = "preview"))]
+    let _ = preview_mains_draft;
     let preview_update = cfg!(feature = "preview") && flag("--preview-update");
     #[cfg(not(feature = "preview"))]
     let _ = preview_update;
@@ -124,6 +130,14 @@ fn main() {
                 if preview_update {
                     lab.set_preview_update(cx);
                 }
+                #[cfg(feature = "preview")]
+                if preview_mains {
+                    lab.load_preview_mains(true, draft_core::Role::Bottom, cx);
+                }
+                #[cfg(feature = "preview")]
+                if preview_mains_draft {
+                    lab.load_preview_mains(false, draft_core::Role::Bottom, cx);
+                }
                 lab
             });
             if smoke || path.is_some() {
@@ -150,8 +164,8 @@ fn main() {
                                 eprintln!("Player state should be lazily initialized");
                                 std::process::exit(2);
                             }
-                            // Tab from root: nav-draft -> nav-build -> nav-player -> theme-toggle -> settings, then open Settings.
-                            for _ in 0..5 {
+                            // Tab from root: nav-draft -> nav-build -> nav-player -> nav-mains -> theme-toggle -> settings, then open Settings.
+                            for _ in 0..6 {
                                 w.dispatch_keystroke(Keystroke::parse("tab").unwrap(), cx);
                             }
                             w.dispatch_keystroke(Keystroke::parse("enter").unwrap(), cx);

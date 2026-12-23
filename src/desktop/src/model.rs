@@ -1,8 +1,9 @@
 use draft_core::{
     ANTI_DIVE, AOE_WOMBO, BLIND_SAFE, BanSuggestion, Bans, BuildVariant, CHAMPIONS, Champion,
     CompArchetype, CompDelta, CoreBuildSample, DamageKind, Draft, DraftFilter, DraftOutlook,
-    DraftPick, ENCHANTER, HYPERCARRY, KNOCKUP, MatchBuild, NO_BANS, POKE, Role, SPLIT_PUSH, Sample,
-    TANK_SHRED, TeamProfile, WinPlan, champion_profile, item_info, rune_info, rune_tree_info,
+    DraftPick, DraftRisk, ENCHANTER, HYPERCARRY, KNOCKUP, MatchBuild, NO_BANS, POKE, Role,
+    SPLIT_PUSH, Sample, TANK_SHRED, TeamProfile, WinPlan, champion_profile, item_info, rune_info,
+    rune_tree_info,
 };
 
 fn normalize_query(text: &str) -> String {
@@ -173,6 +174,53 @@ pub enum Action {
     Accept(usize),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MainVerdict {
+    Great,
+    Good,
+    Risky,
+    Avoid,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MainAvailability {
+    Available,
+    LockedByYou,
+    Taken,
+    Banned,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MainEval {
+    pub id: usize,
+    pub availability: MainAvailability,
+    pub verdict: Option<MainVerdict>,
+    pub pick: Option<DraftPick>,
+    pub delta: Option<CompDelta>,
+}
+
+pub fn classify_main_verdict(pick: &DraftPick) -> MainVerdict {
+    let has_severe_risk = pick.risks.iter().any(|r| {
+        matches!(
+            r,
+            DraftRisk::CounteredInLane(_)
+                | DraftRisk::CounteredByBotPartner(_)
+                | DraftRisk::BreaksTeamComp
+        )
+    });
+    if pick.fit_score >= 70 && !has_severe_risk {
+        MainVerdict::Great
+    } else if (pick.fit_score >= 60 && !has_severe_risk)
+        || (pick.fit_score >= 72 && has_severe_risk)
+    {
+        MainVerdict::Good
+    } else if pick.fit_score < 50 || (has_severe_risk && pick.fit_score < 60) {
+        MainVerdict::Avoid
+    } else {
+        MainVerdict::Risky
+    }
+}
+
 pub struct Board {
     pub role: Role,
     pub sample: Option<Sample>,
@@ -186,6 +234,8 @@ pub struct Board {
     pub build_variant: BuildVariant,
     pub active_build: Option<MatchBuild>,
     pub my_pool: Vec<usize>,
+    pub mains_by_role: [Vec<usize>; 5],
+    pub main_evals: Vec<MainEval>,
     pub compare_ids: Vec<usize>,
     pub blue: bool,
     pub theme: ThemeMode,
@@ -239,6 +289,8 @@ impl Board {
             build_variant: BuildVariant::Primary,
             active_build,
             my_pool: Vec::new(),
+            mains_by_role: Default::default(),
+            main_evals: Vec::new(),
             compare_ids: Vec::new(),
             role,
             sample,
@@ -355,10 +407,44 @@ impl Board {
             }
         }
         self.my_pool = pool;
-        if self.my_pool.is_empty() && self.filter == DraftFilter::MyPool {
+        if self.effective_pool_for_role(self.role).is_empty() && self.filter == DraftFilter::MyPool
+        {
             self.filter = DraftFilter::BestFit;
         }
         self.recompute();
+    }
+    pub fn set_mains_by_role_keys(&mut self, keys: &[Vec<u16>; 5]) {
+        let mut parsed: [Vec<usize>; 5] = Default::default();
+        for (ri, list) in keys.iter().enumerate() {
+            for &key in list {
+                if parsed[ri].len() >= crate::player::cache::MAX_MAINS_PER_ROLE {
+                    break;
+                }
+                if let Some(id) = draft_core::index(key)
+                    && !parsed[ri].contains(&id)
+                {
+                    parsed[ri].push(id);
+                }
+            }
+        }
+        self.mains_by_role = parsed;
+        if self.effective_pool_for_role(self.role).is_empty() && self.filter == DraftFilter::MyPool
+        {
+            self.filter = DraftFilter::BestFit;
+        }
+        self.recompute();
+    }
+    pub fn role_mains(&self, role: Role) -> &[usize] {
+        &self.mains_by_role[role as usize]
+    }
+    pub fn effective_pool_for_role(&self, role: Role) -> Vec<usize> {
+        let mut out = self.mains_by_role[role as usize].clone();
+        for &id in &self.my_pool {
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        out
     }
     pub fn clear_lcu_live_state(&mut self) {
         self.lcu_hover = None;
@@ -477,17 +563,76 @@ impl Board {
             .suggest_bans_for(self.blue, &mask, Some(self.role), planned, 5);
         self.win_plan = self.draft.win_condition(self.blue);
         self.outlook = self.draft.draft_outlook(self.blue, &mask);
+        let effective_pool = self.effective_pool_for_role(self.role);
         self.choices = self.draft.suggest_with_pool(
             self.blue,
             self.role,
             &mask,
             self.sample.as_ref(),
             self.filter,
-            &self.my_pool,
+            &effective_pool,
             5,
         );
         self.compare_ids
             .retain(|id| self.choices.iter().any(|c| c.id == *id));
+        let my_slot_pick = self.draft.picks()[self.target()];
+        let mut main_evals = Vec::with_capacity(self.mains_by_role[self.role as usize].len());
+        for &id in &self.mains_by_role[self.role as usize] {
+            if mask[id] {
+                main_evals.push(MainEval {
+                    id,
+                    availability: MainAvailability::Banned,
+                    verdict: None,
+                    pick: None,
+                    delta: None,
+                });
+            } else if my_slot_pick == Some(id) {
+                let eval =
+                    self.draft
+                        .evaluate_pick(self.blue, self.role, id, &mask, self.sample.as_ref());
+                let delta = self.draft.preview_pick(self.blue, self.role, id);
+                let verdict = eval.as_ref().map(classify_main_verdict);
+                main_evals.push(MainEval {
+                    id,
+                    availability: MainAvailability::LockedByYou,
+                    verdict,
+                    pick: eval,
+                    delta: Some(delta),
+                });
+            } else if self.draft.picks().contains(&Some(id)) {
+                main_evals.push(MainEval {
+                    id,
+                    availability: MainAvailability::Taken,
+                    verdict: None,
+                    pick: None,
+                    delta: None,
+                });
+            } else {
+                let eval =
+                    self.draft
+                        .evaluate_pick(self.blue, self.role, id, &mask, self.sample.as_ref());
+                let delta = self.draft.preview_pick(self.blue, self.role, id);
+                let verdict = eval.as_ref().map(classify_main_verdict);
+                main_evals.push(MainEval {
+                    id,
+                    availability: MainAvailability::Available,
+                    verdict,
+                    pick: eval,
+                    delta: Some(delta),
+                });
+            }
+        }
+        main_evals.sort_by_key(|m| {
+            let bucket = match m.availability {
+                MainAvailability::Available => 0u8,
+                MainAvailability::LockedByYou => 1u8,
+                MainAvailability::Taken => 2u8,
+                MainAvailability::Banned => 3u8,
+            };
+            let score = m.pick.as_ref().map_or(0, |p| p.fit_score);
+            (bucket, std::cmp::Reverse(score), CHAMPIONS[m.id].key)
+        });
+        self.main_evals = main_evals;
         self.hover_eval = self.lcu_hover.and_then(|hid| {
             let eval =
                 self.draft
@@ -913,6 +1058,84 @@ mod tests {
 
         b.set_my_pool_keys(&[]);
         assert_eq!(b.filter, DraftFilter::BestFit);
+    }
+
+    #[test]
+    fn mains_by_role_evaluates_verdicts_and_tracks_bans_and_picks() {
+        let mut b = Board::new(ThemeMode::Dark, None);
+        let kaisa = index(145).unwrap();
+        let jinx = index(222).unwrap();
+        let cait = index(51).unwrap(); // Already picked on Red Bot in Draft::example()
+        let ezreal = index(81).unwrap();
+        b.set_mains_by_role_keys(&[
+            vec![86], // Garen (already picked on Blue Top!)
+            vec![],
+            vec![],
+            vec![145, 222, 51, 81], // Bot mains
+            vec![],
+        ]);
+        // Ban Ezreal to test Banned availability
+        b.apply(OpenBan(0));
+        b.apply(Pick(Some(ezreal)));
+
+        assert_eq!(b.main_evals.len(), 4);
+        let find_eval = |id: usize| b.main_evals.iter().find(|m| m.id == id).unwrap();
+        assert_eq!(find_eval(kaisa).availability, MainAvailability::Available);
+        assert!(find_eval(kaisa).verdict.is_some());
+        assert_eq!(find_eval(jinx).availability, MainAvailability::Available);
+        assert_eq!(find_eval(cait).availability, MainAvailability::Taken);
+        assert!(find_eval(cait).verdict.is_none());
+        assert_eq!(find_eval(ezreal).availability, MainAvailability::Banned);
+        assert!(find_eval(ezreal).verdict.is_none());
+
+        // Switching to Top evaluates Top mains (Garen is LockedByYou)
+        b.apply(Select(Role::Top));
+        assert_eq!(b.main_evals.len(), 1);
+        let garen_eval = &b.main_evals[0];
+        assert_eq!(garen_eval.id, index(86).unwrap());
+        assert_eq!(garen_eval.availability, MainAvailability::LockedByYou);
+        assert!(garen_eval.verdict.is_some());
+
+        // Pure verdict classification rules
+        let make_pick = |fit_score: u8, risks: Vec<DraftRisk>| DraftPick {
+            id: kaisa,
+            fit_score,
+            breakdown: draft_core::ScoreBreakdown {
+                comp: 50,
+                counter: 50,
+                synergy: 50,
+                viability: 50,
+            },
+            share: 1000,
+            observed: 0,
+            damage: DamageKind::Hybrid,
+            reasons: vec![],
+            risks,
+        };
+        assert_eq!(
+            classify_main_verdict(&make_pick(74, vec![])),
+            MainVerdict::Great
+        );
+        assert_eq!(
+            classify_main_verdict(&make_pick(64, vec![])),
+            MainVerdict::Good
+        );
+        assert_eq!(
+            classify_main_verdict(&make_pick(74, vec![DraftRisk::CounteredInLane(cait)])),
+            MainVerdict::Good
+        );
+        assert_eq!(
+            classify_main_verdict(&make_pick(64, vec![DraftRisk::CounteredInLane(cait)])),
+            MainVerdict::Risky
+        );
+        assert_eq!(
+            classify_main_verdict(&make_pick(55, vec![DraftRisk::CounteredInLane(cait)])),
+            MainVerdict::Avoid
+        );
+        assert_eq!(
+            classify_main_verdict(&make_pick(45, vec![])),
+            MainVerdict::Avoid
+        );
     }
 
     #[test]
