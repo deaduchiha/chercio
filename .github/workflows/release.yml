@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (without leading v, e.g. 0.3.5)"
+        description: "Release version (without leading v, e.g. 0.3.6)"
         required: true
-        default: "0.3.5"
+        default: "0.3.6"
         type: string
 
 permissions:
@@ -34,7 +34,7 @@ jobs:
           elif [[ -n "${{ inputs.version }}" ]]; then
             echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            echo "version=0.3.5" >> "$GITHUB_OUTPUT"
+            echo "version=0.3.6" >> "$GITHUB_OUTPUT"
           fi
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -68,7 +68,7 @@ jobs:
           } elseif ("${{ inputs.version }}") {
             "${{ inputs.version }}".TrimStart("v")
           } else {
-            "0.3.5"
+            "0.3.6"
           }
           "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - uses: ilammy/msvc-dev-cmd@v1
