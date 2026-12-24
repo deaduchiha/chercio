@@ -641,7 +641,7 @@ impl Lab {
                 .justify_center()
                 .rounded_md()
                 .bg(rgb(if primary { p.accent_soft } else { p.blue_soft }))
-                .text_size(rems((if primary { 12. } else { 10. }) / 16.))
+                .text_size(rems((if primary { 12.5 } else { 11. }) / 16.))
                 .font_weight(FontWeight::BOLD)
                 .text_color(rgb(accent_color))
                 .child(tier_monogram(&r.tier, &r.rank));
@@ -804,7 +804,7 @@ impl Lab {
                                     .bg(rgb(result_tint))
                                     .border_1()
                                     .border_color(rgb(result_border))
-                                    .text_size(rems(10. / 16.))
+                                    .text_size(rems(11. / 16.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(bar_color))
                                     .child(result_label),
@@ -816,7 +816,7 @@ impl Lab {
                                         .py(px(1.))
                                         .rounded(px(4.))
                                         .bg(rgb(p.accent_fill))
-                                        .text_size(rems(10. / 16.))
+                                        .text_size(rems(11. / 16.))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(rgb(p.accent_text))
                                         .child(badge),
@@ -830,7 +830,7 @@ impl Lab {
                                         .py(px(1.))
                                         .rounded(px(4.))
                                         .bg(rgb(p.bg))
-                                        .text_size(rems(10. / 16.))
+                                        .text_size(rems(11. / 16.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(rgb(p.text))
                                         .child(dot(p.brand_spark, 5.))
@@ -1006,7 +1006,7 @@ impl Lab {
                             .when(use_spark, |d| d.child(dot(p.brand_spark, 5.)))
                             .child(
                                 div()
-                                    .text_size(rems(10. / 16.))
+                                    .text_size(rems(11. / 16.))
                                     .text_color(rgb(p.muted))
                                     .child(title),
                             ),
@@ -1116,7 +1116,7 @@ impl Lab {
             .px_2()
             .py(px(2.))
             .gap_2()
-            .text_size(rems(10. / 16.))
+            .text_size(rems(11. / 16.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgb(p.muted))
             .child(div().flex_1().min_w_0().child(self.t(NavPlayer)))
@@ -1207,7 +1207,7 @@ impl Lab {
                             .when(!compact && !part.tag_line.is_empty(), |d| {
                                 d.child(
                                     div()
-                                        .text_size(rems(10. / 16.))
+                                        .text_size(rems(11. / 16.))
                                         .text_color(rgb(p.muted))
                                         .child(format!("#{}", part.tag_line)),
                                 )
@@ -1242,7 +1242,7 @@ impl Lab {
                             .when(can_scout && !part.is_me, |d| {
                                 d.child(
                                     div()
-                                        .text_size(rems(10. / 16.))
+                                        .text_size(rems(11. / 16.))
                                         .text_color(rgb(p.muted))
                                         .child("↗"),
                                 )
@@ -1251,7 +1251,7 @@ impl Lab {
                     .child(
                         row()
                             .gap(px(4.))
-                            .text_size(rems(10. / 16.))
+                            .text_size(rems(11. / 16.))
                             .text_color(rgb(p.muted))
                             .when_some(role_enum, |d, r| d.child(lane_icon(r, 10., p.muted)))
                             .child(format!(
@@ -1282,7 +1282,7 @@ impl Lab {
                             )
                             .child(
                                 div()
-                                    .text_size(rems(10. / 16.))
+                                    .text_size(rems(11. / 16.))
                                     .text_color(rgb(p.muted))
                                     .child(if part.deaths == 0 {
                                         "Perfect".to_owned()
@@ -1627,14 +1627,14 @@ impl Lab {
             )
             .child(
                 div()
-                    .text_size(rems(10. / 16.))
+                    .text_size(rems(11. / 16.))
                     .text_color(rgb(p.muted))
                     .child(plat.label()),
             )
             .when_some(rank_text, |d, r| {
                 d.child(
                     div()
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(11. / 16.))
                         .text_color(rgb(p.muted))
                         .child(format!("· {r}")),
                 )
@@ -1965,7 +1965,7 @@ impl Lab {
             .child(platform.label())
             .child(
                 div()
-                    .text_size(rems(10. / 16.))
+                    .text_size(rems(11. / 16.))
                     .text_color(rgb(if server_menu { p.accent_text } else { p.muted }))
                     .child(if server_menu { "▴" } else { "▾" }),
             );
@@ -2578,7 +2578,7 @@ impl Lab {
                             .gap(px(6.))
                             .child(
                                 div()
-                                    .text_size(rems(10. / 16.))
+                                    .text_size(rems(11. / 16.))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(p.muted))
                                     .child(num),
@@ -2798,7 +2798,7 @@ impl Lab {
                                         .py(px(1.))
                                         .rounded_sm()
                                         .bg(rgb(p.accent_soft))
-                                        .text_size(rems(10. / 16.))
+                                        .text_size(rems(11. / 16.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(rgb(p.accent))
                                         .child(self.t(PoolBadge)),
@@ -2856,7 +2856,7 @@ impl Lab {
                                 ))
                                 .child(
                                     div()
-                                        .text_size(rems(10. / 16.))
+                                        .text_size(rems(11. / 16.))
                                         .text_color(rgb(p.muted))
                                         .text_ellipsis()
                                         .child(self.role(role)),
@@ -3352,7 +3352,7 @@ impl Lab {
                     .py(px(1.))
                     .rounded(px(4.))
                     .bg(rgb(p.accent_fill))
-                    .text_size(rems(10. / 16.))
+                    .text_size(rems(11. / 16.))
                     .font_weight(FontWeight::BOLD)
                     .text_color(rgb(p.accent_text))
                     .child(format!("{} {}", self.t(LevelShort), profile.summoner_level)),
@@ -3426,7 +3426,7 @@ impl Lab {
             let kpi_cell = |lbl: Label| {
                 column().flex_1().min_w_0().gap(px(4.)).child(
                     div()
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(11. / 16.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(p.muted))
                         .child(self.t(lbl)),
@@ -3490,7 +3490,7 @@ impl Lab {
                         d.child(
                             row().gap(px(3.)).child(dot(p.brand_spark, 5.)).child(
                                 div()
-                                    .text_size(rems(10. / 16.))
+                                    .text_size(rems(11. / 16.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(p.text))
                                     .child(format!("×{}", f.top_dmg_count)),

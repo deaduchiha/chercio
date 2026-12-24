@@ -369,22 +369,91 @@ fn main() {
                                                                                     std::process::exit(2);
                                                                                 }
                                                                                 w.dispatch_keystroke(
-                                                                                    Keystroke::parse("ctrl-1").unwrap(),
+                                                                                    Keystroke::parse("ctrl-4").unwrap(),
                                                                                     cx,
                                                                                 );
-                                                                                if step
+                                                                                if !step
                                                                                     .read(cx)
-                                                                                    .on_player_page()
+                                                                                    .on_mains_page()
                                                                                 {
                                                                                     eprintln!(
-                                                                                        "Switch back to Draft failed"
+                                                                                        "Switch to Champion Pool page failed"
                                                                                     );
                                                                                     std::process::exit(2);
                                                                                 }
-                                                                                println!(
-                                                                                    "GPUI production checks passed (settings, picker, native input, favorites)"
+                                                                                w.dispatch_keystroke(
+                                                                                    Keystroke::parse("/").unwrap(),
+                                                                                    cx,
                                                                                 );
-                                                                                cx.quit()
+                                                                                if !step
+                                                                                    .read(cx)
+                                                                                    .mains_search_focused(w, cx)
+                                                                                {
+                                                                                    eprintln!(
+                                                                                        "Champion Pool search did not focus on /"
+                                                                                    );
+                                                                                    std::process::exit(2);
+                                                                                }
+                                                                                w.on_next_frame(move |w, _| {
+                                                                                    w.on_next_frame(move |w, cx| {
+                                                                                        for key in ["j", "i", "n", "x"] {
+                                                                                            w.dispatch_keystroke(
+                                                                                                Keystroke::parse(key).unwrap(),
+                                                                                                cx,
+                                                                                            );
+                                                                                        }
+                                                                                        if step.read(cx).mains_search_text(cx) != "jinx" {
+                                                                                            eprintln!(
+                                                                                                "Champion Pool search typing failed: {:?}",
+                                                                                                step.read(cx).mains_search_text(cx)
+                                                                                            );
+                                                                                            std::process::exit(2);
+                                                                                        }
+                                                                                        w.dispatch_keystroke(
+                                                                                            Keystroke::parse("enter").unwrap(),
+                                                                                            cx,
+                                                                                        );
+                                                                                        w.on_next_frame(move |w, _| {
+                                                                                            w.on_next_frame(move |w, cx| {
+                                                                                                if step.read(cx).mains_count_for_active_role() != 1 {
+                                                                                                    eprintln!(
+                                                                                                        "Champion Pool Enter did not add top match (search={:?})",
+                                                                                                        step.read(cx).mains_search_text(cx)
+                                                                                                    );
+                                                                                                    std::process::exit(2);
+                                                                                                }
+                                                                                                if !step.read(cx).mains_search_text(cx).is_empty() {
+                                                                                                    eprintln!(
+                                                                                                        "Champion Pool search did not clear after selecting champion"
+                                                                                                    );
+                                                                                                    std::process::exit(2);
+                                                                                                }
+                                                                                                if !step.read(cx).mains_search_focused(w, cx) {
+                                                                                                    eprintln!(
+                                                                                                        "Champion Pool search did not retain focus after selecting champion"
+                                                                                                    );
+                                                                                                    std::process::exit(2);
+                                                                                                }
+                                                                                                w.dispatch_keystroke(
+                                                                                                    Keystroke::parse("ctrl-1").unwrap(),
+                                                                                                    cx,
+                                                                                                );
+                                                                                                if step.read(cx).on_player_page()
+                                                                                                    || step.read(cx).on_mains_page()
+                                                                                                {
+                                                                                                    eprintln!(
+                                                                                                        "Switch back to Draft failed"
+                                                                                                    );
+                                                                                                    std::process::exit(2);
+                                                                                                }
+                                                                                                println!(
+                                                                                                    "GPUI production checks passed (settings, picker, native input, favorites, champion pool)"
+                                                                                                );
+                                                                                                cx.quit()
+                                                                                            })
+                                                                                        });
+                                                                                    })
+                                                                                });
                                                                             },
                                                                         )
                                                                     });

@@ -23,9 +23,9 @@ use crate::{
     updater::{self, CURRENT_VERSION, RELEASES_PAGE_URL, UpdateStatus},
 };
 use draft_core::{
-    BanReason, BuildReason, BuildSlotKind, BuildVariant, CHAMPIONS, CompArchetype, CompMatchupEdge,
-    CompWarning, DRAFT_FILTERS, DamageKind, DraftFilter, DraftReason, DraftRisk, EnemyFocus,
-    GamePhase, LaneEdge, MatchupThreat, ROLES, Role, RunePageReason, SummonerSpell,
+    BLIND_SAFE, BanReason, BuildReason, BuildSlotKind, BuildVariant, CHAMPIONS, CompArchetype,
+    CompMatchupEdge, CompWarning, DRAFT_FILTERS, DamageKind, DraftFilter, DraftReason, DraftRisk,
+    EnemyFocus, GamePhase, LaneEdge, MatchupThreat, ROLES, Role, RunePageReason, SummonerSpell,
     champion_profile, item_info, rune_info, rune_tree_info,
 };
 use gpui::{prelude::*, *};
@@ -86,6 +86,8 @@ pub struct Lab {
     mains_only_role: bool,
     mains_search_input: Entity<TextInput>,
     _mains_search_subscription: Subscription,
+    mains_grid_scroll: UniformListScrollHandle,
+    mains_selected_scroll: ScrollHandle,
     font_slider_bounds: RefCell<Option<Bounds<Pixels>>>,
     dragging_font_slider: bool,
     focus: FocusHandle,
@@ -681,11 +683,13 @@ fn fit_ring(score: u8, size_px: f32, active_color: u32, track_color: u32, text_c
                 .child(format!("{score}")),
         )
 }
+const BASE_REM_PX: f32 = 17.5;
+
 pub fn dimensions(compact: bool) -> Size<Pixels> {
     if compact {
         size(px(460.), px(730.))
     } else {
-        size(px(1140.), px(740.))
+        size(px(1200.), px(760.))
     }
 }
 impl Lab {
@@ -790,16 +794,20 @@ impl Lab {
             &mains_search_input,
             window,
             |this, _, event: &InputEvent, w, cx| match event {
-                InputEvent::Changed => cx.notify(),
+                InputEvent::Changed => {
+                    this.reset_mains_scroll(false);
+                    cx.notify();
+                }
                 InputEvent::Submit => {
                     if let Some(first_id) = this.mains_filtered_champions(cx).first().copied() {
-                        this.toggle_main(this.mains_role, first_id, cx);
+                        this.select_main_from_catalog(first_id, w, cx);
                     }
                 }
                 InputEvent::Escape => {
                     let has_text = !this.mains_search_input.read(cx).text().is_empty();
                     if has_text {
                         this.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
+                        this.reset_mains_scroll(false);
                     } else {
                         w.focus(&this.focus, cx);
                     }
@@ -853,6 +861,8 @@ impl Lab {
             mains_only_role: true,
             mains_search_input,
             _mains_search_subscription: mains_search_subscription,
+            mains_grid_scroll: UniformListScrollHandle::new(),
+            mains_selected_scroll: ScrollHandle::new(),
             font_slider_bounds: RefCell::new(None),
             dragging_font_slider: false,
             icons: RefCell::new(portraits::empty()),
@@ -899,7 +909,9 @@ impl Lab {
             this.start_lcu_polling(cx);
             this.check_for_updates(false, cx);
         }
-        window.set_rem_size(px(16.0 * (f32::from(this.settings.font_scale_pct) / 100.0)));
+        window.set_rem_size(px(
+            BASE_REM_PX * (f32::from(this.settings.font_scale_pct) / 100.0)
+        ));
         this
     }
     #[cfg(feature = "preview")]
@@ -1099,9 +1111,36 @@ impl Lab {
         }
         ids
     }
-    fn toggle_main(&mut self, role: Role, champ_id: usize, cx: &mut Context<Self>) {
+    pub fn on_mains_page(&self) -> bool {
+        self.page_tab == AppPage::Mains
+    }
+    pub fn mains_search_text(&self, cx: &App) -> String {
+        self.mains_search_input.read(cx).text().to_owned()
+    }
+    pub fn mains_search_focused(&self, window: &Window, cx: &App) -> bool {
+        self.mains_search_input
+            .read(cx)
+            .focus_handle()
+            .is_focused(window)
+    }
+    pub fn mains_count_for_active_role(&self) -> usize {
+        self.board.role_mains(self.mains_role).len()
+    }
+    fn reset_mains_scroll(&self, reset_selected: bool) {
+        self.mains_grid_scroll
+            .scroll_to_item(0, ScrollStrategy::Top);
+        if reset_selected {
+            self.mains_selected_scroll.set_offset(point(px(0.), px(0.)));
+        }
+    }
+    fn set_mains_role(&mut self, role: Role, cx: &mut Context<Self>) {
+        self.mains_role = role;
+        self.reset_mains_scroll(true);
+        cx.notify();
+    }
+    fn toggle_main(&mut self, role: Role, champ_id: usize, cx: &mut Context<Self>) -> bool {
         if champ_id >= CHAMPIONS.len() {
-            return;
+            return false;
         }
         let key = CHAMPIONS[champ_id].key;
         let list = &mut self.settings.mains_by_role[role as usize];
@@ -1110,7 +1149,7 @@ impl Lab {
         } else if list.len() < MAX_MAINS_PER_ROLE {
             list.push(key);
         } else {
-            return;
+            return false;
         }
         self.board
             .set_mains_by_role_keys(&self.settings.mains_by_role);
@@ -1118,6 +1157,22 @@ impl Lab {
             cache::save_settings(&self.settings);
         }
         cx.notify();
+        true
+    }
+    fn select_main_from_catalog(
+        &mut self,
+        champ_id: usize,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let had_query = !self.mains_search_input.read(cx).text().trim().is_empty();
+        if self.toggle_main(self.mains_role, champ_id, cx) && had_query {
+            self.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
+            self.reset_mains_scroll(false);
+            let fh = self.mains_search_input.read(cx).focus_handle().clone();
+            w.focus(&fh, cx);
+            cx.notify();
+        }
     }
     fn clear_mains_for_role(&mut self, role: Role, cx: &mut Context<Self>) {
         self.settings.mains_by_role[role as usize].clear();
@@ -1126,10 +1181,12 @@ impl Lab {
         if self.persist {
             cache::save_settings(&self.settings);
         }
+        self.reset_mains_scroll(true);
         cx.notify();
     }
     fn open_mains_for_role(&mut self, role: Role, w: &mut Window, cx: &mut Context<Self>) {
         self.mains_role = role;
+        self.reset_mains_scroll(true);
         self.switch_page(AppPage::Mains, w, cx);
     }
     pub fn player_initialized(&self) -> bool {
@@ -1172,7 +1229,7 @@ impl Lab {
     }
     fn apply_rem_size(&self, w: &mut Window) {
         let pct = cache::clamp_font_scale_pct(self.settings.font_scale_pct);
-        w.set_rem_size(px(16.0 * (f32::from(pct) / 100.0)));
+        w.set_rem_size(px(BASE_REM_PX * (f32::from(pct) / 100.0)));
     }
     fn set_font_scale_pct(&mut self, pct: u8, w: &mut Window, cx: &mut Context<Self>) {
         let next = cache::clamp_font_scale_pct(pct);
@@ -1946,7 +2003,7 @@ impl Lab {
             })
             .child(
                 div()
-                    .text_size(rems(10.5 / 16.))
+                    .text_size(rems(11.5 / 16.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(fg))
                     .child(label),
@@ -1988,7 +2045,7 @@ impl Lab {
             })
             .child(
                 div()
-                    .text_size(rems(10. / 16.))
+                    .text_size(rems(11. / 16.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(fg))
                     .child(label),
@@ -2057,7 +2114,7 @@ impl Lab {
             .border_color(rgb(p.border))
             .child(
                 div()
-                    .text_size(rems(10. / 16.))
+                    .text_size(rems(11. / 16.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(p.muted))
                     .child(self.t(BansTitle)),
@@ -2108,7 +2165,7 @@ impl Lab {
                             .bg(rgb(soft))
                             .border_1()
                             .border_color(rgb(border_tint))
-                            .text_size(rems(10. / 16.))
+                            .text_size(rems(11. / 16.))
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(color))
                             .child(badge_text),
@@ -2122,7 +2179,7 @@ impl Lab {
                     )
                     .child(
                         div()
-                            .text_size(rems(10. / 16.))
+                            .text_size(rems(11. / 16.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(color))
                             .child(self.t(if is_blue { SideBlueShort } else { SideRedShort })),
@@ -2216,7 +2273,7 @@ impl Lab {
                         .px(px(4.))
                         .py(px(1.))
                         .rounded_sm()
-                        .text_size(rems(9.5 / 16.))
+                        .text_size(rems(10.5 / 16.))
                         .font_weight(FontWeight::MEDIUM)
                         .bg(rgb(if is_ap { p.blue_soft } else { p.accent_soft }))
                         .text_color(rgb(if is_ap { p.blue } else { p.muted }))
@@ -2243,7 +2300,7 @@ impl Lab {
                                         d.child(
                                             div()
                                                 .text_color(rgb(p.muted))
-                                                .text_size(rems(10.5 / 16.))
+                                                .text_size(rems(11.5 / 16.))
                                                 .child(self.role(role)),
                                         )
                                     },
@@ -2260,7 +2317,7 @@ impl Lab {
                                                     .py(px(1.))
                                                     .rounded_sm()
                                                     .bg(rgb(p.accent_soft))
-                                                    .text_size(rems(9.5 / 16.))
+                                                    .text_size(rems(10.5 / 16.))
                                                     .font_weight(FontWeight::MEDIUM)
                                                     .text_color(rgb(p.accent))
                                                     .child(self.t(HoveringBadge)),
@@ -2273,7 +2330,7 @@ impl Lab {
                                                     .py(px(1.))
                                                     .rounded_sm()
                                                     .bg(rgb(p.accent_fill))
-                                                    .text_size(rems(9.5 / 16.))
+                                                    .text_size(rems(10.5 / 16.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(rgb(p.accent_text))
                                                     .child(self.t(YouSlotBadge)),
@@ -2292,7 +2349,7 @@ impl Lab {
                                                         "{} {slot_name}",
                                                         self.t(ClearSlot)
                                                     ))
-                                                    .size(px(16.))
+                                                    .size(px(20.))
                                                     .justify_center()
                                                     .rounded_sm()
                                                     .text_xs()
@@ -2397,14 +2454,14 @@ impl Lab {
                                 .bg(rgb(soft))
                                 .border_1()
                                 .border_color(rgb(border_tint))
-                                .text_size(rems(10. / 16.))
+                                .text_size(rems(11. / 16.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(rgb(color))
                                 .child(self.archetype_label(prof.archetype)),
                         )
                         .child(
                             div()
-                                .text_size(rems(10. / 16.))
+                                .text_size(rems(11. / 16.))
                                 .text_color(rgb(p.muted))
                                 .child(if prof.picked == 0 {
                                     "—".to_owned()
@@ -2438,7 +2495,7 @@ impl Lab {
                             .bg(rgb(if is_my_team { p.red_soft } else { p.elevated }))
                             .border_1()
                             .border_color(rgb(if is_my_team { p.red_border } else { p.border }))
-                            .text_size(rems(10. / 16.))
+                            .text_size(rems(11. / 16.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(if is_my_team { p.red } else { p.muted }))
                             .child(dot(if is_my_team { p.red } else { p.muted }, 4.))
@@ -2717,7 +2774,7 @@ impl Lab {
             } else {
                 p.border
             }))
-            .text_size(rems(10.5 / 16.))
+            .text_size(rems(11.5 / 16.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgb(if self.comp_expanded {
                 p.accent
@@ -2765,7 +2822,7 @@ impl Lab {
                     .bg(rgb(edge_bg))
                     .border_1()
                     .border_color(rgb(edge_border))
-                    .text_size(rems(10.5 / 16.))
+                    .text_size(rems(11.5 / 16.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(edge_fg))
                     .child(self.t(edge_lbl)),
@@ -2794,7 +2851,7 @@ impl Lab {
                         .bg(rgb(p.bg))
                         .border_1()
                         .border_color(rgb(p.border))
-                        .text_size(rems(10.5 / 16.))
+                        .text_size(rems(11.5 / 16.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(div().text_color(rgb(p.muted)).child(lbl))
                         .child(
@@ -2809,7 +2866,7 @@ impl Lab {
                 head = head.child(
                     div()
                         .ml(px(2.))
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(11. / 16.))
                         .text_color(rgb(p.muted))
                         .child(self.t(WatchOpenPicks)),
                 );
@@ -2932,8 +2989,8 @@ impl Lab {
                 .when(!tab_enabled, |d| d.tab_stop(false))
                 .role(gpui::Role::Button)
                 .aria_selected(active)
-                .h(px(26.))
-                .px(px(8.))
+                .h(px(30.))
+                .px(px(10.))
                 .gap(px(5.))
                 .rounded_md()
                 .border_1()
@@ -2997,9 +3054,9 @@ impl Lab {
                 self.button(("role", role as usize), Action::Select(role), cx)
                     .aria_label(self.role(role))
                     .aria_selected(active)
-                    .h(px(26.))
-                    .px(px(if compact { 7. } else { 9. }))
-                    .gap(px(4.))
+                    .h(px(30.))
+                    .px(px(if compact { 8. } else { 11. }))
+                    .gap(px(5.))
                     .rounded_md()
                     .text_xs()
                     .font_weight(if active {
@@ -3010,7 +3067,7 @@ impl Lab {
                     .bg(rgb(if active { p.accent_fill } else { p.bg }))
                     .border_color(rgb(if active { p.accent_fill } else { p.bg }))
                     .text_color(rgb(fg))
-                    .child(lane_icon(role, 11., fg))
+                    .child(lane_icon(role, 12., fg))
                     .when(!compact, |d| d.child(self.role(role))),
             );
         }
@@ -3028,8 +3085,8 @@ impl Lab {
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
             .aria_selected(bans_active)
-            .h(px(28.))
-            .px(px(8.))
+            .h(px(32.))
+            .px(px(10.))
             .rounded_md()
             .bg(rgb(if bans_active {
                 p.accent_soft
@@ -3067,8 +3124,8 @@ impl Lab {
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
             .aria_label(self.t(CopyDraft))
-            .h(px(28.))
-            .px(px(8.))
+            .h(px(32.))
+            .px(px(10.))
             .rounded_md()
             .bg(rgb(if self.copied_draft {
                 p.accent_soft
@@ -3124,7 +3181,7 @@ impl Lab {
                 })
                 .into()
             })
-            .size(px(28.))
+            .size(px(32.))
             .justify_center()
             .rounded_md()
             .bg(rgb(if guide_open { p.accent_soft } else { p.surface }))
@@ -3173,9 +3230,9 @@ impl Lab {
                 .when(tab_enabled && !importing, |d| d.tab_index(0))
                 .when(!tab_enabled || importing, |d| d.tab_stop(false))
                 .role(gpui::Role::Button)
-                .gap(px(4.))
-                .h(px(28.))
-                .px(px(10.))
+                .gap(px(5.))
+                .h(px(32.))
+                .px(px(12.))
                 .rounded_md()
                 .bg(rgb(p.accent_fill))
                 .text_xs()
@@ -3208,8 +3265,8 @@ impl Lab {
             .when(self.board.can_undo(), |d| {
                 d.child(
                     self.button("undo", Action::Undo, cx)
-                        .h(px(28.))
-                        .px(px(8.))
+                        .h(px(32.))
+                        .px(px(10.))
                         .bg(rgb(p.surface))
                         .border_color(rgb(p.surface))
                         .text_xs()
@@ -3220,8 +3277,8 @@ impl Lab {
             })
             .child(
                 self.button("clear", Action::Clear, cx)
-                    .h(px(28.))
-                    .px(px(8.))
+                    .h(px(32.))
+                    .px(px(10.))
                     .bg(rgb(p.surface))
                     .border_color(rgb(p.surface))
                     .text_xs()
@@ -3230,8 +3287,8 @@ impl Lab {
             )
             .child(
                 self.button("reset", Action::Reset, cx)
-                    .h(px(28.))
-                    .px(px(8.))
+                    .h(px(32.))
+                    .px(px(10.))
                     .bg(rgb(p.surface))
                     .border_color(rgb(p.surface))
                     .text_xs()
@@ -3285,7 +3342,7 @@ impl Lab {
                         .bg(rgb(p.accent_soft))
                         .border_1()
                         .border_color(rgb(p.accent_border))
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(11. / 16.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(p.accent))
                         .child(num),
@@ -3369,7 +3426,7 @@ impl Lab {
                         .child(kbd("B", p))
                         .child(
                             div()
-                                .text_size(rems(10. / 16.))
+                                .text_size(rems(11. / 16.))
                                 .text_color(rgb(p.muted))
                                 .child("shortcuts"),
                         ),
@@ -3848,7 +3905,7 @@ impl Lab {
         let tab_enabled = !self.board.settings;
 
         let search_box = row()
-            .h(px(34.))
+            .h(px(38.))
             .w_full()
             .px(px(10.))
             .gap(px(7.))
@@ -3865,7 +3922,7 @@ impl Lab {
                         .tab_stop(false)
                         .role(gpui::Role::Button)
                         .aria_label(self.t(ClearSearch))
-                        .size(px(18.))
+                        .size(px(22.))
                         .justify_center()
                         .rounded_sm()
                         .text_xs()
@@ -3898,7 +3955,7 @@ impl Lab {
                 .role(gpui::Role::Button)
                 .aria_selected(all_active)
                 .aria_label(self.t(BuildRoleAll))
-                .h(px(24.))
+                .h(px(30.))
                 .justify_center()
                 .rounded_md()
                 .text_xs()
@@ -3935,7 +3992,7 @@ impl Lab {
                     .role(gpui::Role::Button)
                     .aria_selected(active)
                     .aria_label(role_lbl)
-                    .h(px(24.))
+                    .h(px(30.))
                     .justify_center()
                     .rounded_md()
                     .bg(rgb(if active { p.accent_fill } else { p.bg }))
@@ -3957,7 +4014,7 @@ impl Lab {
                     }))
                     .child(lane_icon(
                         role,
-                        11.,
+                        13.,
                         if active { p.accent_text } else { p.muted },
                     )),
             );
@@ -4039,7 +4096,7 @@ impl Lab {
         }
 
         let mut sidebar = column()
-            .w(px(292.))
+            .w(px(306.))
             .flex_none()
             .h_full()
             .min_h_0()
@@ -4190,7 +4247,7 @@ impl Lab {
                         let title_color = if active { p.accent_text } else { p.text };
                         let sub_color = if active { p.accent_text } else { p.muted };
                         items.push(
-                            div().h(px(46.)).w_full().pb(px(4.)).child(
+                            div().h(px(54.)).w_full().pb(px(4.)).child(
                                 row()
                                     .id(("bchamp-row", id))
                                     .tooltip(this.champ_tooltip_builder(
@@ -4226,7 +4283,7 @@ impl Lab {
                                             .flex_none()
                                             .rounded_md()
                                             .overflow_hidden()
-                                            .child(this.portrait(id, 30., cx)),
+                                            .child(this.portrait(id, 32., cx)),
                                     )
                                     .child(
                                         column()
@@ -4268,7 +4325,7 @@ impl Lab {
                                                 } else {
                                                     p.red_soft
                                                 }))
-                                                .text_size(rems(10. / 16.))
+                                                .text_size(rems(11. / 16.))
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(rgb(if is_blue {
                                                     p.blue
@@ -4362,8 +4419,8 @@ impl Lab {
                             .id("build-edit-draft")
                             .tab_stop(false)
                             .role(gpui::Role::Button)
-                            .h(px(24.))
-                            .px(px(8.))
+                            .h(px(30.))
+                            .px(px(10.))
                             .rounded_md()
                             .bg(rgb(p.surface))
                             .border_1()
@@ -4393,9 +4450,9 @@ impl Lab {
             let active = role == build.role;
             role_bar = role_bar.child(
                 self.button(("brole", role as usize), Action::SetBuildRole(role), cx)
-                    .h(px(24.))
-                    .px(px(5.))
-                    .gap(px(3.))
+                    .h(px(30.))
+                    .px(px(9.))
+                    .gap(px(4.))
                     .rounded_sm()
                     .text_xs()
                     .border_color(rgb(if active { p.accent_border } else { p.surface }))
@@ -4412,7 +4469,7 @@ impl Lab {
                     .when(active, |d| d.font_weight(FontWeight::MEDIUM))
                     .child(lane_icon(
                         role,
-                        10.,
+                        12.,
                         if active { p.accent } else { p.muted },
                     ))
                     .when(!compact, |d| d.child(self.role(role))),
@@ -4427,8 +4484,8 @@ impl Lab {
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
             .cursor_pointer()
-            .h(px(24.))
-            .px(px(7.))
+            .h(px(30.))
+            .px(px(10.))
             .rounded_md()
             .bg(rgb(if self.copied_build {
                 p.accent_soft
@@ -4472,8 +4529,8 @@ impl Lab {
                          cx: &mut Context<Self>| {
                 self.button(id, Action::SetBuildVariant(target), cx)
                     .aria_selected(active)
-                    .h(px(24.))
-                    .px(px(7.))
+                    .h(px(30.))
+                    .px(px(10.))
                     .rounded_sm()
                     .text_xs()
                     .border_color(rgb(if active { p.accent_border } else { p.surface }))
@@ -4839,7 +4896,7 @@ impl Lab {
                             .py(px(2.))
                             .rounded_sm()
                             .bg(rgb(p.bg))
-                            .text_size(rems(10. / 16.))
+                            .text_size(rems(11. / 16.))
                             .text_color(rgb(p.text))
                             .when(spark, |r| r.child(dot(p.brand_spark, 4.)))
                             .child(txt),
@@ -4910,7 +4967,7 @@ impl Lab {
                     .py(px(1.))
                     .rounded_sm()
                     .bg(rgb(p.accent_soft))
-                    .text_size(rems(10. / 16.))
+                    .text_size(rems(11. / 16.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(p.text))
                     .when(spark, |d| d.child(dot(p.brand_spark, 4.)))
@@ -4923,7 +4980,7 @@ impl Lab {
                         .py(px(1.))
                         .rounded_sm()
                         .bg(rgb(p.elevated))
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(11. / 16.))
                         .text_color(rgb(p.muted))
                         .child("Outranged"),
                 );
@@ -4935,7 +4992,7 @@ impl Lab {
                         .py(px(1.))
                         .rounded_sm()
                         .bg(rgb(p.elevated))
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(11. / 16.))
                         .text_color(rgb(p.muted))
                         .child("Respect early"),
                 );
@@ -5007,7 +5064,7 @@ impl Lab {
             if idx > 0 {
                 path_strip = path_strip.child(
                     div()
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(11. / 16.))
                         .text_color(rgb(p.muted))
                         .child("→"),
                 );
@@ -5041,7 +5098,7 @@ impl Lab {
                         .gap(px(1.))
                         .child(
                             div()
-                                .text_size(rems(10. / 16.))
+                                .text_size(rems(11. / 16.))
                                 .text_color(rgb(p.muted))
                                 .child("Total cost"),
                         )
@@ -5098,7 +5155,7 @@ impl Lab {
                                                     .py(px(1.))
                                                     .rounded_sm()
                                                     .bg(rgb(p.accent_soft))
-                                                    .text_size(rems(10. / 16.))
+                                                    .text_size(rems(11. / 16.))
                                                     .font_weight(FontWeight::MEDIUM)
                                                     .text_color(rgb(p.muted))
                                                     .child(tag),
@@ -5126,7 +5183,7 @@ impl Lab {
                                                     .py(px(1.))
                                                     .rounded_full()
                                                     .bg(rgb(p.accent_soft))
-                                                    .text_size(rems(10. / 16.))
+                                                    .text_size(rems(11. / 16.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(rgb(p.text))
                                                     .child(format!("{sc}")),
@@ -5159,7 +5216,7 @@ impl Lab {
                                                 .py(px(1.))
                                                 .rounded_sm()
                                                 .bg(rgb(p.accent_soft))
-                                                .text_size(rems(10. / 16.))
+                                                .text_size(rems(11. / 16.))
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(rgb(p.muted))
                                                 .child(self.build_kind_badge(kind)),
@@ -5263,7 +5320,7 @@ impl Lab {
                 .py(px(2.))
                 .rounded_sm()
                 .bg(rgb(p.accent_soft))
-                .text_size(rems(10. / 16.))
+                .text_size(rems(11. / 16.))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(rgb(p.text))
                 .child(txt)
@@ -5274,7 +5331,7 @@ impl Lab {
                 .gap(px(2.))
                 .child(
                     div()
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(11. / 16.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(p.muted))
                         .child(self.t(RuneShardsTitle)),
@@ -5319,7 +5376,7 @@ impl Lab {
                                             .py(px(1.))
                                             .rounded_sm()
                                             .bg(rgb(p.accent_soft))
-                                            .text_size(rems(10. / 16.))
+                                            .text_size(rems(11. / 16.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(rgb(p.text))
                                             .child(dot(p.brand_spark, 4.))
@@ -5585,13 +5642,13 @@ impl Lab {
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
             .aria_label(self.t(DraftMainsEditBtn))
-            .px(px(7.))
-            .py(px(2.))
+            .px(px(10.))
+            .py(px(4.))
             .rounded_md()
             .bg(rgb(p.bg))
             .border_1()
             .border_color(rgb(p.border))
-            .text_size(rems(10. / 16.))
+            .text_size(rems(11. / 16.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgb(p.muted))
             .cursor_pointer()
@@ -5706,7 +5763,7 @@ impl Lab {
                                 }
                             }))
                     })
-                    .child(self.portrait(id, 30., cx))
+                    .child(self.portrait(id, 32., cx))
                     .child(
                         column()
                             .flex_1()
@@ -5740,7 +5797,7 @@ impl Lab {
                                                     .bg(rgb(v_bg))
                                                     .border_1()
                                                     .border_color(rgb(v_border))
-                                                    .text_size(rems(9.5 / 16.))
+                                                    .text_size(rems(10.5 / 16.))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(rgb(v_fg))
                                                     .child(self.t(v_lbl)),
@@ -5748,7 +5805,7 @@ impl Lab {
                                             .when_some(score, |srow, sc| {
                                                 srow.child(
                                                     div()
-                                                        .text_size(rems(10.5 / 16.))
+                                                        .text_size(rems(11.5 / 16.))
                                                         .font_weight(FontWeight::BOLD)
                                                         .text_color(rgb(p.text))
                                                         .child(format!("{sc}")),
@@ -5770,7 +5827,7 @@ impl Lab {
                                                 .py(px(1.))
                                                 .rounded_sm()
                                                 .bg(rgb(p.accent_fill))
-                                                .text_size(rems(9. / 16.))
+                                                .text_size(rems(10.5 / 16.))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(rgb(p.accent_text))
                                                 .child(self.t(VerdictLocked)),
@@ -5794,13 +5851,13 @@ impl Lab {
                             .id(("draft-main-build", id))
                             .tab_stop(false)
                             .flex_none()
-                            .px(px(5.))
-                            .py(px(3.))
+                            .px(px(8.))
+                            .py(px(4.))
                             .rounded_sm()
                             .bg(rgb(p.surface))
                             .border_1()
                             .border_color(rgb(p.border))
-                            .text_size(rems(9.5 / 16.))
+                            .text_size(rems(10.5 / 16.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(p.muted))
                             .cursor_pointer()
@@ -5845,7 +5902,7 @@ impl Lab {
                             )
                             .child(
                                 div()
-                                    .text_size(rems(10. / 16.))
+                                    .text_size(rems(11. / 16.))
                                     .text_color(rgb(p.muted))
                                     .child(format!("{available_cnt} open")),
                             ),
@@ -5860,6 +5917,8 @@ impl Lab {
         let active_role = self.mains_role;
         let role_lbl = self.role(active_role);
         let selected = self.board.role_mains(active_role);
+        let selected_len = selected.len();
+        let at_cap = selected_len >= MAX_MAINS_PER_ROLE;
         let total_mains: usize = self.board.mains_by_role.iter().map(Vec::len).sum();
         let placeholder = self.t(MainsSearchPlaceholder);
         let title = self.t(MainsPageTitle);
@@ -5873,99 +5932,138 @@ impl Lab {
             .focus_handle()
             .is_focused(w);
         let filtered = self.mains_filtered_champions(cx);
+        let filtered_len = filtered.len();
+        let pool_title = format!("{role_lbl} {}", self.t(MainsSelectedTitle));
 
-        let header = row()
-            .justify_between()
-            .flex_wrap()
-            .gap_2()
-            .child(
-                column()
-                    .gap(px(2.))
-                    .child(
-                        row()
-                            .gap_2()
-                            .items_center()
-                            .child(
-                                div()
-                                    .text_lg()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(p.text))
-                                    .child(self.t(MainsPageTitle)),
-                            )
-                            .child(
-                                div()
-                                    .px(px(7.))
-                                    .py(px(2.))
-                                    .rounded_full()
-                                    .bg(rgb(p.accent_soft))
-                                    .text_xs()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(rgb(p.text))
-                                    .child(format!("{total_mains} total")),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(p.muted))
-                            .child(self.t(MainsPageSubtitle)),
-                    ),
-            )
-            .child(
-                row()
-                    .id("mains-back-draft")
-                    .when(tab_enabled, |d| d.tab_index(0))
-                    .when(!tab_enabled, |d| d.tab_stop(false))
-                    .role(gpui::Role::Button)
-                    .h_8()
-                    .px_3()
-                    .rounded_lg()
-                    .bg(rgb(p.accent_fill))
-                    .text_xs()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.accent_text))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(rgb(p.accent_hover)))
-                    .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
-                    .on_click(cx.listener(|this, _, w, cx| {
-                        this.select_top_tab(0, w, cx);
-                    }))
-                    .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
-                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                            this.select_top_tab(0, w, cx);
-                            cx.stop_propagation();
-                        }
-                    }))
-                    .child(format!("{} →", self.t(NavDraft))),
-            );
+        // Pool coverage stats derived from tactical profiles.
+        let mut ad_cnt = 0usize;
+        let mut ap_cnt = 0usize;
+        let mut hyb_cnt = 0usize;
+        let mut blind_cnt = 0usize;
+        for &id in selected {
+            let prof = champion_profile(id);
+            match prof.damage_kind() {
+                DamageKind::Physical => ad_cnt += 1,
+                DamageKind::Magic => ap_cnt += 1,
+                DamageKind::Hybrid => hyb_cnt += 1,
+            }
+            if prof.tags.has(BLIND_SAFE) {
+                blind_cnt += 1;
+            }
+        }
+        let dmg_skewed = selected_len >= 3 && (ap_cnt + hyb_cnt == 0 || ad_cnt + hyb_cnt == 0);
 
+        let build_coverage_pills = || {
+            let mut pills = row().flex_wrap().gap(px(4.)).items_center();
+            let dmg_border = if dmg_skewed {
+                p.accent_border
+            } else {
+                p.border
+            };
+            if ad_cnt > 0 {
+                pills = pills.child(
+                    row()
+                        .px(px(6.))
+                        .py(px(2.))
+                        .gap(px(4.))
+                        .rounded_full()
+                        .bg(rgb(p.bg))
+                        .border_1()
+                        .border_color(rgb(dmg_border))
+                        .text_size(rems(11. / 16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(p.text))
+                        .when(dmg_skewed, |d| d.child(dot(p.brand_spark, 5.)))
+                        .child(format!("{} {ad_cnt}", self.t(AdShort))),
+                );
+            }
+            if ap_cnt > 0 {
+                pills = pills.child(
+                    row()
+                        .px(px(6.))
+                        .py(px(2.))
+                        .gap(px(4.))
+                        .rounded_full()
+                        .bg(rgb(p.bg))
+                        .border_1()
+                        .border_color(rgb(dmg_border))
+                        .text_size(rems(11. / 16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(p.text))
+                        .when(dmg_skewed, |d| d.child(dot(p.brand_spark, 5.)))
+                        .child(format!("{} {ap_cnt}", self.t(ApShort))),
+                );
+            }
+            if hyb_cnt > 0 {
+                pills = pills.child(
+                    div()
+                        .px(px(6.))
+                        .py(px(2.))
+                        .rounded_full()
+                        .bg(rgb(p.bg))
+                        .border_1()
+                        .border_color(rgb(p.border))
+                        .text_size(rems(11. / 16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(p.text))
+                        .child(format!("{} {hyb_cnt}", self.t(HybridShort))),
+                );
+            }
+            if blind_cnt > 0 {
+                pills = pills.child(
+                    div()
+                        .px(px(6.))
+                        .py(px(2.))
+                        .rounded_full()
+                        .bg(rgb(p.accent_soft))
+                        .border_1()
+                        .border_color(rgb(p.accent_border))
+                        .text_size(rems(11. / 16.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.creator_mark))
+                        .child(format!("{blind_cnt} {}", self.t(MainsBlindSafe))),
+                );
+            }
+            pills
+        };
+
+        // 5-lane segmented tabs with roving keyboard arrows.
         let mut role_tabs = row()
-            .w_full()
+            .flex_none()
             .p(px(3.))
-            .gap(px(3.))
+            .gap(px(2.))
             .rounded_xl()
             .bg(rgb(p.surface))
             .border_1()
-            .border_color(rgb(p.border));
-        for role in ROLES {
+            .border_color(rgb(p.border))
+            .when(compact, |d| d.w_full());
+        for (ri, &role) in ROLES.iter().enumerate() {
             let active = role == active_role;
             let count = self.board.role_mains(role).len();
             let fg = if active { p.accent_text } else { p.muted };
+            let rlbl = self.role(role);
+            let prev_role = ROLES[(ri + 4) % 5];
+            let next_role = ROLES[(ri + 1) % 5];
             role_tabs = role_tabs.child(
                 row()
                     .id(("mains-role", role as usize))
-                    .flex_1()
-                    .min_w_0()
+                    .when(compact, |d| d.flex_1().min_w_0())
                     .when(tab_enabled, |d| d.tab_index(0))
                     .when(!tab_enabled, |d| d.tab_stop(false))
                     .role(gpui::Role::Button)
                     .aria_selected(active)
-                    .h(px(32.))
-                    .px(px(8.))
+                    .aria_label(format!(
+                        "{rlbl} {} ({count} of {MAX_MAINS_PER_ROLE})",
+                        self.t(MainsSelectedTitle)
+                    ))
+                    .h(px(34.))
+                    .px(px(if compact { 7. } else { 12. }))
                     .gap(px(5.))
                     .justify_center()
                     .rounded_lg()
                     .bg(rgb(if active { p.accent_fill } else { p.surface }))
+                    .border_1()
+                    .border_color(rgb(if active { p.accent_fill } else { p.surface }))
                     .text_xs()
                     .font_weight(if active {
                         FontWeight::SEMIBOLD
@@ -5981,19 +6079,29 @@ impl Lab {
                             s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
                         }
                     })
+                    .focus_visible(move |s| s.border_color(rgb(p.accent)))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.mains_role = role;
-                        cx.notify();
+                        this.set_mains_role(role, cx);
                     }))
                     .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
-                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                            this.mains_role = role;
-                            cx.notify();
-                            cx.stop_propagation();
+                        match e.keystroke.key.as_str() {
+                            "enter" | "space" => {
+                                this.set_mains_role(role, cx);
+                                cx.stop_propagation();
+                            }
+                            "left" | "arrowleft" => {
+                                this.set_mains_role(prev_role, cx);
+                                cx.stop_propagation();
+                            }
+                            "right" | "arrowright" => {
+                                this.set_mains_role(next_role, cx);
+                                cx.stop_propagation();
+                            }
+                            _ => (),
                         }
                     }))
-                    .child(lane_icon(role, 12., fg))
-                    .when(!compact, |d| d.child(self.role(role)))
+                    .child(lane_icon(role, 13., fg))
+                    .when(!compact, |d| d.child(rlbl))
                     .when(count > 0, |d| {
                         d.child(
                             div()
@@ -6001,7 +6109,7 @@ impl Lab {
                                 .py(px(1.))
                                 .rounded_full()
                                 .bg(rgb(if active { p.accent_text } else { p.accent_soft }))
-                                .text_size(rems(9.5 / 16.))
+                                .text_size(rems(10.5 / 16.))
                                 .font_weight(FontWeight::BOLD)
                                 .text_color(rgb(if active { p.accent_fill } else { p.text }))
                                 .child(format!("{count}")),
@@ -6010,340 +6118,1189 @@ impl Lab {
             );
         }
 
-        let mut tray = column()
-            .p_3()
+        let title_block = column()
+            .gap(px(1.))
+            .min_w_0()
+            .child(
+                row()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(p.text))
+                            .child(self.t(MainsPageTitle)),
+                    )
+                    .child(
+                        div()
+                            .px(px(7.))
+                            .py(px(2.))
+                            .rounded_full()
+                            .bg(rgb(p.accent_soft))
+                            .text_xs()
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.text))
+                            .child(format!("{total_mains} {}", self.t(MainsPoolTotal))),
+                    ),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(p.muted))
+                    .text_ellipsis()
+                    .child(self.t(MainsPageSubtitle)),
+            );
+
+        let cta_btn = row()
+            .id("mains-back-draft")
+            .flex_none()
+            .when(tab_enabled, |d| d.tab_index(0))
+            .when(!tab_enabled, |d| d.tab_stop(false))
+            .role(gpui::Role::Button)
+            .aria_label(format!("Open {} for {role_lbl}", self.t(NavDraft)))
+            .h(px(36.))
+            .px_4()
+            .rounded_lg()
+            .bg(rgb(p.accent_fill))
+            .border_1()
+            .border_color(rgb(p.accent_fill))
+            .text_xs()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(p.accent_text))
+            .cursor_pointer()
+            .hover(move |s| s.bg(rgb(p.accent_hover)))
+            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .on_click(cx.listener(|this, _, w, cx| {
+                this.board.apply(Action::Select(this.mains_role));
+                this.select_top_tab(0, w, cx);
+            }))
+            .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
+                if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                    this.board.apply(Action::Select(this.mains_role));
+                    this.select_top_tab(0, w, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(format!("{} →", self.t(NavDraft)));
+
+        let header = if compact {
+            column()
+                .flex_none()
+                .w_full()
+                .gap(px(8.))
+                .child(
+                    row()
+                        .w_full()
+                        .justify_between()
+                        .items_center()
+                        .gap_2()
+                        .child(title_block)
+                        .child(cta_btn),
+                )
+                .child(role_tabs)
+        } else {
+            column().flex_none().w_full().child(
+                row()
+                    .w_full()
+                    .justify_between()
+                    .items_center()
+                    .gap_3()
+                    .child(title_block)
+                    .child(role_tabs)
+                    .child(cta_btn),
+            )
+        };
+
+        let clear_btn = |id: &'static str, cx: &mut Context<Self>| {
+            row()
+                .id(id)
+                .when(tab_enabled, |b| b.tab_index(0))
+                .when(!tab_enabled, |b| b.tab_stop(false))
+                .role(gpui::Role::Button)
+                .aria_label(format!("Clear all {role_lbl} champions"))
+                .px(px(10.))
+                .py(px(4.))
+                .rounded_md()
+                .bg(rgb(p.bg))
+                .border_1()
+                .border_color(rgb(p.border))
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(p.muted))
+                .cursor_pointer()
+                .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.clear_mains_for_role(active_role, cx);
+                }))
+                .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        this.clear_mains_for_role(active_role, cx);
+                        cx.stop_propagation();
+                    }
+                }))
+                .child(self.t(MainsClearLane))
+        };
+
+        let capacity_bar = div()
+            .w_full()
+            .h(px(3.))
+            .rounded_full()
+            .bg(rgb(p.bg))
+            .overflow_hidden()
+            .when(selected_len > 0, |d| {
+                d.child(
+                    div()
+                        .h_full()
+                        .w(relative(selected_len as f32 / MAX_MAINS_PER_ROLE as f32))
+                        .rounded_full()
+                        .bg(rgb(if at_cap { p.brand_spark } else { p.accent_fill })),
+                )
+            });
+
+        // Shared search + scope toolbar.
+        let search_box = row()
+            .when(!compact, |d| d.flex_1().min_w_0())
+            .when(compact, |d| d.flex_none().w_full())
+            .h(px(40.))
+            .px(px(10.))
+            .gap(px(7.))
+            .rounded_lg()
+            .bg(rgb(p.bg))
+            .border_1()
+            .border_color(rgb(if search_focused { p.accent } else { p.border }))
+            .child(search_icon(p.muted))
+            .child(self.mains_search_input.clone())
+            .when(!query_empty, |d| {
+                d.child(
+                    row()
+                        .id("mains-search-clear")
+                        .when(tab_enabled, |b| b.tab_index(0))
+                        .when(!tab_enabled, |b| b.tab_stop(false))
+                        .role(gpui::Role::Button)
+                        .aria_label(self.t(ClearSearch))
+                        .size(px(24.))
+                        .justify_center()
+                        .rounded_sm()
+                        .border_1()
+                        .border_color(rgb(p.bg))
+                        .text_xs()
+                        .text_color(rgb(p.muted))
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                        .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
+                            this.reset_mains_scroll(false);
+                            let fh = this.mains_search_input.read(cx).focus_handle().clone();
+                            w.focus(&fh, cx);
+                            cx.notify();
+                        }))
+                        .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
+                            if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                this.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
+                                this.reset_mains_scroll(false);
+                                let fh = this.mains_search_input.read(cx).focus_handle().clone();
+                                w.focus(&fh, cx);
+                                cx.notify();
+                                cx.stop_propagation();
+                            }
+                        }))
+                        .child("×"),
+                )
+            })
+            .when(query_empty && !compact, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .px(px(5.))
+                        .py(px(1.))
+                        .rounded_sm()
+                        .bg(rgb(p.surface))
+                        .border_1()
+                        .border_color(rgb(p.border))
+                        .text_size(rems(11. / 16.))
+                        .text_color(rgb(p.muted))
+                        .child("/"),
+                )
+            });
+
+        let scope_toggle = row()
+            .flex_none()
+            .when(compact, |d| d.w_full())
+            .p(px(2.))
+            .gap(px(2.))
+            .rounded_lg()
+            .bg(rgb(p.bg))
+            .border_1()
+            .border_color(rgb(p.border))
+            .child(
+                row()
+                    .id("mains-filter-role")
+                    .when(compact, |d| d.flex_1().justify_center())
+                    .when(tab_enabled, |b| b.tab_index(0))
+                    .when(!tab_enabled, |b| b.tab_stop(false))
+                    .role(gpui::Role::Button)
+                    .aria_selected(self.mains_only_role)
+                    .aria_label(format!("Show {role_lbl} champions only"))
+                    .h(px(34.))
+                    .px(px(12.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if self.mains_only_role {
+                        p.accent_fill
+                    } else {
+                        p.bg
+                    }))
+                    .bg(rgb(if self.mains_only_role {
+                        p.accent_fill
+                    } else {
+                        p.bg
+                    }))
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(if self.mains_only_role {
+                        p.accent_text
+                    } else {
+                        p.muted
+                    }))
+                    .cursor_pointer()
+                    .hover(move |s| {
+                        if self.mains_only_role {
+                            s.bg(rgb(p.accent_hover))
+                        } else {
+                            s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                        }
+                    })
+                    .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.mains_only_role = true;
+                        this.reset_mains_scroll(false);
+                        cx.notify();
+                    }))
+                    .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                            this.mains_only_role = true;
+                            this.reset_mains_scroll(false);
+                            cx.notify();
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(self.t(MainsRoleFilterOnly)),
+            )
+            .child(
+                row()
+                    .id("mains-filter-all")
+                    .when(compact, |d| d.flex_1().justify_center())
+                    .when(tab_enabled, |b| b.tab_index(0))
+                    .when(!tab_enabled, |b| b.tab_stop(false))
+                    .role(gpui::Role::Button)
+                    .aria_selected(!self.mains_only_role)
+                    .aria_label("Show all 173 champions")
+                    .h(px(34.))
+                    .px(px(12.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if !self.mains_only_role {
+                        p.accent_fill
+                    } else {
+                        p.bg
+                    }))
+                    .bg(rgb(if !self.mains_only_role {
+                        p.accent_fill
+                    } else {
+                        p.bg
+                    }))
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(if !self.mains_only_role {
+                        p.accent_text
+                    } else {
+                        p.muted
+                    }))
+                    .cursor_pointer()
+                    .hover(move |s| {
+                        if !self.mains_only_role {
+                            s.bg(rgb(p.accent_hover))
+                        } else {
+                            s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
+                        }
+                    })
+                    .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.mains_only_role = false;
+                        this.reset_mains_scroll(false);
+                        cx.notify();
+                    }))
+                    .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                        if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                            this.mains_only_role = false;
+                            this.reset_mains_scroll(false);
+                            cx.notify();
+                            cx.stop_propagation();
+                        }
+                    }))
+                    .child(self.t(MainsRoleFilterAll)),
+            );
+
+        let search_toolbar = row()
+            .flex_none()
             .gap(px(8.))
+            .when(compact, |d| d.flex_col().items_stretch())
+            .when(!compact, |d| d.items_center())
+            .child(search_box)
+            .when(!compact, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .px(px(8.))
+                        .py(px(3.))
+                        .rounded_full()
+                        .bg(rgb(p.bg))
+                        .border_1()
+                        .border_color(rgb(p.border))
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(p.muted))
+                        .child(format!("{filtered_len}")),
+                )
+            })
+            .child(scope_toggle);
+
+        let cap_alert = row()
+            .id("mains-cap-alert")
+            .flex_none()
+            .role(gpui::Role::Alert)
+            .px(px(10.))
+            .py(px(6.))
+            .gap(px(7.))
+            .items_center()
+            .rounded_lg()
+            .bg(rgb(p.bg))
+            .border_1()
+            .border_color(rgb(p.accent_border))
+            .child(dot(p.brand_spark, 6.))
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(p.text))
+                    .child(self.t(MainsLimitReached)),
+            );
+
+        let empty_hits = column()
+            .flex_1()
+            .w_full()
+            .items_center()
+            .justify_center()
+            .gap(px(6.))
+            .py_8()
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(p.text))
+                    .child(self.t(MainsNoHits)),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(p.muted))
+                    .child(self.t(MainsNoHitsHint)),
+            )
+            .child(
+                row()
+                    .pt_1()
+                    .gap(px(6.))
+                    .when(!query_empty, |d| {
+                        d.child(
+                            row()
+                                .id("mains-empty-clear-search")
+                                .when(tab_enabled, |b| b.tab_index(0))
+                                .when(!tab_enabled, |b| b.tab_stop(false))
+                                .role(gpui::Role::Button)
+                                .aria_label(self.t(ClearSearch))
+                                .px(px(10.))
+                                .py(px(5.))
+                                .rounded_md()
+                                .bg(rgb(p.bg))
+                                .border_1()
+                                .border_color(rgb(p.border))
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(p.text))
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(rgb(p.surface_hover)))
+                                .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                .on_click(cx.listener(|this, _, w, cx| {
+                                    this.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
+                                    this.reset_mains_scroll(false);
+                                    let fh =
+                                        this.mains_search_input.read(cx).focus_handle().clone();
+                                    w.focus(&fh, cx);
+                                    cx.notify();
+                                }))
+                                .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
+                                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                        this.mains_search_input
+                                            .update(cx, |ti, cx| ti.clear(w, cx));
+                                        this.reset_mains_scroll(false);
+                                        let fh =
+                                            this.mains_search_input.read(cx).focus_handle().clone();
+                                        w.focus(&fh, cx);
+                                        cx.notify();
+                                        cx.stop_propagation();
+                                    }
+                                }))
+                                .child(self.t(ClearSearch)),
+                        )
+                    })
+                    .when(self.mains_only_role, |d| {
+                        d.child(
+                            row()
+                                .id("mains-empty-show-all")
+                                .when(tab_enabled, |b| b.tab_index(0))
+                                .when(!tab_enabled, |b| b.tab_stop(false))
+                                .role(gpui::Role::Button)
+                                .aria_label(self.t(MainsShowAllBtn))
+                                .px(px(10.))
+                                .py(px(5.))
+                                .rounded_md()
+                                .bg(rgb(p.accent_fill))
+                                .border_1()
+                                .border_color(rgb(p.accent_fill))
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.accent_text))
+                                .cursor_pointer()
+                                .hover(move |s| s.bg(rgb(p.accent_hover)))
+                                .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.mains_only_role = false;
+                                    this.reset_mains_scroll(false);
+                                    cx.notify();
+                                }))
+                                .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                        this.mains_only_role = false;
+                                        this.reset_mains_scroll(false);
+                                        cx.notify();
+                                        cx.stop_propagation();
+                                    }
+                                }))
+                                .child(self.t(MainsShowAllBtn)),
+                        )
+                    }),
+            );
+
+        if compact {
+            let mut tray = column()
+                .p(px(10.))
+                .gap(px(8.))
+                .rounded_xl()
+                .bg(rgb(p.surface))
+                .border_1()
+                .border_color(rgb(p.border))
+                .child(
+                    row()
+                        .justify_between()
+                        .items_center()
+                        .child(
+                            row()
+                                .gap(px(6.))
+                                .items_center()
+                                .child(lane_icon(active_role, 12., p.muted))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.text))
+                                        .child(pool_title.clone()),
+                                )
+                                .child(
+                                    row()
+                                        .px(px(6.))
+                                        .py(px(1.))
+                                        .gap(px(4.))
+                                        .rounded_full()
+                                        .bg(rgb(p.bg))
+                                        .border_1()
+                                        .border_color(rgb(if at_cap {
+                                            p.accent_border
+                                        } else {
+                                            p.border
+                                        }))
+                                        .text_xs()
+                                        .text_color(rgb(p.muted))
+                                        .when(at_cap, |d| d.child(dot(p.brand_spark, 5.)))
+                                        .child(format!("{selected_len} / {MAX_MAINS_PER_ROLE}")),
+                                ),
+                        )
+                        .when(!selected.is_empty(), |d| {
+                            d.child(clear_btn("mains-clear-lane", cx))
+                        }),
+                )
+                .child(capacity_bar);
+            if selected.is_empty() {
+                tray = tray.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(p.muted))
+                        .child(self.t(MainsEmptyLane)),
+                );
+            } else {
+                tray = tray.child(build_coverage_pills());
+                let mut chips = row().flex_wrap().gap(px(6.));
+                for &id in selected {
+                    let cname = self.name(Some(id));
+                    chips = chips.child(
+                        row()
+                            .id(("selected-main", id))
+                            .when(tab_enabled, |d| d.tab_index(0))
+                            .when(!tab_enabled, |d| d.tab_stop(false))
+                            .role(gpui::Role::Button)
+                            .aria_label(format!("Remove {cname} from {role_lbl} pool"))
+                            .h(px(34.))
+                            .pl(px(4.))
+                            .pr(px(9.))
+                            .gap(px(6.))
+                            .items_center()
+                            .rounded_lg()
+                            .bg(rgb(p.accent_soft))
+                            .border_1()
+                            .border_color(rgb(p.accent_border))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(p.surface_hover)))
+                            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_main(active_role, id, cx);
+                            }))
+                            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                                if matches!(
+                                    e.keystroke.key.as_str(),
+                                    "enter" | "space" | "backspace" | "delete"
+                                ) {
+                                    this.toggle_main(active_role, id, cx);
+                                    cx.stop_propagation();
+                                }
+                            }))
+                            .child(
+                                div()
+                                    .rounded_md()
+                                    .overflow_hidden()
+                                    .child(self.portrait(id, 24., cx)),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.text))
+                                    .child(cname),
+                            )
+                            .child(div().text_xs().text_color(rgb(p.muted)).child("×")),
+                    );
+                }
+                tray = tray.child(chips);
+            }
+
+            let mut catalog = column()
+                .p(px(10.))
+                .gap(px(8.))
+                .rounded_xl()
+                .bg(rgb(p.surface))
+                .border_1()
+                .border_color(rgb(p.border))
+                .child(search_toolbar)
+                .when(at_cap, |d| d.child(cap_alert));
+
+            if filtered.is_empty() {
+                catalog = catalog.child(empty_hits);
+            } else {
+                let mut grid = column().gap(px(8.));
+                for (row_idx, chunk) in filtered.chunks(2).enumerate() {
+                    let mut r = row().gap(px(8.)).items_stretch();
+                    for (ci, &id) in chunk.iter().enumerate() {
+                        let global_idx = row_idx * 2 + ci;
+                        let is_sel = selected.contains(&id);
+                        let cname = self.name(Some(id));
+                        let disabled = !is_sel && at_cap;
+                        let rate = CHAMPIONS[id].rates[active_role as usize];
+                        let subtitle = if self.mains_only_role && rate > 0 {
+                            format!("{} · {:.1}%", self.tag_label(id), f64::from(rate) / 1000.0)
+                        } else {
+                            format!(
+                                "{} · {}",
+                                self.tag_label(id),
+                                self.t(damage_label_for(champion_profile(id).damage_kind()))
+                            )
+                        };
+                        let is_top_match = !query_empty && global_idx == 0 && !disabled;
+                        let aria_lbl = if disabled {
+                            format!("{cname} — {role_lbl} pool is full")
+                        } else if is_sel {
+                            format!("Remove {cname} from {role_lbl} pool")
+                        } else {
+                            format!("Add {cname} to {role_lbl} pool")
+                        };
+                        r = r.child(
+                            row()
+                                .id(("mains-tile", id))
+                                .flex_1()
+                                .min_w_0()
+                                .h(px(64.))
+                                .px(px(8.))
+                                .gap(px(8.))
+                                .items_center()
+                                .rounded_lg()
+                                .bg(rgb(if is_sel { p.accent_soft } else { p.bg }))
+                                .border_1()
+                                .border_color(rgb(if is_sel { p.accent } else { p.border }))
+                                .tooltip(self.champ_tooltip_builder(
+                                    self.board.blue,
+                                    active_role,
+                                    id,
+                                    None,
+                                ))
+                                .aria_label(aria_lbl)
+                                .when(disabled, |d| d.opacity(0.45))
+                                .when(!disabled, |d| {
+                                    d.when(tab_enabled, |b| b.tab_index(0))
+                                        .when(!tab_enabled, |b| b.tab_stop(false))
+                                        .role(gpui::Role::Button)
+                                        .aria_selected(is_sel)
+                                        .cursor_pointer()
+                                        .hover(move |s| {
+                                            if is_sel {
+                                                s.bg(rgb(p.surface_hover))
+                                            } else {
+                                                s.bg(rgb(p.surface_hover))
+                                                    .border_color(rgb(p.accent_border))
+                                            }
+                                        })
+                                        .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                        .on_click(cx.listener(move |this, _, w, cx| {
+                                            this.select_main_from_catalog(id, w, cx);
+                                        }))
+                                        .on_key_down(cx.listener(
+                                            move |this, e: &KeyDownEvent, w, cx| {
+                                                if matches!(
+                                                    e.keystroke.key.as_str(),
+                                                    "enter" | "space"
+                                                ) {
+                                                    this.select_main_from_catalog(id, w, cx);
+                                                    cx.stop_propagation();
+                                                }
+                                            },
+                                        ))
+                                })
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .rounded_md()
+                                        .overflow_hidden()
+                                        .child(self.portrait(id, 36., cx)),
+                                )
+                                .child(
+                                    column()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .gap(px(1.))
+                                        .child(
+                                            div()
+                                                .text_sm()
+                                                .font_weight(if is_sel {
+                                                    FontWeight::SEMIBOLD
+                                                } else {
+                                                    FontWeight::MEDIUM
+                                                })
+                                                .text_color(rgb(p.text))
+                                                .text_ellipsis()
+                                                .child(cname),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(rems(11.5 / 16.))
+                                                .text_color(rgb(p.muted))
+                                                .text_ellipsis()
+                                                .child(subtitle),
+                                        ),
+                                )
+                                .when(is_sel, |d| {
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .size(px(22.))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .rounded_full()
+                                            .bg(rgb(p.accent_fill))
+                                            .text_size(rems(11. / 16.))
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(rgb(p.accent_text))
+                                            .child("✓"),
+                                    )
+                                })
+                                .when(!is_sel && is_top_match, |d| {
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .px(px(5.))
+                                            .py(px(1.))
+                                            .rounded_sm()
+                                            .bg(rgb(p.surface))
+                                            .border_1()
+                                            .border_color(rgb(p.accent_border))
+                                            .text_size(rems(11. / 16.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(p.text))
+                                            .child("↵"),
+                                    )
+                                })
+                                .when(!is_sel && !is_top_match && !disabled, |d| {
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .text_sm()
+                                            .text_color(rgb(p.muted))
+                                            .child("+"),
+                                    )
+                                }),
+                        );
+                    }
+                    if chunk.len() < 2 {
+                        r = r.child(div().flex_1().min_w_0());
+                    }
+                    grid = grid.child(r);
+                }
+                catalog = catalog.child(grid);
+            }
+
+            return column()
+                .w_full()
+                .gap(px(10.))
+                .pb_3()
+                .child(header)
+                .child(tray)
+                .child(catalog);
+        }
+
+        // Desktop 2-pane split workspace.
+        let mut selected_list = column().gap(px(6.)).pb_1();
+        for &id in selected {
+            let cname = self.name(Some(id));
+            let prof = champion_profile(id);
+            let dmg_lbl = self.t(damage_label_for(prof.damage_kind()));
+            let blind_suffix = if prof.tags.has(BLIND_SAFE) {
+                format!(" · {}", self.t(MainsBlindSafe))
+            } else {
+                String::new()
+            };
+            selected_list = selected_list.child(
+                row()
+                    .id(("selected-main", id))
+                    .w_full()
+                    .min_h(px(56.))
+                    .px(px(8.))
+                    .py(px(6.))
+                    .gap(px(9.))
+                    .items_center()
+                    .rounded_lg()
+                    .bg(rgb(p.bg))
+                    .border_1()
+                    .border_color(rgb(p.border))
+                    .hover(move |s| s.bg(rgb(p.surface_hover)))
+                    .tooltip(self.champ_tooltip_builder(self.board.blue, active_role, id, None))
+                    .child(
+                        div()
+                            .flex_none()
+                            .rounded_md()
+                            .overflow_hidden()
+                            .child(self.portrait(id, 32., cx)),
+                    )
+                    .child(
+                        column()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(1.))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.text))
+                                    .text_ellipsis()
+                                    .child(cname),
+                            )
+                            .child(
+                                div()
+                                    .text_size(rems(11.5 / 16.))
+                                    .text_color(rgb(p.muted))
+                                    .text_ellipsis()
+                                    .child(format!(
+                                        "{} · {dmg_lbl}{blind_suffix}",
+                                        self.tag_label(id)
+                                    )),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .id(("selected-main-rm", id))
+                            .flex_none()
+                            .size(px(28.))
+                            .justify_center()
+                            .rounded_md()
+                            .border_1()
+                            .border_color(rgb(p.bg))
+                            .when(tab_enabled, |b| b.tab_index(0))
+                            .when(!tab_enabled, |b| b.tab_stop(false))
+                            .role(gpui::Role::Button)
+                            .aria_label(format!("Remove {cname} from {role_lbl} pool"))
+                            .text_sm()
+                            .text_color(rgb(p.muted))
+                            .cursor_pointer()
+                            .hover(move |s| s.bg(rgb(p.red_soft)).text_color(rgb(p.red)))
+                            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.toggle_main(active_role, id, cx);
+                            }))
+                            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                                if matches!(
+                                    e.keystroke.key.as_str(),
+                                    "enter" | "space" | "backspace" | "delete"
+                                ) {
+                                    this.toggle_main(active_role, id, cx);
+                                    cx.stop_propagation();
+                                }
+                            }))
+                            .child("×"),
+                    ),
+            );
+        }
+
+        let left_pane = column()
+            .w(px(324.))
+            .flex_none()
+            .h_full()
+            .min_h_0()
+            .p_3()
+            .gap(px(10.))
             .rounded_xl()
             .bg(rgb(p.surface))
             .border_1()
             .border_color(rgb(p.border))
             .child(
                 row()
+                    .flex_none()
                     .justify_between()
                     .items_center()
+                    .gap_2()
                     .child(
                         row()
                             .gap(px(6.))
                             .items_center()
-                            .child(lane_icon(active_role, 12., p.muted))
+                            .min_w_0()
+                            .child(lane_icon(active_role, 13., p.muted))
                             .child(
                                 div()
                                     .text_sm()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(p.text))
-                                    .child(format!("{} {role_lbl}", self.t(MainsSelectedTitle))),
+                                    .text_ellipsis()
+                                    .child(pool_title),
                             )
                             .child(
-                                div()
+                                row()
+                                    .flex_none()
                                     .px(px(6.))
                                     .py(px(1.))
+                                    .gap(px(4.))
                                     .rounded_full()
                                     .bg(rgb(p.bg))
                                     .border_1()
-                                    .border_color(rgb(p.border))
+                                    .border_color(rgb(if at_cap {
+                                        p.accent_border
+                                    } else {
+                                        p.border
+                                    }))
                                     .text_xs()
-                                    .text_color(rgb(p.muted))
-                                    .child(format!("{} / {MAX_MAINS_PER_ROLE}", selected.len())),
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(if at_cap { p.text } else { p.muted }))
+                                    .when(at_cap, |d| d.child(dot(p.brand_spark, 5.)))
+                                    .child(format!("{selected_len} / {MAX_MAINS_PER_ROLE}")),
                             ),
                     )
-                    .child(
-                        row()
-                            .gap(px(8.))
-                            .items_center()
-                            .when(!compact, |d| {
-                                d.child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(rgb(p.muted))
-                                        .child(self.t(MainsLimitHint)),
-                                )
-                            })
-                            .when(!selected.is_empty(), |d| {
-                                d.child(
-                                    row()
-                                        .id("mains-clear-lane")
-                                        .when(tab_enabled, |b| b.tab_index(0))
-                                        .when(!tab_enabled, |b| b.tab_stop(false))
-                                        .role(gpui::Role::Button)
-                                        .px(px(8.))
-                                        .py(px(3.))
-                                        .rounded_md()
-                                        .bg(rgb(p.bg))
-                                        .border_1()
-                                        .border_color(rgb(p.border))
-                                        .text_xs()
-                                        .text_color(rgb(p.muted))
-                                        .cursor_pointer()
-                                        .hover(move |s| {
-                                            s.bg(rgb(p.surface_hover)).text_color(rgb(p.text))
-                                        })
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.clear_mains_for_role(active_role, cx);
-                                        }))
-                                        .child(self.t(MainsClearLane)),
-                                )
-                            }),
-                    ),
-            );
-        if selected.is_empty() {
-            tray = tray.child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(p.muted))
-                    .child(self.t(MainsEmptyLane)),
-            );
-        } else {
-            let mut chips = row().flex_wrap().gap(px(6.));
-            for &id in selected {
-                let cname = self.name(Some(id));
-                chips = chips.child(
-                    row()
-                        .id(("selected-main", id))
-                        .when(tab_enabled, |d| d.tab_index(0))
-                        .when(!tab_enabled, |d| d.tab_stop(false))
-                        .role(gpui::Role::Button)
-                        .aria_label(format!("Remove {cname} from {role_lbl}"))
-                        .h(px(34.))
-                        .pl(px(4.))
-                        .pr(px(9.))
-                        .gap(px(6.))
-                        .items_center()
-                        .rounded_lg()
-                        .bg(rgb(p.accent_soft))
-                        .border_1()
-                        .border_color(rgb(p.accent_border))
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(rgb(p.surface_hover)))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_main(active_role, id, cx);
-                        }))
-                        .child(self.portrait(id, 26., cx))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(p.text))
-                                .child(cname),
-                        )
-                        .child(div().text_xs().text_color(rgb(p.muted)).child("×")),
-                );
-            }
-            tray = tray.child(chips);
-        }
-
-        let search_row = row()
-            .gap(px(8.))
-            .when(compact, |d| d.flex_col().items_stretch())
+                    .when(!selected.is_empty(), |d| {
+                        d.child(clear_btn("mains-clear-lane", cx))
+                    }),
+            )
+            .child(capacity_bar)
+            .when(!selected.is_empty(), |d| d.child(build_coverage_pills()))
             .child(
-                row()
+                div()
+                    .id("mains-selected-scroll")
                     .flex_1()
-                    .min_w_0()
-                    .h(px(36.))
-                    .px(px(10.))
-                    .gap(px(7.))
-                    .rounded_lg()
-                    .bg(rgb(p.surface))
-                    .border_1()
-                    .border_color(rgb(if search_focused { p.accent } else { p.border }))
-                    .child(search_icon(p.muted))
-                    .child(self.mains_search_input.clone())
-                    .when(!query_empty, |d| {
-                        d.child(
-                            row()
-                                .id("mains-search-clear")
-                                .tab_stop(false)
-                                .role(gpui::Role::Button)
-                                .aria_label(self.t(ClearSearch))
-                                .size(px(18.))
-                                .justify_center()
-                                .rounded_sm()
-                                .text_xs()
-                                .text_color(rgb(p.muted))
-                                .cursor_pointer()
-                                .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
-                                .on_click(cx.listener(|this, _, w, cx| {
-                                    this.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
-                                    cx.notify();
-                                }))
-                                .child("×"),
-                        )
+                    .w_full()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.mains_selected_scroll)
+                    .pr_1()
+                    .child(if selected.is_empty() {
+                        column()
+                            .w_full()
+                            .py_10()
+                            .px_3()
+                            .gap(px(6.))
+                            .items_center()
+                            .justify_center()
+                            .child(lane_icon(active_role, 22., p.muted))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(p.text))
+                                    .text_center()
+                                    .child(self.t(MainsEmptyLane)),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(p.muted))
+                                    .text_center()
+                                    .child(self.t(MainsEmptyLaneHint)),
+                            )
+                            .into_any_element()
+                    } else {
+                        selected_list.into_any_element()
                     }),
             )
             .child(
-                row()
+                div()
                     .flex_none()
-                    .p(px(2.))
-                    .gap(px(2.))
-                    .rounded_lg()
-                    .bg(rgb(p.surface))
-                    .border_1()
-                    .border_color(rgb(p.border))
-                    .child(
-                        row()
-                            .id("mains-filter-role")
-                            .tab_stop(false)
-                            .role(gpui::Role::Button)
-                            .aria_selected(self.mains_only_role)
-                            .h(px(30.))
-                            .px(px(10.))
-                            .rounded_md()
-                            .bg(rgb(if self.mains_only_role {
-                                p.accent_fill
-                            } else {
-                                p.surface
-                            }))
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(if self.mains_only_role {
-                                p.accent_text
-                            } else {
-                                p.muted
-                            }))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.mains_only_role = true;
-                                cx.notify();
-                            }))
-                            .child(self.t(MainsRoleFilterOnly)),
-                    )
-                    .child(
-                        row()
-                            .id("mains-filter-all")
-                            .tab_stop(false)
-                            .role(gpui::Role::Button)
-                            .aria_selected(!self.mains_only_role)
-                            .h(px(30.))
-                            .px(px(10.))
-                            .rounded_md()
-                            .bg(rgb(if !self.mains_only_role {
-                                p.accent_fill
-                            } else {
-                                p.surface
-                            }))
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(if !self.mains_only_role {
-                                p.accent_text
-                            } else {
-                                p.muted
-                            }))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.mains_only_role = false;
-                                cx.notify();
-                            }))
-                            .child(self.t(MainsRoleFilterAll)),
-                    ),
+                    .pt(px(8.))
+                    .border_t_1()
+                    .border_color(rgb(p.divider))
+                    .text_size(rems(11. / 16.))
+                    .text_color(rgb(p.muted))
+                    .child(self.t(MainsKbdHint)),
             );
 
-        let cols = if compact { 3 } else { 6 };
-        let at_cap = selected.len() >= MAX_MAINS_PER_ROLE;
-        let mut grid = column().gap(px(8.));
-        for chunk in filtered.chunks(cols) {
-            let mut r = row().gap(px(8.));
-            for &id in chunk {
-                let is_sel = selected.contains(&id);
-                let cname = self.name(Some(id));
-                let disabled = !is_sel && at_cap;
-                r = r.child(
-                    column()
-                        .id(("mains-tile", id))
-                        .flex_1()
-                        .min_w_0()
-                        .relative()
-                        .p(px(8.))
-                        .gap(px(5.))
-                        .items_center()
-                        .rounded_lg()
-                        .bg(rgb(if is_sel { p.accent_soft } else { p.surface }))
-                        .border_1()
-                        .border_color(rgb(if is_sel { p.accent } else { p.border }))
-                        .when(disabled, |d| d.opacity(0.45))
-                        .when(!disabled, |d| {
-                            d.when(tab_enabled, |b| b.tab_index(0))
-                                .when(!tab_enabled, |b| b.tab_stop(false))
-                                .role(gpui::Role::Button)
-                                .aria_selected(is_sel)
-                                .aria_label(format!("{cname} ({role_lbl})"))
-                                .cursor_pointer()
-                                .hover(move |s| {
-                                    if is_sel {
-                                        s.bg(rgb(p.surface_hover))
-                                    } else {
-                                        s.bg(rgb(p.surface_hover))
-                                            .border_color(rgb(p.accent_border))
-                                    }
-                                })
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.toggle_main(active_role, id, cx);
-                                }))
-                                .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
-                                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
-                                        this.toggle_main(active_role, id, cx);
-                                        cx.stop_propagation();
-                                    }
-                                }))
-                        })
-                        .when(is_sel, |d| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .top(px(5.))
-                                    .right(px(6.))
-                                    .size(px(16.))
-                                    .flex()
+        let right_pane_content: AnyElement = if filtered.is_empty() {
+            empty_hits.into_any_element()
+        } else {
+            let cols = 3usize;
+            let row_count = filtered.len().div_ceil(cols);
+            let list_ids = Arc::new(filtered);
+            let has_query = !query_empty;
+            let only_role = self.mains_only_role;
+            uniform_list(
+                "mains-catalog-grid",
+                row_count,
+                cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                    let p = this.palette();
+                    let tab_enabled = !this.board.settings;
+                    let selected = this.board.role_mains(active_role);
+                    let at_cap = selected.len() >= MAX_MAINS_PER_ROLE;
+                    let role_lbl = this.role(active_role);
+                    let mut rows_out = Vec::with_capacity(range.len());
+                    for row_idx in range {
+                        let start = row_idx * cols;
+                        let end = (start + cols).min(list_ids.len());
+                        let mut r = row().size_full().gap(px(8.)).items_stretch();
+                        for (offset, &id) in list_ids[start..end].iter().enumerate() {
+                            let global_idx = start + offset;
+                            let is_sel = selected.contains(&id);
+                            let cname = this.name(Some(id));
+                            let disabled = !is_sel && at_cap;
+                            let rate = CHAMPIONS[id].rates[active_role as usize];
+                            let subtitle = if only_role && rate > 0 {
+                                format!("{} · {:.1}%", this.tag_label(id), f64::from(rate) / 1000.0)
+                            } else {
+                                format!(
+                                    "{} · {}",
+                                    this.tag_label(id),
+                                    this.t(damage_label_for(champion_profile(id).damage_kind()))
+                                )
+                            };
+                            let is_top_match = has_query && global_idx == 0 && !disabled;
+                            let aria_lbl = if disabled {
+                                format!("{cname} — {role_lbl} pool is full")
+                            } else if is_sel {
+                                format!("Remove {cname} from {role_lbl} pool")
+                            } else {
+                                format!("Add {cname} to {role_lbl} pool")
+                            };
+                            r = r.child(
+                                row()
+                                    .id(("mains-tile", id))
+                                    .flex_1()
+                                    .min_w_0()
+                                    .h_full()
+                                    .px(px(9.))
+                                    .gap(px(9.))
                                     .items_center()
-                                    .justify_center()
-                                    .rounded_full()
-                                    .bg(rgb(p.accent_fill))
-                                    .text_size(rems(9.5 / 16.))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(p.accent_text))
-                                    .child("✓"),
-                            )
-                        })
-                        .child(self.portrait(id, 44., cx))
-                        .child(
-                            div()
-                                .w_full()
-                                .flex()
-                                .justify_center()
-                                .text_xs()
-                                .font_weight(if is_sel {
-                                    FontWeight::SEMIBOLD
-                                } else {
-                                    FontWeight::MEDIUM
-                                })
-                                .text_color(rgb(p.text))
-                                .text_ellipsis()
-                                .child(cname),
-                        ),
-                );
-            }
-            for _ in chunk.len()..cols {
-                r = r.child(div().flex_1().min_w_0());
-            }
-            grid = grid.child(r);
-        }
-
-        column()
+                                    .rounded_lg()
+                                    .bg(rgb(if is_sel { p.accent_soft } else { p.bg }))
+                                    .border_1()
+                                    .border_color(rgb(if is_sel { p.accent } else { p.border }))
+                                    .tooltip(this.champ_tooltip_builder(
+                                        this.board.blue,
+                                        active_role,
+                                        id,
+                                        None,
+                                    ))
+                                    .aria_label(aria_lbl)
+                                    .when(disabled, |d| d.opacity(0.45))
+                                    .when(!disabled, |d| {
+                                        d.when(tab_enabled, |b| b.tab_index(0))
+                                            .when(!tab_enabled, |b| b.tab_stop(false))
+                                            .role(gpui::Role::Button)
+                                            .aria_selected(is_sel)
+                                            .cursor_pointer()
+                                            .hover(move |s| {
+                                                if is_sel {
+                                                    s.bg(rgb(p.surface_hover))
+                                                } else {
+                                                    s.bg(rgb(p.surface_hover))
+                                                        .border_color(rgb(p.accent_border))
+                                                }
+                                            })
+                                            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                            .on_click(cx.listener(move |this, _, w, cx| {
+                                                this.select_main_from_catalog(id, w, cx);
+                                            }))
+                                            .on_key_down(cx.listener(
+                                                move |this, e: &KeyDownEvent, w, cx| {
+                                                    if matches!(
+                                                        e.keystroke.key.as_str(),
+                                                        "enter" | "space"
+                                                    ) {
+                                                        this.select_main_from_catalog(id, w, cx);
+                                                        cx.stop_propagation();
+                                                    }
+                                                },
+                                            ))
+                                    })
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .rounded_md()
+                                            .overflow_hidden()
+                                            .child(this.portrait(id, 38., cx)),
+                                    )
+                                    .child(
+                                        column()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .gap(px(1.))
+                                            .child(
+                                                div()
+                                                    .text_sm()
+                                                    .font_weight(if is_sel {
+                                                        FontWeight::SEMIBOLD
+                                                    } else {
+                                                        FontWeight::MEDIUM
+                                                    })
+                                                    .text_color(rgb(p.text))
+                                                    .text_ellipsis()
+                                                    .child(cname),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(rems(11.5 / 16.))
+                                                    .text_color(rgb(p.muted))
+                                                    .text_ellipsis()
+                                                    .child(subtitle),
+                                            ),
+                                    )
+                                    .when(is_sel, |d| {
+                                        d.child(
+                                            div()
+                                                .flex_none()
+                                                .size(px(22.))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .rounded_full()
+                                                .bg(rgb(p.accent_fill))
+                                                .text_size(rems(11. / 16.))
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(rgb(p.accent_text))
+                                                .child("✓"),
+                                        )
+                                    })
+                                    .when(!is_sel && is_top_match, |d| {
+                                        d.child(
+                                            div()
+                                                .flex_none()
+                                                .px(px(5.))
+                                                .py(px(1.))
+                                                .rounded_sm()
+                                                .bg(rgb(p.surface))
+                                                .border_1()
+                                                .border_color(rgb(p.accent_border))
+                                                .text_size(rems(11. / 16.))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(rgb(p.text))
+                                                .child("↵"),
+                                        )
+                                    })
+                                    .when(!is_sel && !is_top_match && !disabled, |d| {
+                                        d.child(
+                                            div()
+                                                .flex_none()
+                                                .text_sm()
+                                                .text_color(rgb(p.muted))
+                                                .child("+"),
+                                        )
+                                    }),
+                            );
+                        }
+                        for _ in (end - start)..cols {
+                            r = r.child(div().flex_1().min_w_0());
+                        }
+                        rows_out.push(div().h(px(74.)).w_full().pb(px(8.)).pr_1().child(r));
+                    }
+                    rows_out
+                }),
+            )
+            .track_scroll(&self.mains_grid_scroll)
             .flex_1()
             .w_full()
             .min_h_0()
+            .into_any_element()
+        };
+
+        let right_pane = column()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .min_h_0()
+            .p_3()
             .gap(px(10.))
-            .pb_3()
+            .rounded_xl()
+            .bg(rgb(p.surface))
+            .border_1()
+            .border_color(rgb(p.border))
+            .child(search_toolbar)
+            .when(at_cap, |d| d.child(cap_alert))
+            .child(right_pane_content);
+
+        column()
+            .flex_1()
+            .size_full()
+            .min_h_0()
+            .gap(px(12.))
             .child(header)
-            .child(role_tabs)
-            .child(tray)
-            .child(search_row)
             .child(
-                div()
-                    .id("mains-grid-scroll")
+                row()
+                    .items_stretch()
                     .flex_1()
+                    .size_full()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .pr_1()
-                    .child(grid.pb_3()),
+                    .gap(px(14.))
+                    .child(left_pane)
+                    .child(right_pane),
             )
     }
     fn choices(&self, compact: bool, cx: &mut Context<Self>) -> Div {
@@ -6365,8 +7322,8 @@ impl Lab {
             filters = filters.child(
                 self.button(("filter", fi), Action::SetFilter(filter), cx)
                     .aria_selected(active)
-                    .px(px(9.))
-                    .py(px(3.))
+                    .px(px(11.))
+                    .py(px(5.))
                     .rounded_full()
                     .text_xs()
                     .border_color(rgb(if active { p.accent_fill } else { p.surface }))
@@ -6383,8 +7340,8 @@ impl Lab {
                     .id("draft-set-mains")
                     .tab_stop(false)
                     .role(gpui::Role::Button)
-                    .px(px(8.))
-                    .py(px(3.))
+                    .px(px(10.))
+                    .py(px(5.))
                     .rounded_full()
                     .bg(rgb(p.bg))
                     .border_1()
@@ -6450,7 +7407,7 @@ impl Lab {
                                                         .py(px(1.))
                                                         .rounded_sm()
                                                         .bg(rgb(p.accent_soft))
-                                                        .text_size(rems(10. / 16.))
+                                                        .text_size(rems(11. / 16.))
                                                         .font_weight(FontWeight::SEMIBOLD)
                                                         .text_color(rgb(p.accent))
                                                         .child(self.t(HoverCardTitle)),
@@ -6466,7 +7423,7 @@ impl Lab {
                                         )
                                         .child(
                                             div()
-                                                .text_size(rems(10.5 / 16.))
+                                                .text_size(rems(11.5 / 16.))
                                                 .text_color(rgb(p.muted))
                                                 .text_ellipsis()
                                                 .child(format!(
@@ -6534,7 +7491,7 @@ impl Lab {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(rems(10.5 / 16.))
+                            .text_size(rems(11.5 / 16.))
                             .text_color(rgb(p.muted))
                             .text_ellipsis()
                             .child(
@@ -6697,7 +7654,7 @@ impl Lab {
                 .px(px(4.))
                 .py(px(1.))
                 .rounded_sm()
-                .text_size(rems(9.5 / 16.))
+                .text_size(rems(10.5 / 16.))
                 .font_weight(FontWeight::MEDIUM)
                 .bg(rgb(if is_ap {
                     p.blue_soft
@@ -6802,7 +7759,7 @@ impl Lab {
                                             .py(px(1.))
                                             .rounded_sm()
                                             .bg(rgb(p.accent_soft))
-                                            .text_size(rems(9.5 / 16.))
+                                            .text_size(rems(10.5 / 16.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(rgb(p.accent))
                                             .child(self.t(PoolBadge)),
@@ -6919,7 +7876,7 @@ impl Lab {
                             })
                             .child(
                                 div()
-                                    .text_size(rems(10.5 / 16.))
+                                    .text_size(rems(11.5 / 16.))
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(p.accent))
                                     .child(format!("✓ {clr_lbl}")),
@@ -6948,7 +7905,7 @@ impl Lab {
                             .child(
                                 self.button(("add", i), Action::Accept(pick.id), cx)
                                     .flex_1()
-                                    .h_8()
+                                    .h_9()
                                     .bg(rgb(p.accent_fill))
                                     .border_color(rgb(p.accent_fill))
                                     .text_sm()
@@ -6958,7 +7915,7 @@ impl Lab {
                             )
                             .child(
                                 self.button(("view-build", i), Action::InspectBuild(pick.id), cx)
-                                    .h_8()
+                                    .h_9()
                                     .px_3()
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
@@ -6969,7 +7926,7 @@ impl Lab {
                                 let in_cmp = self.board.compare_ids.contains(&pick.id);
                                 self.button(("cmp", pick.id), Action::ToggleCompare(pick.id), cx)
                                     .aria_selected(in_cmp)
-                                    .h_8()
+                                    .h_9()
                                     .px_3()
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
@@ -7319,7 +8276,7 @@ impl Lab {
                                 )
                                 .child(
                                     div()
-                                        .text_size(rems(10. / 16.))
+                                        .text_size(rems(11. / 16.))
                                         .text_color(rgb(p.muted))
                                         .child(reason_str),
                                 ),
@@ -7988,7 +8945,7 @@ impl Lab {
                                         .bg(rgb(p.surface))
                                         .border_1()
                                         .border_color(rgb(p.border))
-                                        .text_size(rems(10. / 16.))
+                                        .text_size(rems(11. / 16.))
                                         .text_color(rgb(p.muted))
                                         .cursor_pointer()
                                         .hover(move |s| {
@@ -8263,7 +9220,7 @@ impl Lab {
             .child(
                 row()
                     .justify_between()
-                    .text_size(rems(10. / 16.))
+                    .text_size(rems(11. / 16.))
                     .text_color(rgb(p.muted))
                     .child(format!(
                         "{} · {} · {}",
@@ -8802,7 +9759,7 @@ fn micro_axis_bar(label: &'static str, score: u8, p: &Palette) -> Div {
                 .justify_between()
                 .child(
                     div()
-                        .text_size(rems(10. / 16.))
+                        .text_size(rems(11. / 16.))
                         .text_color(rgb(p.muted))
                         .child(label),
                 )
@@ -8865,7 +9822,7 @@ impl Render for ChampTooltipView {
                 .border_color(rgb(p.border))
                 .child(
                     div()
-                        .text_size(rems(9.5 / 16.))
+                        .text_size(rems(10.5 / 16.))
                         .text_color(rgb(p.muted))
                         .child(label),
                 )
@@ -8919,7 +9876,7 @@ impl Render for ChampTooltipView {
                                             .py(px(1.))
                                             .rounded_sm()
                                             .bg(rgb(side_soft))
-                                            .text_size(rems(10. / 16.))
+                                            .text_size(rems(11. / 16.))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(rgb(side_color))
                                             .child(role_str),
@@ -8927,7 +9884,7 @@ impl Render for ChampTooltipView {
                             )
                             .child(
                                 div()
-                                    .text_size(rems(10.5 / 16.))
+                                    .text_size(rems(11.5 / 16.))
                                     .text_color(rgb(p.muted))
                                     .child(format!("{dmg_split} · {play_rate:.2}% rate")),
                             ),
@@ -8950,7 +9907,7 @@ impl Render for ChampTooltipView {
             .when_some(self.note, |d, note| {
                 d.child(
                     div()
-                        .text_size(rems(10.5 / 16.))
+                        .text_size(rems(11.5 / 16.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(p.brand_spark))
                         .child(note),
@@ -8967,7 +9924,7 @@ impl Render for ChampTooltipView {
             .child(
                 row()
                     .justify_between()
-                    .text_size(rems(10. / 16.))
+                    .text_size(rems(11. / 16.))
                     .text_color(rgb(p.muted))
                     .child(format!(
                         "{}: E{} · M{} · L{}",
@@ -8995,7 +9952,7 @@ impl Render for ChampTooltipView {
                             .py(px(1.))
                             .rounded_sm()
                             .bg(rgb(p.accent_soft))
-                            .text_size(rems(9.5 / 16.))
+                            .text_size(rems(10.5 / 16.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(p.muted))
                             .child(tag),
@@ -9004,7 +9961,7 @@ impl Render for ChampTooltipView {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(rems(10.5 / 16.))
+                            .text_size(rems(11.5 / 16.))
                             .text_color(rgb(p.text))
                             .text_ellipsis()
                             .child(format_reason_text(reason)),
@@ -9028,7 +9985,7 @@ impl Render for ChampTooltipView {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(rems(10.5 / 16.))
+                            .text_size(rems(11.5 / 16.))
                             .text_color(rgb(p.text))
                             .text_ellipsis()
                             .child(format_risk_text(risk)),
@@ -9042,7 +9999,7 @@ impl Render for ChampTooltipView {
                 .py(px(3.))
                 .rounded_sm()
                 .bg(rgb(p.accent_soft))
-                .text_size(rems(10. / 16.))
+                .text_size(rems(11. / 16.))
                 .text_color(rgb(p.text))
                 .text_ellipsis()
                 .child(impact_parts.join(" · ")),
@@ -9098,8 +10055,8 @@ impl Render for Lab {
                 .role(gpui::Role::Button)
                 .aria_selected(active)
                 .aria_label(aria_label)
-                .h(px(if compact { 26. } else { 30. }))
-                .px(px(if compact { 9. } else { 14. }))
+                .h(px(if compact { 28. } else { 34. }))
+                .px(px(if compact { 10. } else { 16. }))
                 .rounded_lg()
                 .when(compact, |d| d.text_xs())
                 .when(!compact, |d| d.text_sm())
@@ -9189,7 +10146,7 @@ impl Render for Lab {
         let header = row()
             .w_full()
             .flex_none()
-            .h(px(if compact { 46. } else { 52. }))
+            .h(px(if compact { 48. } else { 56. }))
             .when(is_macos, |d| {
                 d.pl(px(if compact { 74. } else { 78. }))
                     .pr(px(if compact { 12. } else { 18. }))
@@ -9226,7 +10183,7 @@ impl Render for Lab {
                                 this.select_top_tab(0, w, cx);
                             }))
                             .child(brand_mark(
-                                if compact { 18. } else { 20. },
+                                if compact { 20. } else { 22. },
                                 p.text,
                                 p.brand_spark,
                             ))
@@ -9422,7 +10379,7 @@ impl Render for Lab {
             } else {
                 let left_col = div()
                     .id("draft-my-team-scroll")
-                    .w(px(236.))
+                    .w(px(248.))
                     .flex_none()
                     .h_full()
                     .min_h_0()
@@ -9446,7 +10403,7 @@ impl Render for Lab {
                     );
                 let right_col = div()
                     .id("draft-enemy-team-scroll")
-                    .w(px(236.))
+                    .w(px(248.))
                     .flex_none()
                     .h_full()
                     .min_h_0()
@@ -9558,10 +10515,16 @@ impl Render for Lab {
                             w.focus(&fh, cx);
                             cx.notify();
                         }
+                        "1" | "2" | "3" | "4" | "5" if no_mods && !search_focused => {
+                            if let Ok(n) = k.key.parse::<usize>() {
+                                this.set_mains_role(ROLES[n - 1], cx);
+                            }
+                        }
                         "escape" => {
                             let has_text = !this.mains_search_input.read(cx).text().is_empty();
                             if has_text {
                                 this.mains_search_input.update(cx, |ti, cx| ti.clear(w, cx));
+                                this.reset_mains_scroll(false);
                             } else {
                                 w.focus(&this.focus, cx);
                             }
@@ -9865,6 +10828,8 @@ impl Render for Lab {
                         {
                             div()
                                 .id("board")
+                                .flex()
+                                .flex_col()
                                 .flex_1()
                                 .min_h_0()
                                 .overflow_hidden()
