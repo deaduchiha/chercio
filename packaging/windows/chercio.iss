@@ -1,8 +1,8 @@
 #ifndef AppVersion
-  #define AppVersion "0.3.6"
+  #define AppVersion "0.3.7"
 #endif
 #ifndef AppBinary
-  #define AppBinary "..\..\dist\Chercio-0.3.6-windows-x64\Chercio.exe"
+  #define AppBinary "..\..\dist\Chercio-0.3.7-windows-x64\Chercio.exe"
 #endif
 #ifndef AppIcon
   #define AppIcon "..\..\assets\brand\desktop\chercio.ico"
