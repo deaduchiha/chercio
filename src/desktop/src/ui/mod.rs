@@ -1638,24 +1638,24 @@ impl Lab {
                                 .bg(rgb(if is_downloading {
                                     p.surface_hover
                                 } else {
-                                    p.accent_fill
+                                    p.primary_fill
                                 }))
                                 .border_1()
                                 .border_color(rgb(if is_downloading {
                                     p.border
                                 } else {
-                                    p.accent_fill
+                                    p.primary_fill
                                 }))
                                 .text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(rgb(if is_downloading {
                                     p.muted
                                 } else {
-                                    p.accent_text
+                                    p.primary_text
                                 }))
                                 .when(!is_downloading, |d| {
                                     d.cursor_pointer()
-                                        .hover(move |s| s.bg(rgb(p.accent_hover)))
+                                        .hover(move |s| s.bg(rgb(p.primary_hover)))
                                         .focus_visible(move |s| s.border_color(rgb(p.text)))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             if is_ready {
@@ -1861,10 +1861,28 @@ impl Lab {
         }
         cx.notify();
     }
-    fn button(
+    pub(super) fn button(
         &self,
         id: impl Into<ElementId>,
         action: Action,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let is_primary = matches!(action, Action::Accept(_));
+        self.button_with_style(id, action, is_primary, cx)
+    }
+    pub(super) fn primary_button(
+        &self,
+        id: impl Into<ElementId>,
+        action: Action,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        self.button_with_style(id, action, true, cx)
+    }
+    fn button_with_style(
+        &self,
+        id: impl Into<ElementId>,
+        action: Action,
+        is_primary: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let p = self.palette();
@@ -1899,7 +1917,10 @@ impl Lab {
             .border_color(rgb(p.border))
             .cursor_pointer()
             .hover(move |s| {
-                if is_solid {
+                if is_primary {
+                    s.bg(rgb(p.primary_hover))
+                        .border_color(rgb(p.primary_hover))
+                } else if is_solid {
                     s.bg(rgb(p.accent_hover)).border_color(rgb(p.accent_hover))
                 } else {
                     s.bg(rgb(p.surface_hover))
@@ -3234,13 +3255,13 @@ impl Lab {
                 .h(px(32.))
                 .px(px(12.))
                 .rounded_md()
-                .bg(rgb(p.accent_fill))
+                .bg(rgb(p.primary_fill))
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(p.accent_text))
+                .text_color(rgb(p.primary_text))
                 .cursor_pointer()
-                .hover(move |s| s.bg(rgb(p.accent_hover)))
-                .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
+                .hover(move |s| s.bg(rgb(p.primary_hover)))
+                .focus_visible(move |s| s.border_1().border_color(rgb(p.text)))
                 .on_click(cx.listener(|this, _, _, cx| this.trigger_lcu_import(cx)))
                 .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
                     if matches!(e.keystroke.key.as_str(), "enter" | "space") {
@@ -3248,7 +3269,7 @@ impl Lab {
                         cx.stop_propagation();
                     }
                 }))
-                .child(import_icon(p.accent_text))
+                .child(import_icon(p.primary_text))
                 .child(self.t(if importing {
                     ImportingToLolBtn
                 } else {
@@ -4609,12 +4630,12 @@ impl Lab {
             .px_4()
             .gap_2()
             .rounded_md()
-            .bg(rgb(p.accent_fill))
+            .bg(rgb(p.primary_fill))
             .text_sm()
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(p.accent_text))
-            .hover(move |s| s.bg(rgb(p.accent_hover)))
-            .focus_visible(move |s| s.border_1().border_color(rgb(p.accent)))
+            .text_color(rgb(p.primary_text))
+            .hover(move |s| s.bg(rgb(p.primary_hover)))
+            .focus_visible(move |s| s.border_1().border_color(rgb(p.text)))
             .on_click(cx.listener(|this, _, _, cx| this.trigger_lcu_import(cx)))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
                 if matches!(e.keystroke.key.as_str(), "enter" | "space") {
@@ -4622,7 +4643,7 @@ impl Lab {
                     cx.stop_propagation();
                 }
             }))
-            .child(import_icon(p.accent_text))
+            .child(import_icon(p.primary_text))
             .child(self.t(if importing {
                 ImportingToLolBtn
             } else {
@@ -4952,9 +4973,13 @@ impl Lab {
                             .px(px(7.))
                             .py(px(2.))
                             .rounded_full()
-                            .bg(rgb(if highlight { p.accent_soft } else { p.bg }))
+                            .bg(rgb(if highlight { p.primary_soft } else { p.bg }))
                             .border_1()
-                            .border_color(rgb(if highlight { p.accent_border } else { p.border }))
+                            .border_color(rgb(if highlight {
+                                p.primary_border
+                            } else {
+                                p.border
+                            }))
                             .text_size(rems(11. / 16.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(rgb(p.text))
@@ -6258,15 +6283,18 @@ impl Lab {
             .h(px(36.))
             .px_4()
             .rounded_lg()
-            .bg(rgb(p.accent_fill))
+            .bg(rgb(p.primary_fill))
             .border_1()
-            .border_color(rgb(p.accent_fill))
+            .border_color(rgb(p.primary_fill))
             .text_xs()
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(p.accent_text))
+            .text_color(rgb(p.primary_text))
             .cursor_pointer()
-            .hover(move |s| s.bg(rgb(p.accent_hover)))
-            .focus_visible(move |s| s.border_color(rgb(p.accent)))
+            .hover(move |s| {
+                s.bg(rgb(p.primary_hover))
+                    .border_color(rgb(p.primary_hover))
+            })
+            .focus_visible(move |s| s.border_color(rgb(p.text)))
             .on_click(cx.listener(|this, _, w, cx| {
                 this.board.apply(Action::Select(this.mains_role));
                 this.select_top_tab(0, w, cx);
@@ -6351,7 +6379,11 @@ impl Lab {
                         .h_full()
                         .w(relative(selected_len as f32 / MAX_MAINS_PER_ROLE as f32))
                         .rounded_full()
-                        .bg(rgb(if at_cap { p.brand_spark } else { p.accent_fill })),
+                        .bg(rgb(if at_cap {
+                            p.brand_spark
+                        } else {
+                            p.primary_fill
+                        })),
                 )
             });
 
@@ -6663,15 +6695,18 @@ impl Lab {
                                 .px(px(10.))
                                 .py(px(5.))
                                 .rounded_md()
-                                .bg(rgb(p.accent_fill))
+                                .bg(rgb(p.primary_fill))
                                 .border_1()
-                                .border_color(rgb(p.accent_fill))
+                                .border_color(rgb(p.primary_fill))
                                 .text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(p.accent_text))
+                                .text_color(rgb(p.primary_text))
                                 .cursor_pointer()
-                                .hover(move |s| s.bg(rgb(p.accent_hover)))
-                                .focus_visible(move |s| s.border_color(rgb(p.accent)))
+                                .hover(move |s| {
+                                    s.bg(rgb(p.primary_hover))
+                                        .border_color(rgb(p.primary_hover))
+                                })
+                                .focus_visible(move |s| s.border_color(rgb(p.text)))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.mains_only_role = false;
                                     this.reset_mains_scroll(false);
@@ -6931,10 +6966,10 @@ impl Lab {
                                             .items_center()
                                             .justify_center()
                                             .rounded_full()
-                                            .bg(rgb(p.accent_fill))
+                                            .bg(rgb(p.primary_fill))
                                             .text_size(rems(11. / 16.))
                                             .font_weight(FontWeight::BOLD)
-                                            .text_color(rgb(p.accent_text))
+                                            .text_color(rgb(p.primary_text))
                                             .child("✓"),
                                     )
                                 })
@@ -7318,10 +7353,10 @@ impl Lab {
                                                 .items_center()
                                                 .justify_center()
                                                 .rounded_full()
-                                                .bg(rgb(p.accent_fill))
+                                                .bg(rgb(p.primary_fill))
                                                 .text_size(rems(11. / 16.))
                                                 .font_weight(FontWeight::BOLD)
-                                                .text_color(rgb(p.accent_text))
+                                                .text_color(rgb(p.primary_text))
                                                 .child("✓"),
                                         )
                                     })
@@ -7529,7 +7564,13 @@ impl Lab {
                                         ),
                                 ),
                         )
-                        .child(fit_ring(hpick.fit_score, 36., p.accent, p.border, p.text)),
+                        .child(fit_ring(
+                            hpick.fit_score,
+                            36.,
+                            p.primary_fill,
+                            p.border,
+                            p.text,
+                        )),
                 )
                 .child(
                     row()
@@ -7607,14 +7648,14 @@ impl Lab {
                             ),
                     )
                     .child(
-                        self.button("hover-open-build", Action::InspectBuild(hid), cx)
+                        self.primary_button("hover-open-build", Action::InspectBuild(hid), cx)
                             .h(px(26.))
                             .px(px(10.))
-                            .bg(rgb(p.accent_fill))
-                            .border_color(rgb(p.accent_fill))
+                            .bg(rgb(p.primary_fill))
+                            .border_color(rgb(p.primary_fill))
                             .text_xs()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(p.accent_text))
+                            .text_color(rgb(p.primary_text))
                             .child(self.t(BuildRunesBtn)),
                     ),
             );
@@ -7689,11 +7730,11 @@ impl Lab {
                         .child(
                             self.button(("cmp-pick", pick.id), Action::Accept(pick.id), cx)
                                 .h_7()
-                                .bg(rgb(p.accent_fill))
-                                .border_color(rgb(p.accent_fill))
+                                .bg(rgb(p.primary_fill))
+                                .border_color(rgb(p.primary_fill))
                                 .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(p.accent_text))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.primary_text))
                                 .child(format!("Pick {}", self.name(Some(pick.id)))),
                         )
                 };
@@ -7770,7 +7811,7 @@ impl Lab {
                 .text_color(rgb(if is_ap { p.blue } else { p.text }))
                 .child(dmg_tag);
             let score_pill = if open {
-                fit_ring(pick.fit_score, 36., p.accent, p.border, p.text)
+                fit_ring(pick.fit_score, 36., p.primary_fill, p.border, p.text)
             } else {
                 div()
                     .px(px(7.))
@@ -8002,10 +8043,10 @@ impl Lab {
                                 self.button(("add", i), Action::Accept(pick.id), cx)
                                     .flex_1()
                                     .h_9()
-                                    .bg(rgb(p.accent_fill))
-                                    .border_color(rgb(p.accent_fill))
+                                    .bg(rgb(p.primary_fill))
+                                    .border_color(rgb(p.primary_fill))
                                     .text_sm()
-                                    .text_color(rgb(p.accent_text))
+                                    .text_color(rgb(p.primary_text))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(action_label),
                             )
@@ -8674,14 +8715,17 @@ impl Lab {
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(p.accent_fill))
+                                        .bg(rgb(p.primary_fill))
                                         .border_1()
-                                        .border_color(rgb(p.accent_fill))
+                                        .border_color(rgb(p.primary_fill))
                                         .text_xs()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(p.accent_text))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(p.primary_text))
                                         .cursor_pointer()
-                                        .hover(move |s| s.bg(rgb(p.accent_hover)))
+                                        .hover(move |s| {
+                                            s.bg(rgb(p.primary_hover))
+                                                .border_color(rgb(p.primary_hover))
+                                        })
                                         .focus_visible(move |s| s.border_color(rgb(p.text)))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.save_proxy_url(cx);
@@ -8912,24 +8956,24 @@ impl Lab {
                                         .bg(rgb(if is_downloading {
                                             p.surface
                                         } else {
-                                            p.accent_fill
+                                            p.primary_fill
                                         }))
                                         .border_1()
                                         .border_color(rgb(if is_downloading {
                                             p.border
                                         } else {
-                                            p.accent_fill
+                                            p.primary_fill
                                         }))
                                         .text_xs()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(if is_downloading {
                                             p.muted
                                         } else {
-                                            p.accent_text
+                                            p.primary_text
                                         }))
                                         .when(!is_downloading, |b| {
                                             b.cursor_pointer()
-                                                .hover(move |s| s.bg(rgb(p.accent_hover)))
+                                                .hover(move |s| s.bg(rgb(p.primary_hover)))
                                                 .focus_visible(move |s| s.border_color(rgb(p.text)))
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     if is_ready {
@@ -9241,7 +9285,7 @@ impl Lab {
                                             .h_full()
                                             .w(relative(font_ratio))
                                             .rounded_full()
-                                            .bg(rgb(p.accent_fill)),
+                                            .bg(rgb(p.primary_fill)),
                                     ),
                             )
                             // Default 100% tick notch
@@ -9268,7 +9312,7 @@ impl Lab {
                                     .rounded_full()
                                     .bg(rgb(p.elevated))
                                     .border_2()
-                                    .border_color(rgb(p.accent_fill))
+                                    .border_color(rgb(p.primary_fill))
                                     .shadow_sm(),
                             )
                     })
@@ -10328,9 +10372,9 @@ impl Render for Lab {
                                 .when(compact, |b| b.w_8().justify_center())
                                 .when(!compact, |b| b.px(px(9.)).gap(px(5.)))
                                 .rounded_lg()
-                                .bg(rgb(pill_bg))
+                                .bg(rgb(p.primary_soft))
                                 .border_1()
-                                .border_color(rgb(p.accent_border))
+                                .border_color(rgb(p.primary_border))
                                 .text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(rgb(p.text))

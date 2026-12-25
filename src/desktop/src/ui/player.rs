@@ -2057,14 +2057,17 @@ impl Lab {
             .px_4()
             .flex_none()
             .rounded_md()
-            .bg(rgb(p.accent_fill))
+            .bg(rgb(p.primary_fill))
             .border_1()
-            .border_color(rgb(p.accent_fill))
+            .border_color(rgb(p.primary_fill))
             .text_xs()
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(p.accent_text))
+            .text_color(rgb(p.primary_text))
             .cursor_pointer()
-            .hover(move |s| s.bg(rgb(p.accent_hover)).border_color(rgb(p.accent_hover)))
+            .hover(move |s| {
+                s.bg(rgb(p.primary_hover))
+                    .border_color(rgb(p.primary_hover))
+            })
             .focus_visible(move |s| s.border_color(rgb(p.text)).shadow_sm())
             .on_click(cx.listener(|this, _, w, cx| this.trigger_player_search(false, w, cx)))
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, w, cx| {
@@ -2643,7 +2646,7 @@ impl Lab {
                                 )
                                 .when(active_proxy.is_none(), |d| {
                                     d.child(
-                                        self.button(
+                                        self.primary_button(
                                             "open-proxy-settings",
                                             crate::model::Action::Settings,
                                             cx,
@@ -2652,11 +2655,11 @@ impl Lab {
                                         .h_9()
                                         .px_4()
                                         .rounded_md()
-                                        .bg(rgb(p.accent_fill))
-                                        .border_color(rgb(p.accent_fill))
+                                        .bg(rgb(p.primary_fill))
+                                        .border_color(rgb(p.primary_fill))
                                         .text_sm()
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(p.accent_text))
+                                        .text_color(rgb(p.primary_text))
                                         .child(self.t(ConfigureProxyBtn)),
                                     )
                                 }),
