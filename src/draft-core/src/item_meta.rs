@@ -641,3 +641,282 @@ pub const ITEM_META: &[ItemMeta] = &[
 pub fn item_meta(id: u32) -> Option<&'static ItemMeta> {
     ITEM_META.iter().find(|m| m.id == id)
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ItemStats {
+    pub id: u32,
+    pub ad: u16,
+    pub ap: u16,
+    pub as_pct: u8,
+    pub crit: u8,
+    pub lethality: u8,
+    pub armor_pen: u8,
+    pub magic_pen_pct: u8,
+    pub magic_pen_flat: u8,
+    pub haste: u8,
+    pub hp: u16,
+    pub armor: u16,
+    pub mr: u16,
+    pub mana: u16,
+    pub ms_pct: u8,
+    pub hsp_pct: u8,
+    pub vamp_pct: u8,
+}
+
+macro_rules! item_stats {
+    ($(($id:literal, $ad:literal, $ap:literal, $as_pct:literal, $crit:literal, $lethality:literal, $armor_pen:literal, $magic_pen_pct:literal, $magic_pen_flat:literal, $haste:literal, $hp:literal, $armor:literal, $mr:literal, $mana:literal, $ms_pct:literal, $hsp_pct:literal, $vamp_pct:literal)),+ ,) => {
+        pub const ITEM_STATS: &[ItemStats] = &[
+            $(ItemStats {
+                id: $id,
+                ad: $ad,
+                ap: $ap,
+                as_pct: $as_pct,
+                crit: $crit,
+                lethality: $lethality,
+                armor_pen: $armor_pen,
+                magic_pen_pct: $magic_pen_pct,
+                magic_pen_flat: $magic_pen_flat,
+                haste: $haste,
+                hp: $hp,
+                armor: $armor,
+                mr: $mr,
+                mana: $mana,
+                ms_pct: $ms_pct,
+                hsp_pct: $hsp_pct,
+                vamp_pct: $vamp_pct,
+            }),+
+        ];
+    }
+}
+include!("../../../assets/items/16.24.1/item_stats.in");
+
+pub fn item_stats(id: u32) -> ItemStats {
+    ITEM_STATS
+        .binary_search_by_key(&id, |s| s.id)
+        .ok()
+        .map_or(ItemStats::default(), |i| ITEM_STATS[i])
+}
+
+/// Bounded gold-efficiency stat affinity (-8..=18) derived from real patch 16.24.1 stats.
+pub fn archetype_stat_affinity(
+    arch_bit: u16,
+    stats: ItemStats,
+    gold: u16,
+    ad_share: u8,
+    ap_share: u8,
+) -> i32 {
+    if gold == 0 {
+        return 0;
+    }
+    let ad = i32::from(stats.ad);
+    let ap = i32::from(stats.ap);
+    let as_p = i32::from(stats.as_pct);
+    let crit = i32::from(stats.crit);
+    let leth = i32::from(stats.lethality);
+    let apen = i32::from(stats.armor_pen);
+    let mp_pct = i32::from(stats.magic_pen_pct);
+    let mp_flat = i32::from(stats.magic_pen_flat);
+    let haste = i32::from(stats.haste);
+    let hp = i32::from(stats.hp);
+    let armor = i32::from(stats.armor);
+    let mr = i32::from(stats.mr);
+    let ms = i32::from(stats.ms_pct);
+    let hsp = i32::from(stats.hsp_pct);
+    let vamp = i32::from(stats.vamp_pct);
+
+    let raw = match arch_bit {
+        ARCH_CRIT => ad * 22 + crit * 45 + as_p * 20 + apen * 22 + vamp * 24 + ms * 35,
+        ARCH_ONHIT => as_p * 34 + ad * 18 + ap * 14 + apen * 18 + mp_pct * 18 + vamp * 20,
+        ARCH_CASTER_ADC => ad * 26 + haste * 30 + apen * 24 + leth * 25 + crit * 14 + hp,
+        ARCH_AP_BURST => ap * 24 + mp_flat * 70 + mp_pct * 30 + haste * 22 + hp * 2,
+        ARCH_AP_BURN => ap * 22 + hp * 4 + haste * 28 + mp_pct * 26 + mp_flat * 30,
+        ARCH_AP_BRUISER => ap * 18 + hp * 6 + haste * 26 + armor * 20 + mr * 20 + mp_pct * 20,
+        ARCH_AP_ASSASSIN => ap * 24 + mp_flat * 75 + as_p * 12 + ms * 45 + haste * 18 + vamp * 18,
+        ARCH_AD_BRUISER => ad * 24 + hp * 5 + haste * 28 + as_p * 14 + armor * 16 + mr * 16,
+        ARCH_AD_JUGG => ad * 20 + hp * 6 + armor * 20 + mr * 20 + haste * 22 + ms * 35,
+        ARCH_AD_ASSASSIN => ad * 26 + leth * 80 + apen * 26 + haste * 24 + ms * 45,
+        ARCH_TANK | ARCH_TANK_SUP => {
+            let aw = 20 + i32::from(ad_share) / 3;
+            let mw = 20 + i32::from(ap_share) / 3;
+            hp * 5 + armor * aw + mr * mw + haste * 20 + ms * 30
+        }
+        ARCH_ENCHANTER => hsp * 110 + haste * 34 + ap * 14 + hp * 3 + ms * 35,
+        ARCH_AP_SUP => ap * 22 + mp_flat * 65 + mp_pct * 26 + haste * 28 + hp * 2,
+        _ => 0,
+    };
+    let g = i32::from(gold.max(1000));
+    ((raw / g) * 6 - 2).clamp(-8, 18)
+}
+
+/// Mechanical item-to-item synergy bonus and anchor item ID already in `built_ids`.
+pub fn item_synergy_bonus(candidate_id: u32, built_ids: &[u32]) -> (i32, Option<u32>) {
+    let mut built_crit = 0u16;
+    let mut first_crit = None;
+    let mut built_ap = 0u16;
+    let mut top_ap = (0u16, None);
+    let mut built_resists = 0u16;
+    let mut top_resist = (0u16, None);
+    let mut built_hp = 0u16;
+    let mut top_hp = (0u16, None);
+    let mut has_heartsteel = false;
+    let mut first_onhit = None;
+    let mut first_burn = None;
+    let mut enchanter_cnt = 0u8;
+    let mut first_enchanter = None;
+    let mut first_self_heal_shield = None;
+    let mut first_burst = None;
+    let mut first_bruiser = None;
+
+    for &bid in built_ids {
+        let st = item_stats(bid);
+        let eff_crit = if bid == 3032 && st.crit == 0 {
+            25 // Yun Tal Wildarrows permanently stacks to 25% crit via passive
+        } else {
+            st.crit
+        };
+        if eff_crit > 0 {
+            built_crit += u16::from(eff_crit);
+            if first_crit.is_none() {
+                first_crit = Some(bid);
+            }
+        }
+        if st.ap > 0 {
+            built_ap += st.ap;
+            if st.ap > top_ap.0 {
+                top_ap = (st.ap, Some(bid));
+            }
+        }
+        let res = st.armor + st.mr;
+        if res > 0 {
+            built_resists += res;
+            if res > top_resist.0 {
+                top_resist = (res, Some(bid));
+            }
+        }
+        if st.hp > 0 {
+            built_hp += st.hp;
+            if st.hp > top_hp.0 {
+                top_hp = (st.hp, Some(bid));
+            }
+        }
+        if bid == 3084 {
+            has_heartsteel = true;
+        }
+        if matches!(bid, 3124 | 3302 | 3115 | 3153 | 6672) && first_onhit.is_none() {
+            first_onhit = Some(bid);
+        }
+        if matches!(bid, 6653 | 2503 | 3116 | 4633) && first_burn.is_none() {
+            first_burn = Some(bid);
+        }
+        if matches!(bid, 6617 | 6620 | 3107 | 3504 | 6616 | 3222 | 2065) {
+            enchanter_cnt += 1;
+            if first_enchanter.is_none() {
+                first_enchanter = Some(bid);
+            }
+        }
+        if matches!(bid, 6610 | 3053 | 4633 | 2502 | 3072 | 6692 | 3074)
+            && first_self_heal_shield.is_none()
+        {
+            first_self_heal_shield = Some(bid);
+        }
+        if matches!(bid, 4646 | 6655 | 3100 | 3118) && first_burst.is_none() {
+            first_burst = Some(bid);
+        }
+        if matches!(bid, 6610 | 3078 | 6631 | 6692) && first_bruiser.is_none() {
+            first_bruiser = Some(bid);
+        }
+    }
+
+    match candidate_id {
+        3031 => {
+            // Infinity Edge scales with built crit chance
+            if built_crit >= 50 {
+                (20, first_crit)
+            } else if built_crit >= 25 {
+                (10, first_crit)
+            } else {
+                (-16, None)
+            }
+        }
+        3089 => {
+            // Rabadon's Deathcap multiplies built AP
+            if built_ap >= 160 {
+                (22, top_ap.1)
+            } else if built_ap >= 90 {
+                (12, top_ap.1)
+            } else {
+                (-18, None)
+            }
+        }
+        6665 => {
+            // Jak'Sho multiplies bonus Armor & MR
+            if built_resists >= 80 {
+                (18, top_resist.1)
+            } else if built_resists >= 40 {
+                (10, top_resist.1)
+            } else {
+                (0, None)
+            }
+        }
+        2501 | 2502 | 3748 | 4633 => {
+            // Heartsteel / high-HP scalers
+            if has_heartsteel {
+                (16, Some(3084))
+            } else if built_hp >= 700 {
+                (16, top_hp.1)
+            } else if matches!(candidate_id, 4633) && first_burn.is_some() {
+                (14, first_burn)
+            } else {
+                (0, None)
+            }
+        }
+        3124 | 3302 | 3115 | 3153 | 6672 => {
+            if first_onhit.is_some() {
+                (12, first_onhit)
+            } else {
+                (0, None)
+            }
+        }
+        6653 | 2503 | 3116 => {
+            if first_burn.is_some() {
+                (14, first_burn)
+            } else {
+                (0, None)
+            }
+        }
+        6621 => {
+            // Dawncore scales with enchanter / HSP items
+            if enchanter_cnt >= 2 {
+                (20, first_enchanter)
+            } else if enchanter_cnt == 1 {
+                (6, first_enchanter)
+            } else {
+                (0, None)
+            }
+        }
+        3065 => {
+            // Spirit Visage amplifies self-heal/shield cores
+            if first_self_heal_shield.is_some() {
+                (12, first_self_heal_shield)
+            } else {
+                (0, None)
+            }
+        }
+        4645 => {
+            // Shadowflame pairs strongly with burst AP cores
+            if first_burst.is_some() {
+                (10, first_burst)
+            } else {
+                (0, None)
+            }
+        }
+        3161 | 3071 => {
+            if first_bruiser.is_some() {
+                (8, first_bruiser)
+            } else {
+                (0, None)
+            }
+        }
+        _ => (0, None),
+    }
+}

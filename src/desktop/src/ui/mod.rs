@@ -23,10 +23,10 @@ use crate::{
     updater::{self, CURRENT_VERSION, RELEASES_PAGE_URL, UpdateStatus},
 };
 use draft_core::{
-    BLIND_SAFE, BanReason, BuildReason, BuildSlotKind, BuildVariant, CHAMPIONS, CompArchetype,
-    CompMatchupEdge, CompWarning, DRAFT_FILTERS, DamageKind, DraftFilter, DraftReason, DraftRisk,
-    EnemyFocus, GamePhase, LaneEdge, MatchupThreat, ROLES, Role, RunePageReason, SummonerSpell,
-    champion_profile, item_info, rune_info, rune_tree_info,
+    BLIND_SAFE, BanReason, BuildPriority, BuildReason, BuildSlotKind, BuildVariant, BuyTiming,
+    CHAMPIONS, CompArchetype, CompMatchupEdge, CompWarning, DRAFT_FILTERS, DamageKind, DraftFilter,
+    DraftReason, DraftRisk, EnemyFocus, GamePhase, LaneEdge, MatchupThreat, ROLES, Role,
+    RunePageReason, SummonerSpell, champion_profile, item_info, rune_info, rune_tree_info,
 };
 use gpui::{prelude::*, *};
 use strings::Label::{self, *};
@@ -3738,6 +3738,16 @@ impl Lab {
             BuildReason::ChampionCorePath => "Core path for patch 16.24.1".to_owned(),
             BuildReason::CoreAdaptedVsTanks => "Adapted core into enemy frontline".to_owned(),
             BuildReason::CoreAdaptedVsAp => "Adapted MR tank core vs heavy AP".to_owned(),
+            BuildReason::CoreAdaptedVsLaneAp(id) => {
+                format!("MR tank core vs {} lane", self.name(Some(id)))
+            }
+            BuildReason::CoreAdaptedVsAd => "Armor tank core vs heavy AD".to_owned(),
+            BuildReason::CoreAdaptedAllyNeedsAp => {
+                "AP/Hybrid pivot to balance AD-heavy team".to_owned()
+            }
+            BuildReason::CoreAdaptedSoloFrontline => {
+                "Durable core as team's solo frontline".to_owned()
+            }
             BuildReason::CoreFromMatchSample(g) => format!("Top core in {g} ranked games"),
             BuildReason::SteelcapsVsAutoAd(id) => {
                 format!("Cuts auto damage vs {}", self.name(Some(id)))
@@ -3760,6 +3770,12 @@ impl Lab {
             }
             BuildReason::HexdrinkerVsApBurst(id) => {
                 format!("Magic shield vs {} burst", self.name(Some(id)))
+            }
+            BuildReason::WardensVsCritLaner(id) => {
+                format!("Cuts {} crit & auto poke early", self.name(Some(id)))
+            }
+            BuildReason::NegatronVsHeavyAp(id) => {
+                format!("Flat MR spike vs {} magic threat", self.name(Some(id)))
             }
             BuildReason::ArmorPenVsFrontline(id) => {
                 format!("Dual/armor pen vs {} frontline", self.name(Some(id)))
@@ -3788,6 +3804,13 @@ impl Lab {
             }
             BuildReason::TripleEvolveSpike => "Completes Q/E/W triple evolve spike".to_owned(),
             BuildReason::CritPowerSpike => "Signature 3rd-item crit DPS spike".to_owned(),
+            BuildReason::ItemSynergy(anchor_id) => {
+                let aname = item_info(anchor_id).map_or("core", |i| i.name);
+                format!("Strong stat synergy with {aname}")
+            }
+            BuildReason::TeamEngageCatch => {
+                "Adds slow/catch utility for low-engage team".to_owned()
+            }
             BuildReason::HpShredVsStackers(id) => {
                 format!("%HP shred vs {} health pool", self.name(Some(id)))
             }
@@ -3858,6 +3881,8 @@ impl Lab {
             BuildSlotKind::AntiSuppression => "QSS",
             BuildSlotKind::Evolve => "Evolve",
             BuildSlotKind::Scaling => "Scaling",
+            BuildSlotKind::TeamSynergy => self.t(TagTeam),
+            BuildSlotKind::Utility => self.t(TagUtility),
         }
     }
     fn build_filtered_champions(&self, cx: &App) -> Vec<usize> {
@@ -4886,6 +4911,59 @@ impl Lab {
                         .child(msg.clone()),
                 )
             })
+            .when(!build.priorities.is_empty(), |d| {
+                let mut pr = row().flex_wrap().gap(px(5.)).items_center().child(
+                    div()
+                        .text_size(rems(11. / 16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(p.muted))
+                        .child(self.t(BuildPrioritiesTitle)),
+                );
+                for &prio in &build.priorities {
+                    let (label, highlight) = match prio {
+                        BuildPriority::QssSuppression(id) => {
+                            (format!("QSS · {}", self.name(Some(id))), true)
+                        }
+                        BuildPriority::AntiHealNeeded(id) => {
+                            (format!("Anti-heal · {}", self.name(Some(id))), true)
+                        }
+                        BuildPriority::AntiHealCoveredByAlly(id) => {
+                            (format!("Ally anti-heal · {}", self.name(Some(id))), false)
+                        }
+                        BuildPriority::TankShred(id) => {
+                            (format!("Tank shred · {}", self.name(Some(id))), false)
+                        }
+                        BuildPriority::AntiDiveSurvival(id) => {
+                            (format!("Anti-dive · {}", self.name(Some(id))), true)
+                        }
+                        BuildPriority::LaneDefense(id) => {
+                            (format!("Lane def · {}", self.name(Some(id))), false)
+                        }
+                        BuildPriority::TeamDamagePivot => ("AP pivot".to_owned(), true),
+                        BuildPriority::SoloFrontlineDuty => ("Solo frontline".to_owned(), true),
+                        BuildPriority::EngageCatch => ("Engage / catch".to_owned(), false),
+                        BuildPriority::AllySynergy(id) => {
+                            (format!("Synergy · {}", self.name(Some(id))), false)
+                        }
+                    };
+                    pr = pr.child(
+                        row()
+                            .gap(px(4.))
+                            .px(px(7.))
+                            .py(px(2.))
+                            .rounded_full()
+                            .bg(rgb(if highlight { p.accent_soft } else { p.bg }))
+                            .border_1()
+                            .border_color(rgb(if highlight { p.accent_border } else { p.border }))
+                            .text_size(rems(11. / 16.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(p.text))
+                            .when(highlight, |r| r.child(dot(p.brand_spark, 4.)))
+                            .child(label),
+                    );
+                }
+                d.child(pr)
+            })
             .when(!threat_chips.is_empty(), |d| {
                 let mut tr = row().flex_wrap().gap_1();
                 for (txt, spark) in threat_chips {
@@ -5257,6 +5335,19 @@ impl Lab {
             RunePageReason::EarlyHpVsAllIn(id) => {
                 format!("Flat HP shard vs {} all-in", self.name(Some(id)))
             }
+            RunePageReason::GuardianVsEngage(id) => {
+                format!("Guardian pivoted vs {} engage", self.name(Some(id)))
+            }
+            RunePageReason::FleetSustainVsDoublePoke(id) => {
+                format!("Fleet Footwork vs {} double poke", self.name(Some(id)))
+            }
+            RunePageReason::AbsorbLifeVsPoke(id) => {
+                format!("Absorb Life vs {} poke lane", self.name(Some(id)))
+            }
+            RunePageReason::ScalingStormVsTanks => "Gathering Storm vs tanky frontline".to_owned(),
+            RunePageReason::RevitalizeWithEnchanter(id) => {
+                format!("Revitalize amplified by {}", self.name(Some(id)))
+            }
         };
         let mut prim_col = column().flex_1().min_w_0().gap(px(3.)).child(
             div()
@@ -5562,8 +5653,13 @@ impl Lab {
                     .child(self.t(BuildEarlyTitle)),
             );
             for alert in &build.early_alerts {
+                let timing_tag = alert.timing.map(|t| match t {
+                    BuyTiming::BeforeSlot1 => self.t(BuyBeforeFirst),
+                    BuyTiming::AfterSlot1 => self.t(BuyAfterFirst),
+                    BuyTiming::AfterBoots => self.t(BuyAfterBoots),
+                });
                 alerts_col = alerts_col.child(item_card(
-                    None,
+                    timing_tag,
                     alert.id,
                     alert.kind,
                     alert.reason,

@@ -346,4 +346,10 @@ catalog! {
     VerdictLocked => "Picked",
     SwapSpellsAria => "Swap D and F summoner spells",
     UpdateDismissAria => "Dismiss update notification",
+    BuildPrioritiesTitle => "Match priorities",
+    BuyBeforeFirst => "Before 1st",
+    BuyAfterFirst => "After 1st",
+    BuyAfterBoots => "After boots",
+    TagTeam => "Team",
+    TagUtility => "Catch",
 }

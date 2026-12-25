@@ -658,3 +658,166 @@ fn support_quest_upgrades_and_support_builds_adapt_to_both_teams() {
         milio_b.situational
     );
 }
+
+#[test]
+fn item_stats_and_synergy_matrix_cover_all_meta_items() {
+    use draft_core::{ITEM_META, item_stats, item_synergy_bonus};
+
+    for m in ITEM_META {
+        let info = item_info(m.id).unwrap_or_else(|| panic!("Missing item_info for {}", m.id));
+        assert!(info.gold > 0, "Zero gold for {} ({})", info.name, m.id);
+        let st = item_stats(m.id);
+        assert_eq!(
+            st.id, m.id,
+            "Missing item_stats for {} ({})",
+            info.name, m.id
+        );
+    }
+
+    // Infinity Edge rewards built crit and penalizes 0 crit
+    let (ie_0, _) = item_synergy_bonus(3031, &[]);
+    let (ie_25, ie_a1) = item_synergy_bonus(3031, &[3032]); // Yun Tal (25% crit)
+    let (ie_50, ie_a2) = item_synergy_bonus(3031, &[3032, 3046]); // Yun Tal + PD (50% crit)
+    assert!(ie_0 < 0);
+    assert!(ie_25 > 0 && ie_a1 == Some(3032));
+    assert!(ie_50 > ie_25 && ie_a2 == Some(3032));
+
+    // Rabadon's Deathcap scales with built AP
+    let (dc_low, _) = item_synergy_bonus(3089, &[]);
+    let (dc_high, dc_anchor) = item_synergy_bonus(3089, &[6655, 4645]); // Luden's + Shadowflame
+    assert!(dc_low < 0);
+    assert!(dc_high >= 20 && dc_anchor.is_some());
+
+    // Jak'Sho scales with built resists
+    let (js_low, _) = item_synergy_bonus(6665, &[]);
+    let (js_high, _) = item_synergy_bonus(6665, &[3068, 2504]); // Sunfire + Kaenic
+    assert!(js_high > js_low && js_high >= 15);
+
+    // Heartsteel synergizes with Bloodmail / Unending Despair / Riftmaker
+    for scaler in [2501, 2502, 4633] {
+        let (bonus, anchor) = item_synergy_bonus(scaler, &[3084]);
+        assert_eq!(bonus, 16, "Expected Heartsteel synergy for {scaler}");
+        assert_eq!(anchor, Some(3084));
+    }
+}
+
+#[test]
+fn dynamic_cores_ally_synergy_and_anti_duplication_work() {
+    use draft_core::{BuildArchetype, BuildPriority, BuildReason, BuyTiming};
+
+    // 1. Cleanse does NOT fire on knockup-only Draft::example(), DOES fire vs Leona/Ashe
+    let jinx = index(222).unwrap();
+    let example_jinx = Draft::example().recommend_build(true, Role::Bottom, jinx, None);
+    assert_eq!(
+        example_jinx.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Barrier],
+        "Knockup-only enemy comp must not force Cleanse on ADC"
+    );
+    let cc_comp = build_enemy_draft([516, 113, 127, 22, 89]); // Ornn, Sejuani, Lissandra, Ashe, Leona
+    let cc_jinx = cc_comp.recommend_build(true, Role::Bottom, jinx, None);
+    assert_eq!(
+        cc_jinx.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Cleanse]
+    );
+
+    // 2. Tank vs AP Top laner pivots core to MR flex core
+    let mut ap_lane = Draft::default();
+    ap_lane.set_pick(Role::Top.slot(false), index(17)); // Teemo (AP)
+    ap_lane.set_pick(Role::Mid.slot(false), index(103)); // Ahri (AP)
+    let ornn = index(516).unwrap();
+    let ornn_b = ap_lane.recommend_build(true, Role::Top, ornn, None);
+    assert!(
+        matches!(
+            ornn_b.core[0].reason,
+            BuildReason::CoreAdaptedVsLaneAp(_) | BuildReason::CoreAdaptedVsAp
+        ),
+        "Expected Ornn MR core pivot vs AP top, got {:?}",
+        ornn_b.core[0].reason
+    );
+
+    // 3. 4-AD ally team pivots Volibear/Jax to AP/Hybrid core
+    let mut ad_heavy_ally = Draft::example();
+    let voli = index(106).unwrap();
+    ad_heavy_ally.set_pick(Role::Top.slot(true), Some(voli));
+    ad_heavy_ally.set_pick(Role::Jungle.slot(true), index(64)); // Lee Sin AD
+    ad_heavy_ally.set_pick(Role::Mid.slot(true), index(238)); // Zed AD
+    ad_heavy_ally.set_pick(Role::Bottom.slot(true), index(222)); // Jinx AD
+    ad_heavy_ally.set_pick(Role::Support.slot(true), index(555)); // Pyke AD
+    let voli_b = ad_heavy_ally.recommend_build(true, Role::Top, voli, None);
+    assert_eq!(voli_b.core[0].reason, BuildReason::CoreAdaptedAllyNeedsAp);
+    assert_eq!(voli_b.archetype, BuildArchetype::ApBruiser);
+    assert!(voli_b.priorities.contains(&BuildPriority::TeamDamagePivot));
+
+    // 4. Ally AoE GW carrier (Brand) suppresses redundant early GW on ADC into moderate healing,
+    //    but keeps early GW into extreme healing/mega healer comps.
+    let mut mod_heal = build_enemy_draft([86, 64, 50, 51, 497]); // Swain = 46 healing (< 72)
+    mod_heal.set_pick(Role::Support.slot(true), index(63)); // Brand AoE GW carrier
+    let cait_skip = mod_heal.recommend_build(true, Role::Bottom, index(51).unwrap(), None);
+    assert!(
+        !cait_skip.early_alerts.iter().any(|a| a.id == 3123),
+        "Brand ally should cover moderate healing so ADC skips early Executioner's"
+    );
+    assert!(
+        cait_skip
+            .priorities
+            .iter()
+            .any(|p| matches!(p, BuildPriority::AntiHealCoveredByAlly(_)))
+    );
+
+    let mut extreme_heal = build_enemy_draft([266, 64, 50, 51, 16]); // Aatrox + Swain + Soraka (>= 72)
+    extreme_heal.set_pick(Role::Support.slot(true), index(63)); // Brand
+    let cait_buy = extreme_heal.recommend_build(true, Role::Bottom, index(51).unwrap(), None);
+    assert!(
+        cait_buy
+            .early_alerts
+            .iter()
+            .any(|a| a.id == 3123 && a.timing == Some(BuyTiming::AfterSlot1)),
+        "Extreme healing must still trigger early Executioner's with AfterSlot1 timing"
+    );
+}
+
+#[test]
+fn adaptive_runes_v3_pivot_guardian_absorb_life_and_shards() {
+    use draft_core::RunePageReason;
+
+    // 1. Enchanter Lulu into Leona + Zed + Vi dive pivots to Guardian (8465)
+    let dive_comp = build_enemy_draft([86, 254, 238, 145, 89]); // Garen, Vi, Zed, Kai'Sa, Leona
+    let lulu = index(117).unwrap();
+    let lulu_b = dive_comp.recommend_build(true, Role::Support, lulu, None);
+    assert_eq!(lulu_b.rune_page.primary_tree, 8400);
+    assert_eq!(lulu_b.rune_page.primary[0], 8465); // Guardian
+    assert_eq!(lulu_b.keystone, Keystone::Guardian);
+    assert!(matches!(
+        lulu_b.rune_page.reason,
+        RunePageReason::GuardianVsEngage(_)
+    ));
+
+    // 2. Melee Top (Garen) into poke (Teemo) picks Absorb Life (9101) + Second Wind (8444)
+    let mut poke_top = Draft::default();
+    poke_top.set_pick(Role::Top.slot(false), index(17)); // Teemo
+    let garen_b = poke_top.recommend_build(true, Role::Top, index(86).unwrap(), None);
+    assert!(garen_b.rune_page.primary.contains(&9101)); // Absorb Life
+    assert!(garen_b.rune_page.secondary.contains(&8444)); // Second Wind
+
+    // 3. Bruiser (Darius) with ally Enchanter (Lulu) takes Revitalize (8453) in Resolve
+    let mut enc_ally = Draft::default();
+    enc_ally.set_pick(Role::Support.slot(true), Some(lulu));
+    enc_ally.set_pick(Role::Top.slot(false), index(516)); // Ornn (low reducible CC)
+    let darius_b = enc_ally.recommend_build(true, Role::Top, index(122).unwrap(), None);
+    assert_eq!(darius_b.rune_page.secondary_tree, 8400);
+    assert!(
+        darius_b.rune_page.secondary.contains(&8453),
+        "Expected Revitalize with ally Lulu, got {:?}",
+        darius_b.rune_page.secondary
+    );
+
+    // 4. Sorcery mage (Lux Mid) into tank-heavy comp pivots Scorch -> Gathering Storm (8236)
+    let tank_comp = build_enemy_draft([516, 113, 31, 51, 89]); // Ornn, Sejuani, Cho'Gath, Caitlyn, Leona
+    let lux_b = tank_comp.recommend_build(true, Role::Mid, index(99).unwrap(), None);
+    assert_eq!(lux_b.rune_page.primary_tree, 8200);
+    assert!(
+        lux_b.rune_page.primary.contains(&8236),
+        "Expected Gathering Storm vs heavy tanks, got {:?}",
+        lux_b.rune_page.primary
+    );
+}

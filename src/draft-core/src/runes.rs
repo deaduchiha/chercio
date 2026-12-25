@@ -109,6 +109,21 @@ pub enum RunePageReason {
     ResolveBonePlatingVsBurst(usize),
     TenacityShardVsCc(usize),
     EarlyHpVsAllIn(usize),
+    GuardianVsEngage(usize),
+    FleetSustainVsDoublePoke(usize),
+    AbsorbLifeVsPoke(usize),
+    ScalingStormVsTanks,
+    RevitalizeWithEnchanter(usize),
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RuneContext<'a> {
+    pub enemy_laner: Option<usize>,
+    pub enemy_partner: Option<usize>,
+    pub enemy_jg: Option<usize>,
+    pub ally_enchanter: Option<usize>,
+    pub range_disadvantage: bool,
+    pub threats: &'a EnemyThreatSummary,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +157,31 @@ fn keystone_to_tree_and_id(ks: Keystone) -> (u32, u32) {
     }
 }
 
+impl Default for &'static EnemyThreatSummary {
+    fn default() -> Self {
+        static EMPTY: EnemyThreatSummary = EnemyThreatSummary {
+            armor_stack: 0,
+            hp_stack: 0,
+            healing: 0,
+            shields: 0,
+            burst_dive: 0,
+            ap_share: 0,
+            ad_share: 0,
+            crit_auto: 0,
+            reducible_cc: 0,
+            knockup_cc: 0,
+            suppression: None,
+            top_tank: None,
+            top_healer: None,
+            top_diver: None,
+            top_ap: None,
+            top_crit: None,
+            top_shielder: None,
+        };
+        &EMPTY
+    }
+}
+
 /// Generates a legal, matchup-adapted 9-slot patch 16.24.1 Rune Page for any champion.
 #[allow(clippy::too_many_arguments)]
 pub fn recommend_rune_page(
@@ -152,12 +192,13 @@ pub fn recommend_rune_page(
     base_keystone: Keystone,
     keystone_override: Option<u32>,
     sec_tree_override: Option<u32>,
-    enemy_laner: Option<usize>,
-    threats: &EnemyThreatSummary,
+    ctx: RuneContext<'_>,
 ) -> RunePage {
     let key = CHAMPIONS[champ_id].key;
     let manaless = (kit_flags & KIT_MANALESS) != 0;
     let melee = (kit_flags & KIT_MELEE) != 0;
+    let enemy_laner = ctx.enemy_laner;
+    let threats = ctx.threats;
 
     // 1. Primary Tree & Keystone (Garen uses Conqueror + Sorcery Celerity/Axiom by default)
     let (mut primary_tree, mut keystone_id) = if key == 86 {
@@ -183,16 +224,75 @@ pub fn recommend_rune_page(
 
     let tank_heavy = threats.armor_stack >= 42 || threats.hp_stack >= 50;
     let laner_is_poke = enemy_laner.is_some_and(|e| champion_profile(e).tags.has(POKE));
+    let partner_is_poke = ctx
+        .enemy_partner
+        .is_some_and(|e| champion_profile(e).tags.has(POKE));
     let laner_is_burst = enemy_laner.is_some_and(|e| champion_profile(e).dive >= 3);
+    let laner_is_early_threat = enemy_laner.is_some_and(|e| {
+        let p = champion_profile(e);
+        p.early >= 3 || p.dive >= 3
+    }) || ctx.enemy_jg.is_some_and(|j| {
+        let p = champion_profile(j);
+        p.early >= 3 && p.dive >= 3
+    });
 
     let mut adapted = false;
     let mut reason = RunePageReason::StandardKitOptimal;
+
+    // 1b. Enchanter Support Guardian pivot into hard-engage/dive Bot lanes (never Yuumi)
+    let bot_engage_threat = [enemy_laner, ctx.enemy_partner]
+        .into_iter()
+        .flatten()
+        .find(|&e| {
+            let ep = champion_profile(e);
+            (ep.engage >= 3 && ep.cc >= 2) || ep.dive >= 3
+        });
+    let mut guardian_pivot = false;
+    if keystone_override.is_none()
+        && role == Role::Support
+        && arch == BuildArchetype::Enchanter
+        && key != 350
+        && threats.burst_dive >= 60
+        && let Some(threat) = bot_engage_threat
+    {
+        primary_tree = 8400;
+        keystone_id = 8465; // Guardian
+        guardian_pivot = true;
+        adapted = true;
+        reason = RunePageReason::GuardianVsEngage(threat);
+    }
+
+    // 1c. Bot 2v2 double-poke sustain pivot to Fleet Footwork
+    let mut fleet_poke_pivot = false;
+    if !guardian_pivot
+        && keystone_override.is_none()
+        && role == Role::Bottom
+        && primary_tree == 8000
+        && !matches!(key, 222 | 145)
+        && laner_is_poke
+        && partner_is_poke
+        && ctx.range_disadvantage
+        && let Some(opp) = enemy_laner
+    {
+        keystone_id = 8021; // Fleet Footwork
+        fleet_poke_pivot = true;
+        adapted = true;
+        reason = RunePageReason::FleetSustainVsDoublePoke(opp);
+    }
 
     // 2. Primary Rows 1-3 (guaranteed valid in primary_tree, zero mana runes on manaless!)
     let (p1, p2, p3) = match primary_tree {
         // Precision (8000)
         8000 => {
-            let r1 = if !manaless && matches!(key, 81 | 42 | 236 | 498 | 15 | 21 | 901) {
+            let r1 = if fleet_poke_pivot {
+                9101 // Absorb Life
+            } else if melee && matches!(role, Role::Top | Role::Mid) && laner_is_poke {
+                if !adapted && let Some(opp) = enemy_laner {
+                    adapted = true;
+                    reason = RunePageReason::AbsorbLifeVsPoke(opp);
+                }
+                9101 // Absorb Life for lane poke sustain
+            } else if !manaless && matches!(key, 81 | 42 | 236 | 498 | 15 | 21 | 901) {
                 8009 // Presence of Mind
             } else {
                 9111 // Triumph
@@ -299,6 +399,12 @@ pub fn recommend_rune_page(
                 8232 // Waterwalking
             } else if matches!(key, 69 | 13 | 136 | 112 | 8 | 45 | 147 | 37) {
                 8236 // Gathering Storm
+            } else if threats.armor_stack >= 45 {
+                if !adapted {
+                    adapted = true;
+                    reason = RunePageReason::ScalingStormVsTanks;
+                }
+                8236 // Gathering Storm vs tanky scaling comps
             } else {
                 8237 // Scorch
             };
@@ -340,7 +446,9 @@ pub fn recommend_rune_page(
             } else {
                 8446 // Demolish
             };
-            let r2 = if role == Role::Jungle {
+            let r2 = if guardian_pivot {
+                8473 // Bone Plating for Guardian anti-engage pivot
+            } else if role == Role::Jungle {
                 8429 // Conditioning (no lane poke/burst pivot in Jungle)
             } else if laner_is_poke {
                 if let Some(e) = enemy_laner {
@@ -361,6 +469,12 @@ pub fn recommend_rune_page(
                 8453 // Revitalize
             } else if threats.reducible_cc >= 40 {
                 8242 // Unflinching
+            } else if let Some(enc) = ctx.ally_enchanter {
+                if !adapted {
+                    adapted = true;
+                    reason = RunePageReason::RevitalizeWithEnchanter(enc);
+                }
+                8453 // Revitalize amplified by allied enchanter
             } else {
                 8451 // Overgrowth
             };
@@ -371,7 +485,13 @@ pub fn recommend_rune_page(
     // 3. Secondary Tree & 2 Distinct-Row Runes
     let explicit_sec =
         sec_tree_override.filter(|&st| st != primary_tree && rune_tree_info(st).is_some());
-    let (mut sec_tree, mut s1, mut s2) = if let Some(st) = explicit_sec {
+    let (mut sec_tree, mut s1, mut s2) = if guardian_pivot {
+        if !manaless {
+            (8200, 8226, 8210) // Manaflow Band + Transcendence
+        } else {
+            (8200, 8224, 8210) // Axiom Arcanist + Transcendence
+        }
+    } else if let Some(st) = explicit_sec {
         match st {
             8000 => (8000, 9111, 9104), // Triumph + Legend: Alacrity
             8100 if role == Role::Jungle => (8100, 8143, 8105), // Sudden Impact + Relentless Hunter
@@ -419,6 +539,12 @@ pub fn recommend_rune_page(
                     || matches!(key, 875 | 98 | 799)
                 {
                     8453 // Revitalize (amps W shields & omnivamp/sustain)
+                } else if let Some(enc) = ctx.ally_enchanter {
+                    if !adapted {
+                        adapted = true;
+                        reason = RunePageReason::RevitalizeWithEnchanter(enc);
+                    }
+                    8453 // Revitalize amplified by allied enchanter
                 } else {
                     8451 // Overgrowth
                 };
@@ -450,6 +576,12 @@ pub fn recommend_rune_page(
         let resolve_s2 =
             if (kit_flags & crate::builds::KIT_SELF_HEALER) != 0 || matches!(key, 875 | 98 | 799) {
                 8453 // Revitalize
+            } else if let Some(enc) = ctx.ally_enchanter {
+                if !adapted {
+                    adapted = true;
+                    reason = RunePageReason::RevitalizeWithEnchanter(enc);
+                }
+                8453 // Revitalize with allied enchanter
             } else {
                 8451 // Overgrowth
             };
@@ -483,7 +615,9 @@ pub fn recommend_rune_page(
         _ => OffenseShard::AdaptiveForce,
     };
 
-    let flex = if matches!(key, 86 | 120 | 27 | 77) {
+    let flex = if matches!(key, 86 | 120 | 27 | 77 | 876 | 122)
+        || (ctx.range_disadvantage && melee && matches!(role, Role::Top | Role::Mid))
+    {
         FlexShard::MoveSpeed
     } else if arch.is_tank() || arch == BuildArchetype::Enchanter {
         FlexShard::ScalingHealth
@@ -497,8 +631,8 @@ pub fn recommend_rune_page(
             reason = RunePageReason::TenacityShardVsCc(e);
         }
         DefenseShard::TenacitySlowResist
-    } else if laner_is_burst {
-        if !adapted && let Some(e) = enemy_laner {
+    } else if laner_is_early_threat {
+        if !adapted && let Some(e) = enemy_laner.or(ctx.enemy_jg) {
             adapted = true;
             reason = RunePageReason::EarlyHpVsAllIn(e);
         }
