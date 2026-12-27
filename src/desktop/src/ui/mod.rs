@@ -2313,7 +2313,49 @@ impl Lab {
                 } else {
                     self.role(role).to_owned()
                 };
-                slot = slot.child(
+                slot = slot.child(if display_champ.is_none() {
+                    row()
+                        .flex_1()
+                        .min_w_0()
+                        .justify_between()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(
+                            row()
+                                .min_w_0()
+                                .gap(px(6.))
+                                .items_center()
+                                .child(lane_icon(role, 13., color))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .text_sm()
+                                        .font_weight(if is_my_slot {
+                                            FontWeight::MEDIUM
+                                        } else {
+                                            FontWeight::NORMAL
+                                        })
+                                        .text_color(rgb(if is_my_slot { p.text } else { p.muted }))
+                                        .text_ellipsis()
+                                        .child(slot_title),
+                                ),
+                        )
+                        .when(is_my_slot, |d| {
+                            d.child(
+                                div()
+                                    .flex_none()
+                                    .px(px(5.))
+                                    .py(px(1.))
+                                    .rounded_sm()
+                                    .bg(rgb(p.primary_fill))
+                                    .text_size(rems(10.5 / 16.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(p.primary_text))
+                                    .child(self.t(YouSlotBadge)),
+                            )
+                        })
+                        .into_any_element()
+                } else {
                     column()
                         .flex_1()
                         .min_w_0()
@@ -2321,20 +2363,20 @@ impl Lab {
                         .child(
                             row()
                                 .justify_between()
-                                .child(row().gap(px(4.)).child(lane_icon(role, 11., p.muted)).when(
-                                    display_champ.is_some(),
-                                    |d| {
-                                        d.child(
+                                .child(
+                                    row()
+                                        .gap(px(4.))
+                                        .child(lane_icon(role, 11., p.muted))
+                                        .child(
                                             div()
                                                 .text_color(rgb(p.muted))
                                                 .text_size(rems(11.5 / 16.))
                                                 .child(self.role(role)),
-                                        )
-                                    },
-                                ))
+                                        ),
+                                )
                                 .child(
                                     row()
-                                        .gap(px(3.))
+                                        .gap(px(5.))
                                         .items_center()
                                         .when_some(dmg_chip, |d, chip| d.child(chip))
                                         .when(hover_champ.is_some(), |d| {
@@ -2353,13 +2395,13 @@ impl Lab {
                                         .when(is_my_slot, |d| {
                                             d.child(
                                                 div()
-                                                    .px(px(4.))
+                                                    .px(px(5.))
                                                     .py(px(1.))
                                                     .rounded_sm()
-                                                    .bg(rgb(p.accent_fill))
+                                                    .bg(rgb(p.primary_fill))
                                                     .text_size(rems(10.5 / 16.))
                                                     .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(rgb(p.accent_text))
+                                                    .text_color(rgb(p.primary_text))
                                                     .child(self.t(YouSlotBadge)),
                                             )
                                         })
@@ -2376,18 +2418,21 @@ impl Lab {
                                                         "{} {slot_name}",
                                                         self.t(ClearSlot)
                                                     ))
-                                                    .size(px(20.))
+                                                    .size(px(22.))
                                                     .justify_center()
-                                                    .rounded_sm()
+                                                    .rounded_md()
+                                                    .border_1()
+                                                    .border_color(rgb(p.surface))
                                                     .text_xs()
                                                     .text_color(rgb(p.muted))
                                                     .cursor_pointer()
                                                     .hover(move |s| {
-                                                        s.bg(rgb(p.surface_hover))
-                                                            .text_color(rgb(p.text))
+                                                        s.bg(rgb(p.red_soft))
+                                                            .border_color(rgb(p.red_border))
+                                                            .text_color(rgb(p.red))
                                                     })
                                                     .focus_visible(move |s| {
-                                                        s.border_1().border_color(rgb(p.accent))
+                                                        s.border_color(rgb(p.accent))
                                                     })
                                                     .on_click(cx.listener(move |this, _, _, cx| {
                                                         cx.stop_propagation();
@@ -2416,21 +2461,15 @@ impl Lab {
                         )
                         .child(
                             div()
+                                .min_w_0()
                                 .text_sm()
-                                .font_weight(if display_champ.is_some() {
-                                    FontWeight::SEMIBOLD
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .text_color(rgb(if display_champ.is_some() {
-                                    p.text
-                                } else {
-                                    p.muted
-                                }))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.text))
                                 .text_ellipsis()
                                 .child(slot_title),
-                        ),
-                );
+                        )
+                        .into_any_element()
+                });
             }
             slots = slots.child(slot);
         }
@@ -3112,25 +3151,25 @@ impl Lab {
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
             .aria_selected(bans_active)
-            .h(px(32.))
+            .h(px(30.))
             .px(px(10.))
             .rounded_md()
-            .bg(rgb(if bans_active {
-                p.accent_soft
-            } else {
-                p.surface
-            }))
+            .bg(rgb(if bans_active { p.accent_soft } else { p.bg }))
             .border_1()
             .border_color(rgb(if bans_active {
                 p.accent_border
             } else {
-                p.surface
+                p.border
             }))
             .text_xs()
             .font_weight(FontWeight::MEDIUM)
-            .text_color(rgb(if bans_active { p.accent } else { p.muted }))
+            .text_color(rgb(if bans_active { p.accent } else { p.text }))
             .cursor_pointer()
-            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .hover(move |s| {
+                s.bg(rgb(p.surface_hover))
+                    .border_color(rgb(p.accent_border))
+                    .text_color(rgb(p.text))
+            })
             .focus_visible(move |s| s.border_color(rgb(p.accent)))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.show_bans = !this.show_bans;
@@ -3151,25 +3190,29 @@ impl Lab {
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
             .aria_label(self.t(CopyDraft))
-            .h(px(32.))
+            .h(px(30.))
             .px(px(10.))
             .rounded_md()
             .bg(rgb(if self.copied_draft {
                 p.accent_soft
             } else {
-                p.surface
+                p.bg
             }))
             .border_1()
             .border_color(rgb(if self.copied_draft {
                 p.accent_border
             } else {
-                p.surface
+                p.border
             }))
             .text_xs()
             .font_weight(FontWeight::MEDIUM)
-            .text_color(rgb(if self.copied_draft { p.accent } else { p.muted }))
+            .text_color(rgb(if self.copied_draft { p.accent } else { p.text }))
             .cursor_pointer()
-            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .hover(move |s| {
+                s.bg(rgb(p.surface_hover))
+                    .border_color(rgb(p.accent_border))
+                    .text_color(rgb(p.text))
+            })
             .focus_visible(move |s| s.border_color(rgb(p.accent)))
             .on_click(cx.listener(|this, _, _, cx| {
                 let summary = this.board.copy_summary_text();
@@ -3208,21 +3251,25 @@ impl Lab {
                 })
                 .into()
             })
-            .size(px(32.))
+            .size(px(30.))
             .justify_center()
-            .rounded_md()
-            .bg(rgb(if guide_open { p.accent_soft } else { p.surface }))
+            .rounded_full()
+            .bg(rgb(if guide_open { p.accent_soft } else { p.bg }))
             .border_1()
             .border_color(rgb(if guide_open {
                 p.accent_border
             } else {
-                p.surface
+                p.border
             }))
             .text_xs()
             .font_weight(FontWeight::BOLD)
             .text_color(rgb(if guide_open { p.accent } else { p.muted }))
             .cursor_pointer()
-            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .hover(move |s| {
+                s.bg(rgb(p.surface_hover))
+                    .border_color(rgb(p.accent_border))
+                    .text_color(rgb(p.text))
+            })
             .focus_visible(move |s| s.border_color(rgb(p.accent)))
             .on_click(cx.listener(|this, _, _, cx| {
                 if this.guide_visible() {
@@ -3258,7 +3305,7 @@ impl Lab {
                 .when(!tab_enabled || importing, |d| d.tab_stop(false))
                 .role(gpui::Role::Button)
                 .gap(px(5.))
-                .h(px(32.))
+                .h(px(30.))
                 .px(px(12.))
                 .rounded_md()
                 .bg(rgb(p.primary_fill))
@@ -3286,42 +3333,69 @@ impl Lab {
         let mut actions = row()
             .flex_wrap()
             .items_center()
-            .gap(px(3.))
+            .gap(px(5.))
             .when_some(import_btn, |d, btn| d.child(btn))
             .child(bans_toggle)
             .when(self.board.can_undo(), |d| {
                 d.child(
                     self.button("undo", Action::Undo, cx)
-                        .h(px(32.))
+                        .h(px(30.))
                         .px(px(10.))
-                        .bg(rgb(p.surface))
-                        .border_color(rgb(p.surface))
+                        .bg(rgb(p.bg))
+                        .border_color(rgb(p.border))
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(p.accent))
                         .child(self.t(Revert)),
                 )
             })
-            .child(
-                self.button("clear", Action::Clear, cx)
-                    .h(px(32.))
-                    .px(px(10.))
-                    .bg(rgb(p.surface))
-                    .border_color(rgb(p.surface))
-                    .text_xs()
-                    .text_color(rgb(p.muted))
-                    .child(self.t(ClearAll)),
-            )
-            .child(
-                self.button("reset", Action::Reset, cx)
-                    .h(px(32.))
-                    .px(px(10.))
-                    .bg(rgb(p.surface))
-                    .border_color(rgb(p.surface))
-                    .text_xs()
-                    .text_color(rgb(p.muted))
-                    .child(self.t(ResetBoard)),
-            )
+            .when(!compact, |d| {
+                d.child(div().w(px(1.)).h(px(18.)).mx(px(2.)).bg(rgb(p.divider)))
+            })
+            .child({
+                let mk_danger = |id: &'static str,
+                                 action: Action,
+                                 lbl: Label,
+                                 cx: &mut Context<Self>| {
+                    row()
+                        .id(id)
+                        .when(tab_enabled, |d| d.tab_index(0))
+                        .when(!tab_enabled, |d| d.tab_stop(false))
+                        .role(gpui::Role::Button)
+                        .justify_center()
+                        .h(px(30.))
+                        .px(px(10.))
+                        .rounded_md()
+                        .bg(rgb(p.bg))
+                        .border_1()
+                        .border_color(rgb(p.border))
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(p.muted))
+                        .cursor_pointer()
+                        .hover(move |s| {
+                            s.bg(rgb(p.red_soft))
+                                .border_color(rgb(p.red_border))
+                                .text_color(rgb(p.red))
+                        })
+                        .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
+                        .on_click(cx.listener(move |this, _, w, cx| this.dispatch(action, w, cx)))
+                        .on_key_down(cx.listener(move |this, e: &KeyDownEvent, w, cx| {
+                            if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                                this.dispatch(action, w, cx);
+                                cx.stop_propagation();
+                            }
+                        }))
+                        .child(self.t(lbl))
+                };
+                row()
+                    .gap(px(5.))
+                    .child(mk_danger("clear", Action::Clear, ClearAll, cx))
+                    .child(mk_danger("reset", Action::Reset, ResetBoard, cx))
+            })
+            .when(!compact, |d| {
+                d.child(div().w(px(1.)).h(px(18.)).mx(px(2.)).bg(rgb(p.divider)))
+            })
             .child(copy_btn);
         if !compact {
             actions = actions.child(guide_toggle);
@@ -4201,9 +4275,9 @@ impl Lab {
                         .id(("bdraft-quick", id))
                         .tab_stop(false)
                         .role(gpui::Role::Button)
-                        .h(px(24.))
-                        .px(px(6.))
-                        .gap(px(4.))
+                        .h(px(26.))
+                        .px(px(7.))
+                        .gap(px(5.))
                         .rounded_full()
                         .bg(rgb(if active { p.accent_fill } else { p.bg }))
                         .border_1()
@@ -4215,7 +4289,11 @@ impl Lab {
                             p.red_border
                         }))
                         .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
+                        .font_weight(if active {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::MEDIUM
+                        })
                         .text_color(rgb(if active { p.accent_text } else { p.text }))
                         .cursor_pointer()
                         .hover(move |s| {
@@ -4223,6 +4301,7 @@ impl Lab {
                                 s.bg(rgb(p.accent_hover))
                             } else {
                                 s.bg(rgb(p.surface_hover))
+                                    .border_color(rgb(p.accent_border))
                             }
                         })
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -4424,77 +4503,12 @@ impl Lab {
                 }
             })
             .collect();
-        let context_bar = row()
-            .w_full()
-            .min_h(px(30.))
-            .justify_between()
-            .flex_wrap()
-            .gap(px(6.))
-            .child(
-                row()
-                    .gap(px(6.))
-                    .text_xs()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(p.muted))
-                    .child(lane_icon(build.role, 12., p.muted))
-                    .child(format!(
-                        "{} · {} ({})",
-                        self.t(TabBuild),
-                        self.name(Some(build.champ_id)),
-                        self.role(build.role)
-                    )),
-            )
-            .child(
-                row()
-                    .gap(px(8.))
-                    .when(!compact && !enemy_ids.is_empty(), |d| {
-                        let mut enemies = row().gap(px(3.));
-                        for eid in enemy_ids.iter().take(5) {
-                            enemies = enemies.child(
-                                div()
-                                    .rounded_sm()
-                                    .overflow_hidden()
-                                    .child(self.portrait(*eid, 18., cx)),
-                            );
-                        }
-                        d.child(
-                            row()
-                                .gap(px(5.))
-                                .text_xs()
-                                .text_color(rgb(p.muted))
-                                .child(self.t(BuildAdaptedVs))
-                                .child(enemies),
-                        )
-                    })
-                    .child(
-                        row()
-                            .id("build-edit-draft")
-                            .tab_stop(false)
-                            .role(gpui::Role::Button)
-                            .h(px(30.))
-                            .px(px(10.))
-                            .rounded_md()
-                            .bg(rgb(p.surface))
-                            .border_1()
-                            .border_color(rgb(p.border))
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(p.muted))
-                            .cursor_pointer()
-                            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
-                            .on_click(cx.listener(|this, _, w, cx| {
-                                this.select_top_tab(0, w, cx);
-                            }))
-                            .child(format!("{} →", self.t(BuildEditDraftBtn))),
-                    ),
-            );
-        root = root.child(context_bar);
 
-        // Role override bar + optional playstyle toggle (single clean row)
+        // Role override bar + optional playstyle toggle + Adapted vs + Edit draft (single clean row)
         let mut role_bar = row()
             .p(px(2.))
             .gap(px(2.))
-            .rounded_md()
+            .rounded_lg()
             .bg(rgb(p.surface))
             .border_1()
             .border_color(rgb(p.border));
@@ -4502,10 +4516,10 @@ impl Lab {
             let active = role == build.role;
             role_bar = role_bar.child(
                 self.button(("brole", role as usize), Action::SetBuildRole(role), cx)
-                    .h(px(30.))
+                    .h(px(28.))
                     .px(px(9.))
                     .gap(px(4.))
-                    .rounded_sm()
+                    .rounded_md()
                     .text_xs()
                     .border_color(rgb(if active { p.accent_border } else { p.surface }))
                     .bg(rgb(if active {
@@ -4536,9 +4550,9 @@ impl Lab {
             .when(!tab_enabled, |d| d.tab_stop(false))
             .role(gpui::Role::Button)
             .cursor_pointer()
-            .h(px(30.))
-            .px(px(10.))
-            .rounded_md()
+            .h(px(34.))
+            .px(px(11.))
+            .rounded_lg()
             .bg(rgb(if self.copied_build {
                 p.accent_soft
             } else {
@@ -4548,12 +4562,16 @@ impl Lab {
             .border_color(rgb(if self.copied_build {
                 p.accent_border
             } else {
-                p.bg
+                p.border
             }))
             .text_xs()
             .font_weight(FontWeight::MEDIUM)
-            .text_color(rgb(if self.copied_build { p.accent } else { p.muted }))
-            .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+            .text_color(rgb(if self.copied_build { p.accent } else { p.text }))
+            .hover(move |s| {
+                s.bg(rgb(p.surface_hover))
+                    .border_color(rgb(p.accent_border))
+                    .text_color(rgb(p.text))
+            })
             .focus_visible(move |s| s.border_color(rgb(p.accent)))
             .on_click(cx.listener(|this, _, _, cx| {
                 if let Some(txt) = this.board.copy_build_text() {
@@ -4566,11 +4584,7 @@ impl Lab {
             } else {
                 CopyBuildBtn
             }));
-        let mut build_controls = row()
-            .flex_wrap()
-            .justify_between()
-            .gap(px(6.))
-            .child(role_bar);
+        let mut controls_left = row().flex_wrap().items_center().gap(px(6.)).child(role_bar);
         if let Some((prim_lbl, alt_lbl)) = build.variant_labels {
             let p_act = build.variant == BuildVariant::Primary;
             let a_act = build.variant == BuildVariant::Alternate;
@@ -4581,9 +4595,9 @@ impl Lab {
                          cx: &mut Context<Self>| {
                 self.button(id, Action::SetBuildVariant(target), cx)
                     .aria_selected(active)
-                    .h(px(30.))
+                    .h(px(28.))
                     .px(px(10.))
-                    .rounded_sm()
+                    .rounded_md()
                     .text_xs()
                     .border_color(rgb(if active { p.accent_border } else { p.surface }))
                     .bg(rgb(if active {
@@ -4599,11 +4613,11 @@ impl Lab {
                     .when(active, |d| d.font_weight(FontWeight::MEDIUM))
                     .child(lbl)
             };
-            build_controls = build_controls.child(
+            controls_left = controls_left.child(
                 row()
                     .p(px(2.))
                     .gap(px(2.))
-                    .rounded_md()
+                    .rounded_lg()
                     .bg(rgb(p.surface))
                     .border_1()
                     .border_color(rgb(p.border))
@@ -4623,6 +4637,60 @@ impl Lab {
                     )),
             );
         }
+        let controls_right = row()
+            .gap(px(8.))
+            .items_center()
+            .when(!compact && !enemy_ids.is_empty(), |d| {
+                let mut enemies = row().gap(px(3.));
+                for eid in enemy_ids.iter().take(5) {
+                    enemies = enemies.child(
+                        div()
+                            .rounded_sm()
+                            .overflow_hidden()
+                            .child(self.portrait(*eid, 18., cx)),
+                    );
+                }
+                d.child(
+                    row()
+                        .gap(px(5.))
+                        .text_xs()
+                        .text_color(rgb(p.muted))
+                        .child(self.t(BuildAdaptedVs))
+                        .child(enemies),
+                )
+            })
+            .child(
+                row()
+                    .id("build-edit-draft")
+                    .tab_stop(false)
+                    .role(gpui::Role::Button)
+                    .h(px(32.))
+                    .px(px(11.))
+                    .rounded_lg()
+                    .bg(rgb(p.surface))
+                    .border_1()
+                    .border_color(rgb(p.border))
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(p.text))
+                    .cursor_pointer()
+                    .hover(move |s| {
+                        s.bg(rgb(p.surface_hover))
+                            .border_color(rgb(p.accent_border))
+                    })
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        this.select_top_tab(0, w, cx);
+                    }))
+                    .child(format!("{} →", self.t(BuildEditDraftBtn))),
+            );
+        let build_controls = row()
+            .w_full()
+            .flex_wrap()
+            .justify_between()
+            .items_center()
+            .gap(px(8.))
+            .child(controls_left)
+            .child(controls_right);
         let importing = self.importing_lcu;
         let import_lol_btn = row()
             .id("import-to-lol")
@@ -4632,12 +4700,13 @@ impl Lab {
             .aria_label(self.t(ImportToLolBtn))
             .flex_none()
             .cursor_pointer()
-            .h_9()
-            .px_4()
-            .gap_2()
-            .rounded_md()
+            .h(px(34.))
+            .px(px(13.))
+            .gap(px(6.))
+            .rounded_lg()
             .bg(rgb(p.primary_fill))
-            .text_sm()
+            .shadow_xs()
+            .text_xs()
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(p.primary_text))
             .hover(move |s| s.bg(rgb(p.primary_hover)))
@@ -4660,36 +4729,25 @@ impl Lab {
             LcuStatus::ConnectedIdle | LcuStatus::InGame => (p.accent, self.t(ImportClientReady)),
             LcuStatus::WaitingForClient => (p.muted, self.t(ImportNeedClientMsg)),
         };
-        let import_bar = row()
-            .flex_wrap()
-            .justify_between()
-            .gap_2()
-            .pt(px(2.))
-            .child(import_lol_btn)
-            .child(
-                column()
-                    .when(!compact, |d| d.items_end())
-                    .gap(px(1.))
-                    .child(
-                        row()
-                            .gap(px(5.))
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(if self.lcu_status == LcuStatus::WaitingForClient {
-                                p.muted
-                            } else {
-                                p.text
-                            }))
-                            .child(dot(import_dot, 6.))
-                            .child(import_status),
-                    )
-                    .child(
-                        div()
-                            .text_size(rems(11. / 16.))
-                            .text_color(rgb(p.muted))
-                            .child(self.t(ImportScopeSummary)),
-                    ),
-            );
+        let lcu_status_pill = row()
+            .gap(px(5.))
+            .items_center()
+            .text_xs()
+            .text_color(rgb(if self.lcu_status == LcuStatus::WaitingForClient {
+                p.muted
+            } else {
+                p.text
+            }))
+            .child(dot(import_dot, 6.))
+            .child(div().font_weight(FontWeight::MEDIUM).child(import_status))
+            .when(!compact, |d| {
+                d.child(
+                    div()
+                        .text_size(rems(11. / 16.))
+                        .text_color(rgb(p.muted))
+                        .child(format!("· {}", self.t(ImportScopeSummary))),
+                )
+            });
         let sync_meta_btn = if has_proxy {
             let syncing = self.syncing_meta;
             Some(
@@ -4699,13 +4757,20 @@ impl Lab {
                     .when(!tab_enabled || syncing, |d| d.tab_stop(false))
                     .role(gpui::Role::Button)
                     .cursor_pointer()
-                    .h(px(24.))
-                    .px(px(7.))
-                    .rounded_md()
+                    .h(px(34.))
+                    .px(px(10.))
+                    .rounded_lg()
                     .bg(rgb(p.bg))
+                    .border_1()
+                    .border_color(rgb(p.border))
                     .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(p.muted))
-                    .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                    .hover(move |s| {
+                        s.bg(rgb(p.surface_hover))
+                            .border_color(rgb(p.accent_border))
+                            .text_color(rgb(p.text))
+                    })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.sync_meta_builds(cx);
                         cx.notify();
@@ -4717,9 +4782,11 @@ impl Lab {
         };
         let hero_actions = row()
             .flex_none()
-            .gap(px(4.))
+            .items_center()
+            .gap(px(6.))
             .when_some(sync_meta_btn, |r, btn| r.child(btn))
-            .child(copy_build_btn);
+            .child(copy_build_btn)
+            .child(import_lol_btn);
         let mut hero_actions_slot = Some(hero_actions);
         root = root.child(build_controls);
 
@@ -4729,24 +4796,45 @@ impl Lab {
             self.t(BuildCoreOffline).to_owned()
         };
 
-        // Hero Champion + Keystone header card + Detected Enemy Threats
+        // Hero Champion + Keystone header card + deduplicated macro threat chips
+        let has_tank_shred = build
+            .priorities
+            .iter()
+            .any(|pr| matches!(pr, BuildPriority::TankShred(_)));
+        let has_anti_dive = build
+            .priorities
+            .iter()
+            .any(|pr| matches!(pr, BuildPriority::AntiDiveSurvival(_)));
+        let has_anti_heal = build.priorities.iter().any(|pr| {
+            matches!(
+                pr,
+                BuildPriority::AntiHealNeeded(_) | BuildPriority::AntiHealCoveredByAlly(_)
+            )
+        });
+        let has_qss = build
+            .priorities
+            .iter()
+            .any(|pr| matches!(pr, BuildPriority::QssSuppression(_)));
         let mut threat_chips = Vec::new();
-        if let Some(tank) = build.threats.top_tank
+        if !has_tank_shred
+            && let Some(tank) = build.threats.top_tank
             && build.threats.armor_stack >= 40
         {
             threat_chips.push((format!("Frontline: {}", self.name(Some(tank))), false));
         }
-        if let Some(diver) = build.threats.top_diver
+        if !has_anti_dive
+            && let Some(diver) = build.threats.top_diver
             && build.threats.burst_dive >= 34
         {
             threat_chips.push((format!("Dive: {}", self.name(Some(diver))), true));
         }
-        if let Some(healer) = build.threats.top_healer
+        if !has_anti_heal
+            && let Some(healer) = build.threats.top_healer
             && build.threats.healing >= 44
         {
             threat_chips.push((format!("Healing: {}", self.name(Some(healer))), true));
         }
-        if let Some(sup) = build.threats.suppression {
+        if !has_qss && let Some(sup) = build.threats.suppression {
             threat_chips.push((format!("Suppression: {}", self.name(Some(sup))), true));
         }
         if build.threats.knockup_cc >= 60 {
@@ -4810,7 +4898,7 @@ impl Lab {
                 .when(!tab_enabled, |d| d.tab_stop(false))
                 .role(gpui::Role::Button)
                 .aria_label(aria)
-                .px(px(7.))
+                .px(px(8.))
                 .py(px(3.))
                 .gap(px(4.))
                 .rounded_md()
@@ -4818,7 +4906,11 @@ impl Lab {
                 .border_1()
                 .border_color(rgb(border))
                 .cursor_pointer()
-                .hover(move |s| s.border_color(rgb(hover_border)))
+                .hover(move |s| {
+                    s.bg(rgb(p.surface_hover))
+                        .border_color(rgb(hover_border))
+                        .text_color(rgb(p.text))
+                })
                 .focus_visible(move |s| s.border_color(rgb(hover_border)))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.board.apply(Action::ToggleAltSpells);
@@ -4834,7 +4926,7 @@ impl Lab {
                 .text_xs()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(rgb(fg))
-                .child(other_label)
+                .child(format!("⇄ {other_label}"))
         });
         let starter_chip = |cx: &mut Context<Self>| {
             row()
@@ -4983,17 +5075,31 @@ impl Lab {
             )
             .child(
                 row()
+                    .w_full()
                     .flex_wrap()
+                    .justify_between()
+                    .items_center()
                     .gap(px(6.))
-                    .child(starter_chip(cx))
-                    .child(sum_chip(cx))
-                    .when_some(alt_spell_chip, |r, chip| r.child(chip))
-                    .when(compact, |r| {
-                        r.when_some(hero_actions_slot.take(), |r, a| r.child(a))
+                    .child(
+                        row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(starter_chip(cx))
+                            .child(sum_chip(cx))
+                            .when_some(alt_spell_chip, |r, chip| r.child(chip)),
+                    )
+                    .child(if compact {
+                        row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(6.))
+                            .when_some(hero_actions_slot.take(), |r, a| r.child(a))
+                            .child(lcu_status_pill)
+                    } else {
+                        lcu_status_pill
                     }),
             )
-            .child(div().h(px(1.)).bg(rgb(p.divider)))
-            .child(import_bar)
             .when_some(self.lcu_import_feedback.as_ref(), |d, (msg, is_err)| {
                 d.child(
                     row()
@@ -5017,81 +5123,88 @@ impl Lab {
                         .child(msg.clone()),
                 )
             })
-            .when(!build.priorities.is_empty(), |d| {
-                let mut pr = row().flex_wrap().gap(px(5.)).items_center().child(
-                    div()
-                        .text_size(rems(11. / 16.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(p.muted))
-                        .child(self.t(BuildPrioritiesTitle)),
-                );
-                for &prio in &build.priorities {
-                    let (label, highlight) = match prio {
-                        BuildPriority::QssSuppression(id) => {
-                            (format!("QSS · {}", self.name(Some(id))), true)
+            .when(
+                !build.priorities.is_empty() || !threat_chips.is_empty(),
+                |d| {
+                    let mut pr = row().flex_wrap().gap(px(5.)).items_center();
+                    if !build.priorities.is_empty() {
+                        pr = pr.child(
+                            div()
+                                .text_size(rems(11. / 16.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(p.muted))
+                                .child(self.t(BuildPrioritiesTitle)),
+                        );
+                    }
+                    for &prio in &build.priorities {
+                        let (label, highlight) = match prio {
+                            BuildPriority::QssSuppression(id) => {
+                                (format!("QSS · {}", self.name(Some(id))), true)
+                            }
+                            BuildPriority::AntiHealNeeded(id) => {
+                                (format!("Anti-heal · {}", self.name(Some(id))), true)
+                            }
+                            BuildPriority::AntiHealCoveredByAlly(id) => {
+                                (format!("Ally anti-heal · {}", self.name(Some(id))), false)
+                            }
+                            BuildPriority::TankShred(id) => {
+                                (format!("Tank shred · {}", self.name(Some(id))), false)
+                            }
+                            BuildPriority::AntiDiveSurvival(id) => {
+                                (format!("Anti-dive · {}", self.name(Some(id))), true)
+                            }
+                            BuildPriority::LaneDefense(id) => {
+                                (format!("Lane def · {}", self.name(Some(id))), false)
+                            }
+                            BuildPriority::TeamDamagePivot => ("AP pivot".to_owned(), true),
+                            BuildPriority::SoloFrontlineDuty => ("Solo frontline".to_owned(), true),
+                            BuildPriority::EngageCatch => ("Engage / catch".to_owned(), false),
+                            BuildPriority::AllySynergy(id) => {
+                                (format!("Synergy · {}", self.name(Some(id))), false)
+                            }
+                        };
+                        pr = pr.child(
+                            row()
+                                .gap(px(4.))
+                                .px(px(7.))
+                                .py(px(2.))
+                                .rounded_full()
+                                .bg(rgb(if highlight { p.primary_soft } else { p.bg }))
+                                .border_1()
+                                .border_color(rgb(if highlight {
+                                    p.primary_border
+                                } else {
+                                    p.border
+                                }))
+                                .text_size(rems(11. / 16.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(p.text))
+                                .when(highlight, |r| r.child(dot(p.brand_spark, 4.)))
+                                .child(label),
+                        );
+                    }
+                    if !threat_chips.is_empty() {
+                        if !build.priorities.is_empty() {
+                            pr = pr.child(div().w(px(1.)).h(px(14.)).mx(px(2.)).bg(rgb(p.divider)));
                         }
-                        BuildPriority::AntiHealNeeded(id) => {
-                            (format!("Anti-heal · {}", self.name(Some(id))), true)
+                        for (txt, spark) in threat_chips {
+                            pr = pr.child(
+                                row()
+                                    .gap(px(4.))
+                                    .px(px(6.))
+                                    .py(px(2.))
+                                    .rounded_sm()
+                                    .bg(rgb(p.bg))
+                                    .text_size(rems(11. / 16.))
+                                    .text_color(rgb(p.text))
+                                    .when(spark, |r| r.child(dot(p.brand_spark, 4.)))
+                                    .child(txt),
+                            );
                         }
-                        BuildPriority::AntiHealCoveredByAlly(id) => {
-                            (format!("Ally anti-heal · {}", self.name(Some(id))), false)
-                        }
-                        BuildPriority::TankShred(id) => {
-                            (format!("Tank shred · {}", self.name(Some(id))), false)
-                        }
-                        BuildPriority::AntiDiveSurvival(id) => {
-                            (format!("Anti-dive · {}", self.name(Some(id))), true)
-                        }
-                        BuildPriority::LaneDefense(id) => {
-                            (format!("Lane def · {}", self.name(Some(id))), false)
-                        }
-                        BuildPriority::TeamDamagePivot => ("AP pivot".to_owned(), true),
-                        BuildPriority::SoloFrontlineDuty => ("Solo frontline".to_owned(), true),
-                        BuildPriority::EngageCatch => ("Engage / catch".to_owned(), false),
-                        BuildPriority::AllySynergy(id) => {
-                            (format!("Synergy · {}", self.name(Some(id))), false)
-                        }
-                    };
-                    pr = pr.child(
-                        row()
-                            .gap(px(4.))
-                            .px(px(7.))
-                            .py(px(2.))
-                            .rounded_full()
-                            .bg(rgb(if highlight { p.primary_soft } else { p.bg }))
-                            .border_1()
-                            .border_color(rgb(if highlight {
-                                p.primary_border
-                            } else {
-                                p.border
-                            }))
-                            .text_size(rems(11. / 16.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(p.text))
-                            .when(highlight, |r| r.child(dot(p.brand_spark, 4.)))
-                            .child(label),
-                    );
-                }
-                d.child(pr)
-            })
-            .when(!threat_chips.is_empty(), |d| {
-                let mut tr = row().flex_wrap().gap_1();
-                for (txt, spark) in threat_chips {
-                    tr = tr.child(
-                        row()
-                            .gap(px(4.))
-                            .px(px(6.))
-                            .py(px(2.))
-                            .rounded_sm()
-                            .bg(rgb(p.bg))
-                            .text_size(rems(11. / 16.))
-                            .text_color(rgb(p.text))
-                            .when(spark, |r| r.child(dot(p.brand_spark, 4.)))
-                            .child(txt),
-                    );
-                }
-                d.child(tr)
-            });
+                    }
+                    d.child(pr)
+                },
+            );
         root = root.child(hero);
 
         // Direct Lane / Jungle Matchup Card (1v1 or Bot/Sup 2v2)
@@ -6445,7 +6558,11 @@ impl Lab {
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(rgb(p.muted))
                 .cursor_pointer()
-                .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                .hover(move |s| {
+                    s.bg(rgb(p.red_soft))
+                        .border_color(rgb(p.red_border))
+                        .text_color(rgb(p.red))
+                })
                 .focus_visible(move |s| s.border_color(rgb(p.accent)))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.clear_mains_for_role(active_role, cx);
@@ -7472,7 +7589,16 @@ impl Lab {
                                         d.child(
                                             div()
                                                 .flex_none()
-                                                .text_sm()
+                                                .size(px(22.))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .rounded_full()
+                                                .bg(rgb(p.surface))
+                                                .border_1()
+                                                .border_color(rgb(p.border))
+                                                .text_xs()
+                                                .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(rgb(p.muted))
                                                 .child("+"),
                                         )
@@ -7533,7 +7659,7 @@ impl Lab {
             .gap(px(7.))
             .when(!compact, |d| d.flex_1());
 
-        let mut filters = row().flex_wrap().gap_1();
+        let mut filters = row().flex_wrap().items_center().gap(px(4.));
         for (fi, &filter) in DRAFT_FILTERS.iter().enumerate() {
             let active = filter == self.board.filter;
             let eff_pool_len = self.board.effective_pool_for_role(self.board.role).len();
@@ -7545,7 +7671,7 @@ impl Lab {
             filters = filters.child(
                 self.button(("filter", fi), Action::SetFilter(filter), cx)
                     .aria_selected(active)
-                    .px(px(11.))
+                    .px(px(9.))
                     .py(px(5.))
                     .rounded_full()
                     .text_xs()
@@ -7563,7 +7689,7 @@ impl Lab {
                     .id("draft-set-mains")
                     .tab_stop(false)
                     .role(gpui::Role::Button)
-                    .px(px(10.))
+                    .px(px(9.))
                     .py(px(5.))
                     .rounded_full()
                     .bg(rgb(p.bg))
@@ -7573,7 +7699,11 @@ impl Lab {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(p.muted))
                     .cursor_pointer()
-                    .hover(move |s| s.bg(rgb(p.surface_hover)).text_color(rgb(p.text)))
+                    .hover(move |s| {
+                        s.bg(rgb(p.primary_soft))
+                            .border_color(rgb(p.primary_border))
+                            .text_color(rgb(p.text))
+                    })
                     .on_click(cx.listener(move |this, _, w, cx| {
                         this.open_mains_for_role(cur_role, w, cx);
                     }))
@@ -7820,8 +7950,9 @@ impl Lab {
                             delta.engage_delta
                         )))
                         .child(
-                            self.button(("cmp-pick", pick.id), Action::Accept(pick.id), cx)
+                            self.primary_button(("cmp-pick", pick.id), Action::Accept(pick.id), cx)
                                 .h_7()
+                                .rounded_md()
                                 .bg(rgb(p.primary_fill))
                                 .border_color(rgb(p.primary_fill))
                                 .text_xs()
@@ -8011,9 +8142,17 @@ impl Lab {
                         .child(score_pill)
                         .child(
                             div()
-                                .text_base()
+                                .size(px(24.))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .rounded_md()
+                                .bg(rgb(if open { p.accent_soft } else { p.surface }))
+                                .border_1()
+                                .border_color(rgb(if open { p.accent_border } else { p.border }))
+                                .text_xs()
                                 .text_color(rgb(if open { p.accent } else { p.muted }))
-                                .child(if open { "−" } else { "+" }),
+                                .child(if open { "▾" } else { "▸" }),
                         ),
                 );
             let mut card = column()
@@ -8132,9 +8271,11 @@ impl Lab {
                             .mt(px(2.))
                             .gap(px(6.))
                             .child(
-                                self.button(("add", i), Action::Accept(pick.id), cx)
+                                self.primary_button(("add", i), Action::Accept(pick.id), cx)
                                     .flex_1()
                                     .h_9()
+                                    .rounded_lg()
+                                    .shadow_xs()
                                     .bg(rgb(p.primary_fill))
                                     .border_color(rgb(p.primary_fill))
                                     .text_sm()
@@ -8142,30 +8283,96 @@ impl Lab {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(action_label),
                             )
-                            .child(
-                                self.button(("view-build", i), Action::InspectBuild(pick.id), cx)
+                            .child({
+                                let action = Action::InspectBuild(pick.id);
+                                let tab_enabled = !self.board.settings;
+                                row()
+                                    .id(("view-build", i))
+                                    .when(tab_enabled, |d| d.tab_index(0))
+                                    .when(!tab_enabled, |d| d.tab_stop(false))
+                                    .role(gpui::Role::Button)
+                                    .justify_center()
                                     .h_9()
                                     .px_3()
+                                    .rounded_lg()
+                                    .bg(rgb(p.surface))
+                                    .border_1()
+                                    .border_color(rgb(p.border))
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(p.text))
-                                    .child(self.t(BuildRunesBtn)),
-                            )
+                                    .cursor_pointer()
+                                    .hover(move |s| {
+                                        s.bg(rgb(p.surface_hover))
+                                            .border_color(rgb(p.accent_border))
+                                            .text_color(rgb(p.text))
+                                    })
+                                    .focus_visible(move |s| {
+                                        s.border_color(rgb(p.accent)).shadow_sm()
+                                    })
+                                    .on_click(cx.listener(move |this, _, w, cx| {
+                                        this.dispatch(action, w, cx)
+                                    }))
+                                    .on_key_down(cx.listener(
+                                        move |this, e: &KeyDownEvent, w, cx| {
+                                            if matches!(e.keystroke.key.as_str(), "enter" | "space")
+                                            {
+                                                this.dispatch(action, w, cx);
+                                                cx.stop_propagation();
+                                            }
+                                        },
+                                    ))
+                                    .child(self.t(BuildRunesBtn))
+                            })
                             .child({
                                 let in_cmp = self.board.compare_ids.contains(&pick.id);
-                                self.button(("cmp", pick.id), Action::ToggleCompare(pick.id), cx)
+                                let action = Action::ToggleCompare(pick.id);
+                                let tab_enabled = !self.board.settings;
+                                row()
+                                    .id(("cmp", pick.id))
+                                    .when(tab_enabled, |d| d.tab_index(0))
+                                    .when(!tab_enabled, |d| d.tab_stop(false))
+                                    .role(gpui::Role::Button)
                                     .aria_selected(in_cmp)
+                                    .justify_center()
                                     .h_9()
                                     .px_3()
-                                    .text_xs()
-                                    .font_weight(FontWeight::MEDIUM)
+                                    .rounded_lg()
+                                    .border_1()
                                     .border_color(rgb(if in_cmp {
-                                        p.accent_border
+                                        p.primary_border
                                     } else {
                                         p.border
                                     }))
-                                    .bg(rgb(if in_cmp { p.accent_soft } else { p.surface }))
-                                    .text_color(rgb(if in_cmp { p.accent } else { p.muted }))
+                                    .bg(rgb(if in_cmp { p.primary_soft } else { p.surface }))
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(if in_cmp { p.brand_spark } else { p.muted }))
+                                    .cursor_pointer()
+                                    .hover(move |s| {
+                                        if in_cmp {
+                                            s.border_color(rgb(p.brand_spark))
+                                        } else {
+                                            s.bg(rgb(p.surface_hover))
+                                                .border_color(rgb(p.accent_border))
+                                                .text_color(rgb(p.text))
+                                        }
+                                    })
+                                    .focus_visible(move |s| {
+                                        s.border_color(rgb(p.accent)).shadow_sm()
+                                    })
+                                    .on_click(cx.listener(move |this, _, w, cx| {
+                                        this.dispatch(action, w, cx)
+                                    }))
+                                    .on_key_down(cx.listener(
+                                        move |this, e: &KeyDownEvent, w, cx| {
+                                            if matches!(e.keystroke.key.as_str(), "enter" | "space")
+                                            {
+                                                this.dispatch(action, w, cx);
+                                                cx.stop_propagation();
+                                            }
+                                        },
+                                    ))
                                     .child(self.t(if in_cmp { ComparingBtn } else { CompareBtn }))
                             }),
                     );
@@ -8785,83 +8992,94 @@ impl Lab {
                 )
                 .child(
                     row()
-                        .h_9()
-                        .px_2()
-                        .rounded_md()
-                        .bg(rgb(p.surface))
-                        .border_1()
-                        .border_color(rgb(if proxy_focused { p.accent } else { p.border }))
-                        .child(self.proxy_input.clone()),
-                )
-                .child(
-                    row()
-                        .justify_between()
+                        .gap(px(6.))
+                        .items_center()
                         .child(
                             row()
-                                .gap_1()
-                                .child(
+                                .flex_1()
+                                .min_w_0()
+                                .h_9()
+                                .px_2()
+                                .rounded_md()
+                                .bg(rgb(p.surface))
+                                .border_1()
+                                .border_color(rgb(if proxy_focused { p.accent } else { p.border }))
+                                .child(self.proxy_input.clone()),
+                        )
+                        .child(
+                            row()
+                                .id("proxy-save")
+                                .flex_none()
+                                .tab_index(0)
+                                .role(gpui::Role::Button)
+                                .h_9()
+                                .px_3()
+                                .rounded_md()
+                                .bg(rgb(p.primary_fill))
+                                .border_1()
+                                .border_color(rgb(p.primary_fill))
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.primary_text))
+                                .cursor_pointer()
+                                .hover(move |s| {
+                                    s.bg(rgb(p.primary_hover))
+                                        .border_color(rgb(p.primary_hover))
+                                })
+                                .focus_visible(move |s| s.border_color(rgb(p.text)))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.save_proxy_url(cx);
+                                }))
+                                .child(self.t(SaveBtn)),
+                        ),
+                )
+                .when(has_proxy_text || self.proxy_feedback.is_some(), |d| {
+                    d.child(
+                        row()
+                            .justify_between()
+                            .items_center()
+                            .child(row().when(has_proxy_text, |d| {
+                                d.child(
                                     row()
-                                        .id("proxy-save")
+                                        .id("proxy-clear")
                                         .tab_index(0)
                                         .role(gpui::Role::Button)
-                                        .px_3()
+                                        .px_2()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(p.primary_fill))
+                                        .bg(rgb(p.surface))
                                         .border_1()
-                                        .border_color(rgb(p.primary_fill))
+                                        .border_color(rgb(p.border))
                                         .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(p.primary_text))
+                                        .text_color(rgb(p.muted))
                                         .cursor_pointer()
                                         .hover(move |s| {
-                                            s.bg(rgb(p.primary_hover))
-                                                .border_color(rgb(p.primary_hover))
+                                            s.bg(rgb(p.red_soft))
+                                                .border_color(rgb(p.red_border))
+                                                .text_color(rgb(p.red))
                                         })
-                                        .focus_visible(move |s| s.border_color(rgb(p.text)))
-                                        .on_click(cx.listener(|this, _, _, cx| {
+                                        .focus_visible(move |s| {
+                                            s.border_color(rgb(p.accent)).shadow_sm()
+                                        })
+                                        .on_click(cx.listener(|this, _, w, cx| {
+                                            this.proxy_input.update(cx, |ti, cx| {
+                                                ti.clear(w, cx);
+                                            });
                                             this.save_proxy_url(cx);
                                         }))
-                                        .child(self.t(SaveBtn)),
+                                        .child(self.t(ClearBtn)),
                                 )
-                                .when(has_proxy_text, |d| {
-                                    d.child(
-                                        row()
-                                            .id("proxy-clear")
-                                            .tab_index(0)
-                                            .role(gpui::Role::Button)
-                                            .px_2()
-                                            .py_1()
-                                            .rounded_md()
-                                            .bg(rgb(p.surface))
-                                            .border_1()
-                                            .border_color(rgb(p.border))
-                                            .text_xs()
-                                            .text_color(rgb(p.muted))
-                                            .cursor_pointer()
-                                            .hover(move |s| s.bg(rgb(p.surface_hover)))
-                                            .focus_visible(move |s| {
-                                                s.border_color(rgb(p.accent)).shadow_sm()
-                                            })
-                                            .on_click(cx.listener(|this, _, w, cx| {
-                                                this.proxy_input.update(cx, |ti, cx| {
-                                                    ti.clear(w, cx);
-                                                });
-                                                this.save_proxy_url(cx);
-                                            }))
-                                            .child(self.t(ClearBtn)),
-                                    )
-                                }),
-                        )
-                        .when_some(self.proxy_feedback, |d, (ok, label)| {
-                            d.child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(if ok { p.accent } else { p.red }))
-                                    .child(self.t(label)),
-                            )
-                        }),
-                )
+                            }))
+                            .when_some(self.proxy_feedback, |d, (ok, label)| {
+                                d.child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgb(if ok { p.accent } else { p.red }))
+                                        .child(self.t(label)),
+                                )
+                            }),
+                    )
+                })
         };
 
         let (lcu_dot, lcu_text_color, lcu_label) = match self.lcu_status {
@@ -9007,8 +9225,8 @@ impl Lab {
                                     .flex_none()
                                     .tab_index(0)
                                     .role(gpui::Role::Button)
-                                    .px_2()
-                                    .py_1()
+                                    .h(px(28.))
+                                    .px(px(10.))
                                     .rounded_md()
                                     .bg(rgb(p.bg))
                                     .border_1()
@@ -9017,7 +9235,10 @@ impl Lab {
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(rgb(p.text))
                                     .cursor_pointer()
-                                    .hover(move |s| s.bg(rgb(p.surface_hover)))
+                                    .hover(move |s| {
+                                        s.bg(rgb(p.surface_hover))
+                                            .border_color(rgb(p.accent_border))
+                                    })
                                     .focus_visible(move |s| s.border_color(rgb(p.accent)))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.check_for_updates(true, cx);

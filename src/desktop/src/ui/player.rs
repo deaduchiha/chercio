@@ -3160,6 +3160,7 @@ impl Lab {
                                     s.bg(rgb(p.accent_hover))
                                 } else {
                                     s.bg(rgb(p.surface_hover))
+                                        .border_color(rgb(p.accent_border))
                                 }
                             })
                             .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
@@ -3214,14 +3215,21 @@ impl Lab {
                         .px(px(10.))
                         .gap(px(5.))
                         .rounded_md()
-                        .bg(rgb(if is_fav { p.accent_soft } else { p.bg }))
+                        .bg(rgb(if is_fav { p.primary_soft } else { p.bg }))
                         .border_1()
-                        .border_color(rgb(if is_fav { p.accent_border } else { p.border }))
+                        .border_color(rgb(if is_fav { p.primary_border } else { p.border }))
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(if is_fav { p.accent } else { p.text }))
+                        .text_color(rgb(if is_fav { p.brand_spark } else { p.text }))
                         .cursor_pointer()
-                        .hover(move |s| s.bg(rgb(p.surface_hover)))
+                        .hover(move |s| {
+                            if is_fav {
+                                s.border_color(rgb(p.brand_spark))
+                            } else {
+                                s.bg(rgb(p.surface_hover))
+                                    .border_color(rgb(p.accent_border))
+                            }
+                        })
                         .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let added = this.player.as_mut().is_some_and(|s| {
@@ -3290,7 +3298,10 @@ impl Lab {
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(rgb(p.text))
                         .cursor_pointer()
-                        .hover(move |s| s.bg(rgb(p.surface_hover)))
+                        .hover(move |s| {
+                            s.bg(rgb(p.surface_hover))
+                                .border_color(rgb(p.accent_border))
+                        })
                         .focus_visible(move |s| s.border_color(rgb(p.accent)).shadow_sm())
                         .on_click(
                             cx.listener(|this, _, w, cx| this.trigger_player_search(true, w, cx)),
