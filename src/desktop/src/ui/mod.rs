@@ -20,7 +20,7 @@ use crate::{
         cache::{self, AppSettings, MAX_MAINS_PER_ROLE},
         client as player_client,
     },
-    updater::{self, CURRENT_VERSION, RELEASES_PAGE_URL, UpdateStatus},
+    updater::{self, CURRENT_VERSION, InstallOutcome, RELEASES_PAGE_URL, UpdateStatus},
 };
 use draft_core::{
     BLIND_SAFE, BanReason, BuildPriority, BuildReason, BuildSlotKind, BuildVariant, BuyTiming,
@@ -1468,7 +1468,7 @@ impl Lab {
     fn check_for_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
         if matches!(
             self.update_status,
-            UpdateStatus::Checking | UpdateStatus::Downloading(_)
+            UpdateStatus::Checking | UpdateStatus::Downloading(_) | UpdateStatus::Installing(_)
         ) {
             return;
         }
@@ -1501,6 +1501,12 @@ impl Lab {
         .detach();
     }
     fn start_update_download(&mut self, cx: &mut Context<Self>) {
+        if matches!(
+            self.update_status,
+            UpdateStatus::Downloading(_) | UpdateStatus::Installing(_)
+        ) {
+            return;
+        }
         let Some(update) = self.update_status.available_update().cloned() else {
             return;
         };
@@ -1513,45 +1519,98 @@ impl Lab {
         cx.notify();
         let bg = cx.background_executor().clone();
         cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
-            let res = bg
-                .spawn(async move {
-                    let path = updater::download_and_verify(&update)?;
-                    let opened = updater::open_installer(&path).is_ok();
-                    Ok::<_, String>((update, path, opened))
-                })
+            let dl_update = update.clone();
+            let dl_res = bg
+                .spawn(async move { updater::download_and_verify(&dl_update) })
                 .await;
-            let _ = this.update(cx, |lab, cx| {
-                match res {
-                    Ok((update, installer_path, opened)) => {
-                        lab.update_opened_installer = opened;
-                        lab.update_status = UpdateStatus::Ready {
-                            update,
-                            installer_path,
-                        };
-                    }
-                    Err(msg) => {
+            let path = match dl_res {
+                Ok(p) => p,
+                Err(msg) => {
+                    let _ = this.update(cx, |lab, cx| {
                         lab.update_status = UpdateStatus::Error(msg);
-                    }
+                        cx.notify();
+                    });
+                    return;
                 }
+            };
+            let _ = this.update(cx, |lab, cx| {
+                lab.update_status = UpdateStatus::Installing(update.clone());
                 cx.notify();
             });
+            let install_path = path.clone();
+            let install_res = bg
+                .spawn(async move { updater::install_and_restart(&install_path) })
+                .await;
+            match install_res {
+                Ok(InstallOutcome::Restarting) => {
+                    bg.timer(Duration::from_millis(250)).await;
+                    cx.update(|app| app.quit());
+                }
+                Ok(InstallOutcome::OpenedInstaller) => {
+                    let _ = this.update(cx, |lab, cx| {
+                        lab.update_opened_installer = true;
+                        lab.update_status = UpdateStatus::Ready {
+                            update,
+                            installer_path: path,
+                        };
+                        cx.notify();
+                    });
+                }
+                Err(msg) => {
+                    let _ = this.update(cx, |lab, cx| {
+                        lab.update_status = UpdateStatus::Error(msg);
+                        cx.notify();
+                    });
+                }
+            }
         })
         .detach();
     }
     fn open_ready_installer(&mut self, cx: &mut Context<Self>) {
-        let (path, fallback_url) = match &self.update_status {
+        let (update, path, fallback_url) = match &self.update_status {
             UpdateStatus::Ready {
                 update,
                 installer_path,
-            } => (installer_path.clone(), update.release_url.clone()),
+            } => (
+                update.clone(),
+                installer_path.clone(),
+                update.release_url.clone(),
+            ),
             _ => return,
         };
-        if updater::open_installer(&path).is_ok() {
-            self.update_opened_installer = true;
-            cx.notify();
-        } else {
-            cx.open_url(&fallback_url);
-        }
+        self.update_status = UpdateStatus::Installing(update.clone());
+        cx.notify();
+        let bg = cx.background_executor().clone();
+        cx.spawn(async move |this: WeakEntity<Lab>, cx: &mut AsyncApp| {
+            let install_path = path.clone();
+            let res = bg
+                .spawn(async move { updater::install_and_restart(&install_path) })
+                .await;
+            match res {
+                Ok(InstallOutcome::Restarting) => {
+                    bg.timer(Duration::from_millis(250)).await;
+                    cx.update(|app| app.quit());
+                }
+                Ok(InstallOutcome::OpenedInstaller) => {
+                    let _ = this.update(cx, |lab, cx| {
+                        lab.update_opened_installer = true;
+                        lab.update_status = UpdateStatus::Ready {
+                            update,
+                            installer_path: path,
+                        };
+                        cx.notify();
+                    });
+                }
+                Err(msg) => {
+                    let _ = this.update(cx, |lab, cx| {
+                        lab.update_status = UpdateStatus::Error(msg);
+                        cx.open_url(&fallback_url);
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
     }
     fn update_banner(&self, compact: bool, cx: &mut Context<Self>) -> Option<Div> {
         if self.update_dismissed {
@@ -1561,9 +1620,17 @@ impl Lab {
         let p = self.palette();
         let tab_enabled = !self.board.settings;
         let is_downloading = matches!(self.update_status, UpdateStatus::Downloading(_));
+        let is_installing = matches!(self.update_status, UpdateStatus::Installing(_));
+        let is_busy = is_downloading || is_installing;
         let is_ready = matches!(self.update_status, UpdateStatus::Ready { .. });
         let release_url = update.release_url.clone();
-        let message = if is_downloading {
+        let message = if is_installing {
+            if compact {
+                format!("Installing v{}…", update.version)
+            } else {
+                format!("Installing v{} & restarting…", update.version)
+            }
+        } else if is_downloading {
             if compact {
                 format!("Downloading v{}…", update.version)
             } else {
@@ -1586,7 +1653,9 @@ impl Lab {
         } else {
             format!("Chercio v{} is available", update.version)
         };
-        let action_label = if is_downloading {
+        let action_label = if is_installing {
+            self.t(UpdateInstallingBtn).to_owned()
+        } else if is_downloading {
             self.t(UpdateDownloadingBtn).to_owned()
         } else if is_ready {
             self.t(UpdateOpenInstallerBtn).to_owned()
@@ -1619,7 +1688,7 @@ impl Lab {
                                 .text_ellipsis()
                                 .child(message),
                         )
-                        .when(!compact && !is_downloading && !is_ready, |d| {
+                        .when(!compact && !is_busy && !is_ready, |d| {
                             d.child(
                                 div()
                                     .text_xs()
@@ -1635,31 +1704,23 @@ impl Lab {
                         .child(
                             row()
                                 .id("update-banner-action")
-                                .when(tab_enabled && !is_downloading, |d| d.tab_index(0))
-                                .when(!tab_enabled || is_downloading, |d| d.tab_stop(false))
+                                .when(tab_enabled && !is_busy, |d| d.tab_index(0))
+                                .when(!tab_enabled || is_busy, |d| d.tab_stop(false))
                                 .role(gpui::Role::Button)
                                 .h(px(26.))
                                 .px(px(10.))
                                 .rounded_md()
-                                .bg(rgb(if is_downloading {
+                                .bg(rgb(if is_busy {
                                     p.surface_hover
                                 } else {
                                     p.primary_fill
                                 }))
                                 .border_1()
-                                .border_color(rgb(if is_downloading {
-                                    p.border
-                                } else {
-                                    p.primary_fill
-                                }))
+                                .border_color(rgb(if is_busy { p.border } else { p.primary_fill }))
                                 .text_xs()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(if is_downloading {
-                                    p.muted
-                                } else {
-                                    p.primary_text
-                                }))
-                                .when(!is_downloading, |d| {
+                                .text_color(rgb(if is_busy { p.muted } else { p.primary_text }))
+                                .when(!is_busy, |d| {
                                     d.cursor_pointer()
                                         .hover(move |s| s.bg(rgb(p.primary_hover)))
                                         .focus_visible(move |s| s.border_color(rgb(p.text)))
@@ -9138,6 +9199,11 @@ impl Lab {
                     p.text,
                     format!("Downloading v{}…", u.version),
                 ),
+                UpdateStatus::Installing(u) => (
+                    p.brand_spark,
+                    p.text,
+                    format!("Installing v{} & restarting…", u.version),
+                ),
                 UpdateStatus::Ready { update, .. } => (
                     p.accent,
                     p.text,
@@ -9151,17 +9217,25 @@ impl Lab {
             };
             let show_inline_check = !matches!(
                 self.update_status,
-                UpdateStatus::Checking | UpdateStatus::Downloading(_)
+                UpdateStatus::Checking | UpdateStatus::Downloading(_) | UpdateStatus::Installing(_)
             );
             let is_error = matches!(self.update_status, UpdateStatus::Error(_));
             let available_action = match &self.update_status {
-                UpdateStatus::Available(u) => {
-                    Some((false, false, u.version.clone(), u.release_url.clone()))
-                }
+                UpdateStatus::Available(u) => Some((
+                    false,
+                    false,
+                    false,
+                    u.version.clone(),
+                    u.release_url.clone(),
+                )),
                 UpdateStatus::Downloading(u) => {
-                    Some((true, false, u.version.clone(), u.release_url.clone()))
+                    Some((true, false, false, u.version.clone(), u.release_url.clone()))
+                }
+                UpdateStatus::Installing(u) => {
+                    Some((false, true, false, u.version.clone(), u.release_url.clone()))
                 }
                 UpdateStatus::Ready { update, .. } => Some((
+                    false,
                     false,
                     true,
                     update.version.clone(),
@@ -9253,38 +9327,35 @@ impl Lab {
                 )
                 .when_some(
                     available_action,
-                    |d, (is_downloading, is_ready, ver, rel_url)| {
+                    |d, (is_downloading, is_installing, is_ready, ver, rel_url)| {
+                        let is_busy = is_downloading || is_installing;
                         d.child(
                             row()
                                 .gap(px(6.))
                                 .child(
                                     row()
                                         .id("settings-update-action")
-                                        .when(!is_downloading, |b| b.tab_index(0))
-                                        .when(is_downloading, |b| b.tab_stop(false))
+                                        .when(!is_busy, |b| b.tab_index(0))
+                                        .when(is_busy, |b| b.tab_stop(false))
                                         .role(gpui::Role::Button)
                                         .px_3()
                                         .py_1()
                                         .rounded_md()
-                                        .bg(rgb(if is_downloading {
-                                            p.surface
-                                        } else {
-                                            p.primary_fill
-                                        }))
+                                        .bg(rgb(if is_busy { p.surface } else { p.primary_fill }))
                                         .border_1()
-                                        .border_color(rgb(if is_downloading {
+                                        .border_color(rgb(if is_busy {
                                             p.border
                                         } else {
                                             p.primary_fill
                                         }))
                                         .text_xs()
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(if is_downloading {
+                                        .text_color(rgb(if is_busy {
                                             p.muted
                                         } else {
                                             p.primary_text
                                         }))
-                                        .when(!is_downloading, |b| {
+                                        .when(!is_busy, |b| {
                                             b.cursor_pointer()
                                                 .hover(move |s| s.bg(rgb(p.primary_hover)))
                                                 .focus_visible(move |s| s.border_color(rgb(p.text)))
@@ -9296,7 +9367,9 @@ impl Lab {
                                                     }
                                                 }))
                                         })
-                                        .child(if is_downloading {
+                                        .child(if is_installing {
+                                            self.t(UpdateInstallingBtn).to_owned()
+                                        } else if is_downloading {
                                             self.t(UpdateDownloadingBtn).to_owned()
                                         } else if is_ready {
                                             self.t(UpdateOpenInstallerBtn).to_owned()
