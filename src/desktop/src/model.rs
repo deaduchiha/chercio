@@ -164,6 +164,7 @@ pub enum Action {
     InspectBuild(usize),
     SetBuildRole(Role),
     SetBuildVariant(BuildVariant),
+    ToggleAltSpells,
     ToggleCompare(usize),
     ClearCompare,
     Settings,
@@ -232,6 +233,7 @@ pub struct Board {
     pub build_champ: Option<usize>,
     pub build_role_override: Option<Role>,
     pub build_variant: BuildVariant,
+    pub use_alt_spells: bool,
     pub active_build: Option<MatchBuild>,
     pub my_pool: Vec<usize>,
     pub mains_by_role: [Vec<usize>; 5],
@@ -287,6 +289,7 @@ impl Board {
             build_champ: None,
             build_role_override: None,
             build_variant: BuildVariant::Primary,
+            use_alt_spells: false,
             active_build,
             my_pool: Vec::new(),
             mains_by_role: Default::default(),
@@ -477,6 +480,7 @@ impl Board {
         if self.build_champ != snap.my_champ || newly_locked {
             self.build_role_override = None;
             self.build_variant = BuildVariant::Primary;
+            self.use_alt_spells = false;
         }
         self.build_champ = snap.my_champ;
         if newly_locked {
@@ -653,13 +657,19 @@ impl Board {
                 .build_role_override
                 .or_else(|| self.draft.role_of(self.blue, id))
                 .unwrap_or(self.role);
-            self.draft.recommend_build_variant(
+            let mut build = self.draft.recommend_build_variant(
                 self.blue,
                 build_role,
                 id,
                 self.build_variant,
                 self.core_sample.as_ref(),
-            )
+            );
+            if self.use_alt_spells
+                && let Some((alt_spells, _)) = build.spell_plan.alternate
+            {
+                build.summoners = alt_spells;
+            }
+            build
         });
     }
     fn set_ban(&mut self, slot: usize, id: Option<usize>) -> bool {
@@ -699,6 +709,7 @@ impl Board {
                 self.build_champ = None;
                 self.build_role_override = None;
                 self.build_variant = BuildVariant::Primary;
+                self.use_alt_spells = false;
             }
             Open(i) => {
                 self.settings = false;
@@ -749,6 +760,7 @@ impl Board {
                     if self.build_champ != Some(champ_id) {
                         self.build_role_override = None;
                         self.build_variant = BuildVariant::Primary;
+                        self.use_alt_spells = false;
                     }
                     self.build_champ = Some(champ_id);
                     self.right_tab = DraftRightTab::Build;
@@ -759,11 +771,18 @@ impl Board {
             SetBuildRole(role) => {
                 self.build_role_override = Some(role);
                 self.build_variant = BuildVariant::Primary;
+                self.use_alt_spells = false;
                 self.recompute_build();
                 return;
             }
             SetBuildVariant(variant) => {
                 self.build_variant = variant;
+                self.use_alt_spells = false;
+                self.recompute_build();
+                return;
+            }
+            ToggleAltSpells => {
+                self.use_alt_spells = !self.use_alt_spells;
                 self.recompute_build();
                 return;
             }
@@ -792,6 +811,7 @@ impl Board {
                 self.build_champ = None;
                 self.build_role_override = None;
                 self.build_variant = BuildVariant::Primary;
+                self.use_alt_spells = false;
             }
             Clear => {
                 self.draft = Draft::default();
@@ -799,6 +819,7 @@ impl Board {
                 self.build_champ = None;
                 self.build_role_override = None;
                 self.build_variant = BuildVariant::Primary;
+                self.use_alt_spells = false;
             }
             ClearBans => self.bans = [None; 10],
             Reset => {
@@ -807,12 +828,14 @@ impl Board {
                 self.build_champ = None;
                 self.build_role_override = None;
                 self.build_variant = BuildVariant::Primary;
+                self.use_alt_spells = false;
             }
             Select(role) => {
                 self.role = role;
                 self.build_champ = None;
                 self.build_role_override = None;
                 self.build_variant = BuildVariant::Primary;
+                self.use_alt_spells = false;
             }
             Pick(id) => {
                 let Some(target) = self.editing else { return };
@@ -827,12 +850,14 @@ impl Board {
                                 self.build_champ = Some(champ_id);
                                 self.build_role_override = None;
                                 self.build_variant = BuildVariant::Primary;
+                                self.use_alt_spells = false;
                             } else if let Some(cur) = self.build_champ
                                 && self.draft.role_of(self.blue, cur).is_none()
                             {
                                 self.build_champ = None;
                                 self.build_role_override = None;
                                 self.build_variant = BuildVariant::Primary;
+                                self.use_alt_spells = false;
                             }
                         }
                     }
@@ -1277,5 +1302,34 @@ mod tests {
         assert_eq!(b.build_variant, BuildVariant::Primary);
         assert_eq!(b.active_build.as_ref().unwrap().champ_id, morde);
         assert_eq!(b.active_build.as_ref().unwrap().role, Role::Top);
+    }
+
+    #[test]
+    fn toggle_alt_spells_switches_summoners_and_resets_on_change() {
+        let mut b = Board::new(ThemeMode::Dark, None);
+        let initial = b.active_build.as_ref().expect("active build").clone();
+        let alt = initial
+            .spell_plan
+            .alternate
+            .expect("Draft::example bot build should have alternate spells")
+            .0;
+        assert_eq!(initial.summoners, initial.spell_plan.primary);
+        assert!(!b.use_alt_spells);
+
+        b.apply(ToggleAltSpells);
+        assert!(b.use_alt_spells);
+        assert_eq!(b.active_build.as_ref().unwrap().summoners, alt);
+
+        b.apply(ToggleAltSpells);
+        assert!(!b.use_alt_spells);
+        assert_eq!(
+            b.active_build.as_ref().unwrap().summoners,
+            initial.spell_plan.primary
+        );
+
+        b.apply(ToggleAltSpells);
+        assert!(b.use_alt_spells);
+        b.apply(Select(Role::Mid));
+        assert!(!b.use_alt_spells);
     }
 }

@@ -114,6 +114,8 @@ pub enum RunePageReason {
     AbsorbLifeVsPoke(usize),
     ScalingStormVsTanks,
     RevitalizeWithEnchanter(usize),
+    NoFreeBootsVsPoke(usize),
+    PtaVsSquishies,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -280,6 +282,48 @@ pub fn recommend_rune_page(
         reason = RunePageReason::FleetSustainVsDoublePoke(opp);
     }
 
+    // 1d. Squishy-comp PTA pivot on Kai'Sa/Vayne/Tristana, Volibear Top LT/PTA & Orianna Aery vs Phase Rush
+    if !guardian_pivot
+        && !fleet_poke_pivot
+        && keystone_override.is_none()
+        && role == Role::Bottom
+        && matches!(key, 145 | 67 | 18)
+        && threats.armor_stack < 20
+        && threats.hp_stack < 35
+        && enemy_laner.is_some()
+    {
+        primary_tree = 8000;
+        keystone_id = 8005; // Press the Attack
+        adapted = true;
+        reason = RunePageReason::PtaVsSquishies;
+    } else if keystone_override.is_none() && key == 106 && role == Role::Top {
+        primary_tree = 8000;
+        keystone_id = if laner_is_poke || ctx.range_disadvantage {
+            8005 // Press the Attack into ranged/poke Top laners
+        } else {
+            8008 // Lethal Tempo in melee Top duels
+        };
+    } else if keystone_override.is_none()
+        && key == 61
+        && role == Role::Mid
+        && threats.burst_dive < 45
+        && !laner_is_burst
+    {
+        primary_tree = 8200;
+        keystone_id = 8214; // Summon Aery in low-dive mage lanes
+    }
+
+    let needs_early_boots = matches!(role, Role::Top | Role::Mid | Role::Bottom)
+        && (laner_is_poke
+            || partner_is_poke
+            || ctx.range_disadvantage
+            || ctx.enemy_partner.is_some_and(|p| {
+                matches!(
+                    CHAMPIONS[p].key,
+                    53 | 412 | 111 | 555 | 25 | 99 | 101 | 161 | 63 | 143
+                )
+            }));
+
     // 2. Primary Rows 1-3 (guaranteed valid in primary_tree, zero mana runes on manaless!)
     let (p1, p2, p3) = match primary_tree {
         // Precision (8000)
@@ -292,16 +336,22 @@ pub fn recommend_rune_page(
                     reason = RunePageReason::AbsorbLifeVsPoke(opp);
                 }
                 9101 // Absorb Life for lane poke sustain
-            } else if !manaless && matches!(key, 81 | 42 | 236 | 498 | 15 | 21 | 901) {
+            } else if !manaless
+                && matches!(
+                    key,
+                    81 | 42 | 236 | 498 | 15 | 21 | 901 | 202 | 51 | 22 | 110 | 96
+                )
+            {
                 8009 // Presence of Mind
             } else {
                 9111 // Triumph
             };
-            let r2 = if matches!(
-                arch,
-                BuildArchetype::AdBruiser | BuildArchetype::AdJuggernaut
-            ) && matches!(key, 86 | 266 | 58 | 92 | 799 | 122 | 875 | 904)
-            {
+            let r2 = if matches!(key, 202 | 51 | 360 | 895 | 523 | 21 | 119) {
+                9103 // Legend: Bloodline
+            } else if matches!(
+                key,
+                81 | 901 | 42 | 266 | 92 | 799 | 58 | 64 | 254 | 59 | 141 | 80 | 240 | 120 | 904
+            ) {
                 9105 // Legend: Haste
             } else {
                 9104 // Legend: Alacrity
@@ -414,8 +464,10 @@ pub fn recommend_rune_page(
         8300 => {
             let r1 = if role == Role::Support && arch == BuildArchetype::TankSupport {
                 8306 // Hextech Flashtraption
-            } else if matches!(arch, BuildArchetype::AdAssassin | BuildArchetype::ApBurst) {
-                8321 // Cash Back
+            } else if needs_early_boots
+                || matches!(arch, BuildArchetype::AdAssassin | BuildArchetype::ApBurst)
+            {
+                8321 // Cash Back (skip Free Boots vs poke/hook/outranged lanes)
             } else {
                 8304 // Magical Footwear
             };
@@ -440,7 +492,11 @@ pub fn recommend_rune_page(
                     8463 // Font of Life
                 }
             } else if role == Role::Support {
-                8463 // Font of Life
+                if matches!(key, 111 | 78 | 223 | 98 | 3 | 497) {
+                    8401 // Shield Bash on shielded engage/warden supports
+                } else {
+                    8463 // Font of Life
+                }
             } else if matches!(key, 897 | 164 | 78 | 223 | 14) {
                 8401 // Shield Bash
             } else {
@@ -505,6 +561,7 @@ pub fn recommend_rune_page(
         }
     } else if role == Role::Jungle {
         match primary_tree {
+            8000 if matches!(key, 234 | 11 | 233 | 200 | 56) => (8100, 8143, 8135), // Sudden Impact + Treasure Hunter
             8000 => (8300, 8304, 8347), // Magical Footwear + Cosmic Insight
             8100 if arch.is_ap() => (8200, 8233, 8232), // Absolute Focus + Waterwalking
             8100 => (8300, 8304, 8347), // Magical Footwear + Cosmic Insight
@@ -517,6 +574,22 @@ pub fn recommend_rune_page(
             // Garen signature: Celerity + Axiom Arcanist
             (8000, BuildArchetype::AdJuggernaut) if key == 86 && role != Role::Jungle => {
                 (8200, 8224, 8234)
+            }
+            // Jhin signature: Celerity + Gathering Storm
+            (8000, BuildArchetype::CritAdc) if key == 202 => (8200, 8234, 8236),
+            // Ezreal & Smolder: Biscuit Delivery + Jack Of All Trades (no Free Boots trap)
+            (8000, BuildArchetype::CasterAdc) if !manaless && matches!(key, 81 | 901) => {
+                (8300, 8345, 8316)
+            }
+            // Melee crit carries (Yasuo, Yone, Tryndamere): Resolve secondary, never Free Boots
+            (8000, BuildArchetype::CritAdc) if matches!(key, 157 | 777 | 23) => {
+                let s1 = if laner_is_poke { 8444 } else { 8473 }; // Second Wind vs poke, Bone Plating vs melee
+                let s2 = if matches!(key, 157 | 777) {
+                    8451 // Overgrowth
+                } else {
+                    8453 // Revitalize on Tryndamere Q heal
+                };
+                (8400, s1, s2)
             }
             // Hypercarry ADCs (Jinx, Aphelios, Twitch, Zeri, Sivir, Tristana): Sorcery scaling
             (8000, BuildArchetype::CritAdc) if matches!(key, 222 | 523 | 29 | 221 | 15 | 18) => {
@@ -535,10 +608,16 @@ pub fn recommend_rune_page(
             }
             // Bruisers / Fighters
             (8000, _) => {
+                let is_shield_bruiser = matches!(key, 106 | 164 | 875 | 98 | 897 | 799 | 92);
+                let s1 = if is_shield_bruiser && !laner_is_poke && !laner_is_burst {
+                    8401 // Shield Bash for shield-trading bruisers
+                } else {
+                    8473 // Bone Plating
+                };
                 let s2 = if (kit_flags & crate::builds::KIT_SELF_HEALER) != 0
-                    || matches!(key, 875 | 98 | 799)
+                    || matches!(key, 106 | 875 | 98 | 799)
                 {
-                    8453 // Revitalize (amps W shields & omnivamp/sustain)
+                    8453 // Revitalize (amps W heals/shields & omnivamp/sustain)
                 } else if let Some(enc) = ctx.ally_enchanter {
                     if !adapted {
                         adapted = true;
@@ -548,7 +627,7 @@ pub fn recommend_rune_page(
                 } else {
                     8451 // Overgrowth
                 };
-                (8400, 8473, s2)
+                (8400, s1, s2)
             }
             // Ahri & Domination mages
             (8100, _) if !manaless => (8200, 8226, 8210), // Manaflow Band + Transcendence
@@ -573,18 +652,19 @@ pub fn recommend_rune_page(
         && matches!(role, Role::Top | Role::Mid)
         && (melee || matches!(arch, BuildArchetype::ApBurst | BuildArchetype::AdAssassin))
     {
-        let resolve_s2 =
-            if (kit_flags & crate::builds::KIT_SELF_HEALER) != 0 || matches!(key, 875 | 98 | 799) {
-                8453 // Revitalize
-            } else if let Some(enc) = ctx.ally_enchanter {
-                if !adapted {
-                    adapted = true;
-                    reason = RunePageReason::RevitalizeWithEnchanter(enc);
-                }
-                8453 // Revitalize with allied enchanter
-            } else {
-                8451 // Overgrowth
-            };
+        let resolve_s2 = if (kit_flags & crate::builds::KIT_SELF_HEALER) != 0
+            || matches!(key, 106 | 875 | 98 | 799)
+        {
+            8453 // Revitalize
+        } else if let Some(enc) = ctx.ally_enchanter {
+            if !adapted {
+                adapted = true;
+                reason = RunePageReason::RevitalizeWithEnchanter(enc);
+            }
+            8453 // Revitalize with allied enchanter
+        } else {
+            8451 // Overgrowth
+        };
         if laner_is_poke && let Some(e) = enemy_laner {
             sec_tree = 8400;
             s1 = 8444; // Second Wind
@@ -600,19 +680,76 @@ pub fn recommend_rune_page(
         }
     }
 
+    // Avoid Magical Footwear trap in poke, hook, or outranged lanes (never affects Jungle).
+    if explicit_sec.is_none() && sec_tree == 8300 && s1 == 8304 && needs_early_boots {
+        s1 = 8321; // Cash Back (distinct row from row-2 Biscuits / row-3 Cosmic Insight)
+        if !adapted && let Some(threat) = enemy_laner.or(ctx.enemy_partner) {
+            adapted = true;
+            reason = RunePageReason::NoFreeBootsVsPoke(threat);
+        }
+    }
+
     // 4. Stat Shards (Offense, Flex, Defense)
-    let offense = match arch {
-        BuildArchetype::CritAdc | BuildArchetype::OnHitAdc | BuildArchetype::CasterAdc => {
-            OffenseShard::AttackSpeed
+    let offense = if key == 202 {
+        OffenseShard::AdaptiveForce // Jhin scales poorly with attack speed shard
+    } else if matches!(
+        key,
+        268 | 10
+            | 887
+            | 131
+            | 245
+            | 17
+            | 61
+            | 112
+            | 103
+            | 4
+            | 82
+            | 106
+            | 102
+            | 518
+            | 85
+            | 122
+            | 875
+            | 86
+            | 48
+            | 24
+            | 39
+            | 234
+            | 157
+            | 777
+            | 23
+            | 2
+            | 200
+            | 11
+            | 233
+            | 164
+            | 114
+            | 98
+            | 897
+            | 516
+            | 113
+    ) {
+        OffenseShard::AttackSpeed
+    } else if matches!(
+        key,
+        8 | 13 | 69 | 910 | 147 | 43 | 79 | 92 | 266 | 799 | 238
+    ) || matches!(
+        arch,
+        BuildArchetype::Enchanter | BuildArchetype::TankSupport
+    ) {
+        OffenseShard::AbilityHaste
+    } else {
+        match arch {
+            BuildArchetype::CritAdc | BuildArchetype::OnHitAdc | BuildArchetype::CasterAdc => {
+                OffenseShard::AttackSpeed
+            }
+            BuildArchetype::AdBruiser | BuildArchetype::AdJuggernaut
+                if role == Role::Jungle || matches!(key, 19 | 56 | 254 | 62 | 5) =>
+            {
+                OffenseShard::AttackSpeed
+            }
+            _ => OffenseShard::AdaptiveForce,
         }
-        BuildArchetype::Enchanter | BuildArchetype::TankSupport => OffenseShard::AbilityHaste,
-        BuildArchetype::AdBruiser | BuildArchetype::AdJuggernaut
-            if role == Role::Jungle
-                || matches!(key, 24 | 39 | 48 | 19 | 56 | 234 | 254 | 62 | 5) =>
-        {
-            OffenseShard::AttackSpeed
-        }
-        _ => OffenseShard::AdaptiveForce,
     };
 
     let flex = if matches!(key, 86 | 120 | 27 | 77 | 876 | 122)
@@ -625,7 +762,9 @@ pub fn recommend_rune_page(
         FlexShard::AdaptiveForce
     };
 
-    let defense = if threats.reducible_cc >= 40 {
+    let defense = if ((melee || arch.is_tank()) && threats.reducible_cc >= 40)
+        || threats.reducible_cc >= 70
+    {
         if !adapted && let Some(e) = enemy_laner.or(threats.top_tank) {
             adapted = true;
             reason = RunePageReason::TenacityShardVsCc(e);

@@ -37,6 +37,8 @@ pub const IT_CAPSTONE: u32 = 1 << 23;
 pub const IT_HYBRID_AP: u32 = 1 << 24;
 pub const IT_SELF_HEAL_AMP: u32 = 1 << 25;
 pub const IT_DEFENSIVE: u32 = 1 << 26;
+pub const IT_STACKING_EARLY: u32 = 1 << 27;
+pub const IT_RUSH_CORE: u32 = 1 << 28;
 
 // Archetype compatibility bitflags.
 pub const ARCH_CRIT: u16 = 1 << 0;
@@ -82,7 +84,13 @@ const fn im(id: u32, groups: u16, traits: u32, arch_mask: u16, base_power: u8) -
 pub const ITEM_META: &[ItemMeta] = &[
     // --- Marksman Crit ---
     im(3031, 0, IT_CRIT | IT_AD | IT_CAPSTONE, ARCH_CRIT, 58), // Infinity Edge
-    im(3032, 0, IT_CRIT | IT_AD | IT_AS, ARCH_CRIT, 52),       // Yun Tal Wildarrows
+    im(
+        3032,
+        0,
+        IT_CRIT | IT_AD | IT_AS | IT_STACKING_EARLY,
+        ARCH_CRIT,
+        52,
+    ), // Yun Tal Wildarrows
     im(
         3033,
         GRP_ARMOR_PEN | GRP_ANTI_HEAL,
@@ -108,7 +116,7 @@ pub const ITEM_META: &[ItemMeta] = &[
     im(
         3087,
         0,
-        IT_AD | IT_AS | IT_ONHIT,
+        IT_AD | IT_AS | IT_ONHIT | IT_RUSH_CORE,
         ARCH_CRIT | ARCH_ONHIT,
         42,
     ), // Statikk Shiv
@@ -135,12 +143,18 @@ pub const ITEM_META: &[ItemMeta] = &[
         45,
     ), // Immortal Shieldbow
     im(6675, 0, IT_CRIT | IT_AS, ARCH_CRIT, 45),               // Navori Flickerblade
-    im(6676, 0, IT_CRIT | IT_AD | IT_LETHALITY, ARCH_CRIT, 48), // The Collector
+    im(
+        6676,
+        0,
+        IT_CRIT | IT_AD | IT_LETHALITY | IT_RUSH_CORE,
+        ARCH_CRIT,
+        48,
+    ), // The Collector
     // --- On-Hit / Hybrid / AD Defense ---
     im(
         6672,
         0,
-        IT_AD | IT_AS | IT_ONHIT,
+        IT_AD | IT_AS | IT_ONHIT | IT_RUSH_CORE,
         ARCH_ONHIT | ARCH_CRIT,
         52,
     ), // Kraken Slayer
@@ -194,7 +208,13 @@ pub const ITEM_META: &[ItemMeta] = &[
         40,
     ), // Guardian Angel
     // --- Caster ADC / Lethality / AD Assassin ---
-    im(3004, GRP_TEAR, IT_AD | IT_MANA, ARCH_CASTER_ADC, 50), // Manamune
+    im(
+        3004,
+        GRP_TEAR,
+        IT_AD | IT_MANA | IT_STACKING_EARLY,
+        ARCH_CASTER_ADC,
+        50,
+    ), // Manamune
     im(
         3142,
         0,
@@ -237,15 +257,21 @@ pub const ITEM_META: &[ItemMeta] = &[
         ARCH_AD_ASSASSIN,
         42,
     ), // Edge of Night
-    im(6696, 0, IT_AD | IT_LETHALITY, ARCH_AD_ASSASSIN, 44),  // Axiom Arc
+    im(6696, 0, IT_AD | IT_LETHALITY, ARCH_AD_ASSASSIN, 44), // Axiom Arc
     im(
         6697,
         0,
-        IT_AD | IT_LETHALITY | IT_CAPSTONE,
+        IT_AD | IT_LETHALITY | IT_CAPSTONE | IT_STACKING_EARLY,
         ARCH_AD_ASSASSIN,
         45,
     ), // Hubris
-    im(3179, 0, IT_AD | IT_LETHALITY, ARCH_AD_ASSASSIN, 46),  // Umbral Glaive
+    im(
+        3179,
+        0,
+        IT_AD | IT_LETHALITY | IT_RUSH_CORE,
+        ARCH_AD_ASSASSIN,
+        46,
+    ), // Umbral Glaive
     im(
         3156,
         GRP_LIFELINE,
@@ -278,14 +304,14 @@ pub const ITEM_META: &[ItemMeta] = &[
     im(
         6631,
         GRP_HYDRA,
-        IT_AD | IT_AS | IT_HP | IT_MELEE_ONLY,
+        IT_AD | IT_AS | IT_HP | IT_MELEE_ONLY | IT_RUSH_CORE,
         ALL_FIGHTER,
         50,
     ), // Stridebreaker
     im(
         6692,
         0,
-        IT_AD | IT_ANTI_DIVE,
+        IT_AD | IT_ANTI_DIVE | IT_RUSH_CORE,
         ARCH_AD_BRUISER | ARCH_AD_ASSASSIN,
         48,
     ), // Eclipse
@@ -307,7 +333,7 @@ pub const ITEM_META: &[ItemMeta] = &[
     im(
         3074,
         GRP_HYDRA,
-        IT_AD | IT_SELF_HEAL_AMP | IT_MELEE_ONLY,
+        IT_AD | IT_SELF_HEAL_AMP | IT_MELEE_ONLY | IT_RUSH_CORE,
         ARCH_AD_BRUISER | ARCH_AD_JUGG,
         46,
     ), // Ravenous Hydra
@@ -338,35 +364,35 @@ pub const ITEM_META: &[ItemMeta] = &[
     im(
         6655,
         0,
-        IT_AP | IT_MANA,
+        IT_AP | IT_MANA | IT_RUSH_CORE,
         ARCH_AP_BURST | ARCH_AP_BURN | ARCH_AP_ASSASSIN | ARCH_AP_SUP,
         50,
     ), // Luden's Echo
     im(
         2503,
         0,
-        IT_AP | IT_MANA,
+        IT_AP | IT_MANA | IT_RUSH_CORE,
         ARCH_AP_BURN | ARCH_AP_BURST | ARCH_AP_SUP,
         50,
     ), // Blackfire Torch
     im(
         3118,
         0,
-        IT_AP | IT_MANA,
+        IT_AP | IT_MANA | IT_RUSH_CORE,
         ARCH_AP_BURST | ARCH_AP_BURN | ARCH_AP_ASSASSIN | ARCH_AP_SUP,
         48,
     ), // Malignance
     im(
         3003,
         GRP_TEAR | GRP_LIFELINE,
-        IT_AP | IT_MANA | IT_ANTI_DIVE | IT_DEFENSIVE,
+        IT_AP | IT_MANA | IT_ANTI_DIVE | IT_DEFENSIVE | IT_STACKING_EARLY,
         ARCH_AP_BURST | ARCH_AP_BURN,
         46,
     ), // Archangel's Staff
     im(
         6657,
         0,
-        IT_AP | IT_HP | IT_MANA,
+        IT_AP | IT_HP | IT_MANA | IT_STACKING_EARLY,
         ARCH_AP_BURN | ARCH_AP_BRUISER | ARCH_AP_BURST,
         46,
     ), // Rod of Ages
@@ -378,7 +404,13 @@ pub const ITEM_META: &[ItemMeta] = &[
         52,
     ), // Liandry's Torment
     im(4645, 0, IT_AP | IT_ANTI_SHIELD, ALL_AP_CARRY, 52), // Shadowflame
-    im(4646, 0, IT_AP, ARCH_AP_BURST | ARCH_AP_ASSASSIN, 47), // Stormsurge
+    im(
+        4646,
+        0,
+        IT_AP | IT_RUSH_CORE,
+        ARCH_AP_BURST | ARCH_AP_ASSASSIN,
+        47,
+    ), // Stormsurge
     im(
         3100,
         GRP_SPELLBLADE,
@@ -465,20 +497,32 @@ pub const ITEM_META: &[ItemMeta] = &[
         45,
     ), // Hextech Rocketbelt
     // --- Tank & Support ---
-    im(3068, GRP_IMMOLATE, IT_HP | IT_ARMOR, ARCH_TANK, 50), // Sunfire Aegis
+    im(
+        3068,
+        GRP_IMMOLATE,
+        IT_HP | IT_ARMOR | IT_RUSH_CORE,
+        ARCH_TANK,
+        50,
+    ), // Sunfire Aegis
     im(
         6664,
         GRP_IMMOLATE,
-        IT_HP | IT_MR | IT_ANTI_AP,
+        IT_HP | IT_MR | IT_ANTI_AP | IT_RUSH_CORE,
         ARCH_TANK,
         50,
     ), // Hollow Radiance
-    im(3084, 0, IT_HP, ARCH_TANK | ARCH_AD_JUGG, 44),        // Heartsteel
+    im(
+        3084,
+        0,
+        IT_HP | IT_STACKING_EARLY,
+        ARCH_TANK | ARCH_AD_JUGG,
+        44,
+    ), // Heartsteel
     im(
         6662,
         GRP_SPELLBLADE,
         IT_HP | IT_ARMOR,
-        ARCH_TANK | ARCH_AD_JUGG,
+        ARCH_TANK | ALL_FIGHTER,
         46,
     ), // Iceborn Gauntlet
     im(
@@ -492,42 +536,42 @@ pub const ITEM_META: &[ItemMeta] = &[
         6665,
         0,
         IT_HP | IT_ARMOR | IT_MR | IT_CAPSTONE | IT_DEFENSIVE,
-        ARCH_TANK | ALL_FIGHTER | ARCH_AP_BRUISER,
+        ARCH_TANK | ALL_FIGHTER | ARCH_AP_BRUISER | ARCH_ONHIT,
         52,
     ), // Jak'Sho, The Protean
     im(
         3075,
         GRP_ANTI_HEAL,
         IT_HP | IT_ARMOR | IT_ANTI_HEAL,
-        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP | ARCH_AP_BRUISER,
+        ARCH_TANK | ALL_FIGHTER | ARCH_TANK_SUP | ARCH_AP_BRUISER,
         42,
     ), // Thornmail
     im(
         3143,
         0,
         IT_HP | IT_ARMOR | IT_ANTI_CRIT | IT_DEFENSIVE,
-        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP | ARCH_AP_BRUISER,
+        ARCH_TANK | ALL_FIGHTER | ARCH_TANK_SUP | ARCH_AP_BRUISER,
         38,
     ), // Randuin's Omen
     im(
         3110,
         0,
         IT_ARMOR | IT_MANA | IT_ANTI_AS | IT_DEFENSIVE,
-        ARCH_TANK | ARCH_TANK_SUP | ARCH_AD_JUGG,
+        ARCH_TANK | ARCH_TANK_SUP | ALL_FIGHTER | ARCH_AP_BRUISER,
         40,
     ), // Frozen Heart
     im(
         2504,
         0,
         IT_HP | IT_MR | IT_ANTI_AP | IT_DEFENSIVE,
-        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP | ARCH_AP_BRUISER,
+        ARCH_TANK | ALL_FIGHTER | ARCH_TANK_SUP | ARCH_AP_BRUISER,
         44,
     ), // Kaenic Rookern
     im(
         4401,
         0,
         IT_HP | IT_MR | IT_ANTI_AP | IT_DEFENSIVE,
-        ARCH_TANK | ARCH_AD_JUGG | ARCH_AP_BRUISER,
+        ARCH_TANK | ALL_FIGHTER | ARCH_AP_BRUISER,
         38,
     ), // Force of Nature
     im(
@@ -544,7 +588,7 @@ pub const ITEM_META: &[ItemMeta] = &[
         ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP | ARCH_AP_BRUISER,
         40,
     ), // Dead Man's Plate
-    im(3083, 0, IT_HP, ARCH_TANK | ARCH_TANK_SUP, 36),       // Warmog's Armor
+    im(3083, 0, IT_HP, ARCH_TANK | ARCH_TANK_SUP, 36), // Warmog's Armor
     im(
         8020,
         0,
@@ -568,7 +612,13 @@ pub const ITEM_META: &[ItemMeta] = &[
     ), // Knight's Vow
     im(3050, 0, IT_HP | IT_ARMOR | IT_MR, ARCH_TANK_SUP, 46), // Zeke's Convergence
     im(6617, 0, IT_AP | IT_HP | IT_HEAL_SHIELD, ARCH_ENCHANTER, 52), // Moonstone Renewer
-    im(6620, 0, IT_AP | IT_HP | IT_HEAL_SHIELD, ARCH_ENCHANTER, 48), // Echoes of Helia
+    im(
+        6620,
+        0,
+        IT_AP | IT_HP | IT_HEAL_SHIELD | IT_RUSH_CORE,
+        ARCH_ENCHANTER,
+        48,
+    ), // Echoes of Helia
     im(
         3107,
         0,
@@ -597,7 +647,13 @@ pub const ITEM_META: &[ItemMeta] = &[
     // --- Season 16 Additions (16.24.1 verified) ---
     im(2512, 0, IT_CRIT | IT_AS, ARCH_CRIT | ARCH_ONHIT, 48), // Fiendhunter Bolts
     im(2523, 0, IT_CRIT | IT_AD, ARCH_CRIT, 48),              // Hexoptics C44
-    im(3095, 0, IT_CRIT | IT_AD | IT_AS, ARCH_CRIT, 46),      // Stormrazor
+    im(
+        3095,
+        0,
+        IT_CRIT | IT_AD | IT_AS | IT_RUSH_CORE,
+        ARCH_CRIT,
+        46,
+    ), // Stormrazor
     im(
         3146,
         0,
@@ -621,7 +677,7 @@ pub const ITEM_META: &[ItemMeta] = &[
     ), // Dusk and Dawn
     im(2520, 0, IT_AD | IT_LETHALITY, ARCH_AD_ASSASSIN, 51),  // Bastionbreaker
     im(2524, 0, IT_HP | IT_ARMOR | IT_MR, ARCH_TANK_SUP, 48), // Bandlepipes
-    im(2522, 0, IT_AP | IT_MANA, ARCH_AP_BURST | ARCH_AP_BURN, 46), // Actualizer
+    im(2522, 0, IT_AP | IT_MANA, ARCH_AP_BURST | ARCH_AP_BURN, 48), // Actualizer
     im(
         2526,
         0,
@@ -633,8 +689,8 @@ pub const ITEM_META: &[ItemMeta] = &[
         2525,
         GRP_LIFELINE,
         IT_HP | IT_ANTI_DIVE | IT_DEFENSIVE,
-        ARCH_TANK | ARCH_AD_JUGG,
-        42,
+        ARCH_TANK | ARCH_AD_JUGG | ARCH_TANK_SUP,
+        46,
     ), // Protoplasm Harness
 ];
 
@@ -758,7 +814,11 @@ pub fn item_synergy_bonus(candidate_id: u32, built_ids: &[u32]) -> (i32, Option<
     let mut top_resist = (0u16, None);
     let mut built_hp = 0u16;
     let mut top_hp = (0u16, None);
+    let mut built_mana = 0u16;
+    let mut top_mana = (0u16, None);
+    let mut built_ad_items = 0u8;
     let mut has_heartsteel = false;
+    let mut has_terminus = false;
     let mut first_onhit = None;
     let mut first_burn = None;
     let mut enchanter_cnt = 0u8;
@@ -799,8 +859,20 @@ pub fn item_synergy_bonus(candidate_id: u32, built_ids: &[u32]) -> (i32, Option<
                 top_hp = (st.hp, Some(bid));
             }
         }
+        if st.mana > 0 {
+            built_mana += st.mana;
+            if st.mana > top_mana.0 {
+                top_mana = (st.mana, Some(bid));
+            }
+        }
+        if st.ad >= 30 {
+            built_ad_items += 1;
+        }
         if bid == 3084 {
             has_heartsteel = true;
+        }
+        if bid == 3302 {
+            has_terminus = true;
         }
         if matches!(bid, 3124 | 3302 | 3115 | 3153 | 6672) && first_onhit.is_none() {
             first_onhit = Some(bid);
@@ -827,6 +899,11 @@ pub fn item_synergy_bonus(candidate_id: u32, built_ids: &[u32]) -> (i32, Option<
         }
     }
 
+    // Crit-cap discipline: never waste gold over-capping past 100% crit chance.
+    if built_crit >= 100 && item_meta(candidate_id).is_some_and(|m| (m.traits & IT_CRIT) != 0) {
+        return (-24, None);
+    }
+
     match candidate_id {
         3031 => {
             // Infinity Edge scales with built crit chance
@@ -849,11 +926,43 @@ pub fn item_synergy_bonus(candidate_id: u32, built_ids: &[u32]) -> (i32, Option<
             }
         }
         6665 => {
-            // Jak'Sho multiplies bonus Armor & MR
-            if built_resists >= 80 {
+            // Jak'Sho pairs with Terminus (LCK/Worlds on-hit combo) and multiplies built resists
+            if has_terminus {
+                (22, Some(3302))
+            } else if built_resists >= 80 {
                 (18, top_resist.1)
             } else if built_resists >= 40 {
                 (10, top_resist.1)
+            } else {
+                (0, None)
+            }
+        }
+        2522 => {
+            // Actualizer scales with built mana pool
+            if built_mana >= 600 {
+                (16, top_mana.1)
+            } else {
+                (0, None)
+            }
+        }
+        3036 | 3033 | 6694 => {
+            // Late % Armor Pen scales with accumulated AD items
+            if built_ad_items >= 2 {
+                (10, first_crit.or(first_bruiser))
+            } else {
+                (0, None)
+            }
+        }
+        3053 => {
+            if built_hp >= 700 {
+                (12, top_hp.1)
+            } else {
+                (0, None)
+            }
+        }
+        6333 => {
+            if first_bruiser.is_some() {
+                (8, first_bruiser)
             } else {
                 (0, None)
             }

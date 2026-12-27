@@ -26,7 +26,8 @@ use draft_core::{
     BLIND_SAFE, BanReason, BuildPriority, BuildReason, BuildSlotKind, BuildVariant, BuyTiming,
     CHAMPIONS, CompArchetype, CompMatchupEdge, CompWarning, DRAFT_FILTERS, DamageKind, DraftFilter,
     DraftReason, DraftRisk, EnemyFocus, GamePhase, LaneEdge, MatchupThreat, ROLES, Role,
-    RunePageReason, SummonerSpell, champion_profile, item_info, rune_info, rune_tree_info,
+    RunePageReason, SpellReason, SummonerSpell, champion_profile, item_info, rune_info,
+    rune_tree_info,
 };
 use gpui::{prelude::*, *};
 use strings::Label::{self, *};
@@ -997,7 +998,12 @@ impl Lab {
                     self.rune_icons.borrow_mut().insert(rid, Some(rendered));
                 }
             }
-            for spell in build.summoners {
+            let alt_iter = build
+                .spell_plan
+                .alternate
+                .into_iter()
+                .flat_map(|(pair, _)| pair);
+            for spell in build.summoners.into_iter().chain(alt_iter) {
                 let sid = player_client::spell_id(spell);
                 if self.spell_icons.borrow().contains_key(&sid) {
                     continue;
@@ -4761,6 +4767,75 @@ impl Lab {
             (build.summoners[0], build.summoners[1])
         };
         let spells_aria = format!("D: {}, F: {}", d_spell.label(), f_spell.label());
+        let using_alt_spells = self.board.use_alt_spells && build.spell_plan.alternate.is_some();
+        let active_spell_reason =
+            if using_alt_spells && let Some((_, alt_reason)) = build.spell_plan.alternate {
+                format_spell_reason(alt_reason)
+            } else {
+                format_spell_reason(build.spell_plan.reason)
+            };
+        let alt_spell_chip = build.spell_plan.alternate.map(|(alt_pair, _)| {
+            let other_label = if using_alt_spells {
+                let p_pair = build.spell_plan.primary;
+                if p_pair[0] == alt_pair[0] {
+                    format!("Primary: {}", p_pair[1].label())
+                } else {
+                    format!("Primary: {} + {}", p_pair[0].label(), p_pair[1].label())
+                }
+            } else if alt_pair[0] == build.spell_plan.primary[0] {
+                format!("Alt: {}", alt_pair[1].label())
+            } else {
+                format!("Alt: {} + {}", alt_pair[0].label(), alt_pair[1].label())
+            };
+            let bg = if using_alt_spells {
+                p.primary_soft
+            } else {
+                p.bg
+            };
+            let border = if using_alt_spells {
+                p.primary_border
+            } else {
+                p.border
+            };
+            let fg = if using_alt_spells {
+                p.brand_spark
+            } else {
+                p.muted
+            };
+            let hover_border = p.accent;
+            let aria = format!("{} ({other_label})", self.t(ToggleAltSpellsAria));
+            row()
+                .id("toggle-alt-spells")
+                .when(tab_enabled, |d| d.tab_index(0))
+                .when(!tab_enabled, |d| d.tab_stop(false))
+                .role(gpui::Role::Button)
+                .aria_label(aria)
+                .px(px(7.))
+                .py(px(3.))
+                .gap(px(4.))
+                .rounded_md()
+                .bg(rgb(bg))
+                .border_1()
+                .border_color(rgb(border))
+                .cursor_pointer()
+                .hover(move |s| s.border_color(rgb(hover_border)))
+                .focus_visible(move |s| s.border_color(rgb(hover_border)))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.board.apply(Action::ToggleAltSpells);
+                    cx.notify();
+                }))
+                .on_key_down(cx.listener(|this, e: &KeyDownEvent, _, cx| {
+                    if matches!(e.keystroke.key.as_str(), "enter" | "space") {
+                        this.board.apply(Action::ToggleAltSpells);
+                        cx.notify();
+                        cx.stop_propagation();
+                    }
+                }))
+                .text_xs()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(fg))
+                .child(other_label)
+        });
         let starter_chip = |cx: &mut Context<Self>| {
             row()
                 .gap(px(5.))
@@ -4831,6 +4906,15 @@ impl Lab {
                         .child(swap_icon(p.muted)),
                 )
                 .child(self.spell_tile(f_spell, "F", 24., cx))
+                .child(
+                    div()
+                        .pl(px(4.))
+                        .pr(px(3.))
+                        .text_size(rems(11. / 16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(p.muted))
+                        .child(active_spell_reason.clone()),
+                )
         };
         let hero = column()
             .gap(px(7.))
@@ -4903,6 +4987,7 @@ impl Lab {
                     .gap(px(6.))
                     .child(starter_chip(cx))
                     .child(sum_chip(cx))
+                    .when_some(alt_spell_chip, |r, chip| r.child(chip))
                     .when(compact, |r| {
                         r.when_some(hero_actions_slot.take(), |r, a| r.child(a))
                     }),
@@ -5373,6 +5458,13 @@ impl Lab {
             RunePageReason::RevitalizeWithEnchanter(id) => {
                 format!("Revitalize amplified by {}", self.name(Some(id)))
             }
+            RunePageReason::NoFreeBootsVsPoke(id) => {
+                format!(
+                    "Early boots vs {} poke (skip Free Boots)",
+                    self.name(Some(id))
+                )
+            }
+            RunePageReason::PtaVsSquishies => "Press the Attack burst into squishy comp".to_owned(),
         };
         let mut prim_col = column().flex_1().min_w_0().gap(px(3.)).child(
             div()
@@ -9699,6 +9791,35 @@ fn format_reason_text(reason: DraftReason) -> String {
             format!("Kit delivery & CC setup with {}", champ_name_for(id))
         }
         DraftReason::AddsObjectiveDps => "Provides sustained Baron & tower DPS".to_owned(),
+        DraftReason::FreeScalingLane => "Low-pressure lane & comp — safe to scale".to_owned(),
+        DraftReason::EnablesResetCarry(id) => {
+            format!("Unlocks reset snowballs with {}", champ_name_for(id))
+        }
+    }
+}
+
+fn format_spell_reason(reason: SpellReason) -> String {
+    match reason {
+        SpellReason::JungleStandardSmite => "Jungle standard".to_owned(),
+        SpellReason::JungleGhostTempo => "Ghost tempo".to_owned(),
+        SpellReason::JungleIgniteInvade => "Invade ignite".to_owned(),
+        SpellReason::JungleExhaustInvade(id) => format!("vs {} invade", champ_name_for(id)),
+        SpellReason::YuumiNoFlash => "No Flash needed".to_owned(),
+        SpellReason::FlashlessMobileKit => "All-in sidelane".to_owned(),
+        SpellReason::CleanseVsLaneCc(id) => format!("vs {} CC", champ_name_for(id)),
+        SpellReason::CleanseVsCompCc(id) => format!("vs {} pick", champ_name_for(id)),
+        SpellReason::ExhaustVsBurst(id) => format!("vs {} burst", champ_name_for(id)),
+        SpellReason::ExhaustVsAllInLane(id) => format!("vs {} 2v2", champ_name_for(id)),
+        SpellReason::IgniteVsSustain(id) => format!("vs {} heal", champ_name_for(id)),
+        SpellReason::IgniteKillPressure => "Kill pressure".to_owned(),
+        SpellReason::TeleportMacro => "TP macro".to_owned(),
+        SpellReason::TeleportVsPoke(id) => format!("Reset vs {}", champ_name_for(id)),
+        SpellReason::GhostRunDown => "Ghost run-down".to_owned(),
+        SpellReason::GhostKiteFrontline(id) => format!("Kite {}", champ_name_for(id)),
+        SpellReason::BarrierDuelSafety => "2v2 shield".to_owned(),
+        SpellReason::BarrierVsBurst(id) => format!("vs {} burst", champ_name_for(id)),
+        SpellReason::HealEnchanterSynergy => "Heal power".to_owned(),
+        SpellReason::HealLaneSustain => "Lane sustain".to_owned(),
     }
 }
 
@@ -9734,6 +9855,12 @@ fn format_risk_text(risk: DraftRisk) -> String {
         DraftRisk::CounteredByBotPartner(id) => {
             format!("Punished in 2v2 by {}", champ_name_for(id))
         }
+        DraftRisk::GankVulnerable(id) => {
+            format!("Vulnerable to {} gank setup", champ_name_for(id))
+        }
+        DraftRisk::StacksHealingWeakness => {
+            "Stacks healing — vulnerable to Grievous Wounds".to_owned()
+        }
     }
 }
 
@@ -9764,6 +9891,7 @@ fn reason_tag_label(reason: DraftReason) -> Label {
         | DraftReason::MidJungleSynergy(_)
         | DraftReason::StrongMidJungleTempo(_)
         | DraftReason::MeleeSynergySetup(_)
+        | DraftReason::EnablesResetCarry(_)
         | DraftReason::BotLaneSynergy(_) => TagSynergy,
         DraftReason::BalancesDamageAp
         | DraftReason::BalancesDamageAd
@@ -9777,6 +9905,7 @@ fn reason_tag_label(reason: DraftReason) -> Label {
         | DraftReason::MatchesTempoCurve
         | DraftReason::CompletesTeamComp
         | DraftReason::AddsObjectiveDps
+        | DraftReason::FreeScalingLane
         | DraftReason::StrongScaling => TagComp,
         DraftReason::SafeBlindPick | DraftReason::FlexPickValue | DraftReason::MatchesLaneMeta => {
             TagMeta
@@ -9821,11 +9950,13 @@ fn reason_visual_chip(reason: DraftReason) -> (Option<usize>, &'static str) {
         DraftReason::SynergizesWithDive(id) => (Some(id), "Dive"),
         DraftReason::SynergizesWithWombo(id) => (Some(id), "Wombo"),
         DraftReason::MeleeSynergySetup(id) => (Some(id), "Setup"),
+        DraftReason::EnablesResetCarry(id) => (Some(id), "Resets"),
         DraftReason::IconicDuo(id) => (Some(id), "Duo"),
         DraftReason::SafeBlindPick => (None, "Safe blind"),
         DraftReason::FlexPickValue => (None, "Flex"),
         DraftReason::ReliableWeakside => (None, "Weakside"),
         DraftReason::MatchesTempoCurve => (None, "Curve"),
+        DraftReason::FreeScalingLane => (None, "Free scale"),
         DraftReason::StrongScaling => (None, "Scaling"),
         DraftReason::MatchesLaneMeta => (None, "Meta"),
     }
@@ -9847,6 +9978,8 @@ fn risk_visual_chip(risk: DraftRisk) -> (Option<usize>, &'static str) {
         DraftRisk::HighBlindExposure(id) => (Some(id), "Blind risk"),
         DraftRisk::BreaksTeamComp => (None, "Anti-comp"),
         DraftRisk::CounteredByBotPartner(id) => (Some(id), "2v2 risk"),
+        DraftRisk::GankVulnerable(id) => (Some(id), "Gank risk"),
+        DraftRisk::StacksHealingWeakness => (None, "GW risk"),
     }
 }
 

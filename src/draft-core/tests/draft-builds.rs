@@ -821,3 +821,599 @@ fn adaptive_runes_v3_pivot_guardian_absorb_life_and_shards() {
         lux_b.rune_page.primary
     );
 }
+
+#[test]
+fn summoner_spells_v2_cover_all_865_pairs_and_matchup_logic() {
+    use draft_core::{BuildPriority, SpellReason};
+
+    // 1. All 865 champion x role pairs obey strict spell legality invariants.
+    let example = Draft::example();
+    for (id, champ) in CHAMPIONS.iter().enumerate() {
+        for role in ROLES {
+            let b = example.recommend_build(true, role, id, None);
+            let p = b.spell_plan.primary;
+            assert_eq!(b.summoners, p);
+            assert_ne!(
+                p[0], p[1],
+                "Duplicate primary spell for {} ({role:?})",
+                champ.en
+            );
+            if role == Role::Jungle {
+                assert_eq!(
+                    p[1],
+                    SummonerSpell::Smite,
+                    "Missing Smite for {} Jungle",
+                    champ.en
+                );
+            } else {
+                assert!(
+                    !p.contains(&SummonerSpell::Smite),
+                    "Non-jungle {} ({role:?}) got Smite",
+                    champ.en
+                );
+            }
+            if champ.key == 350 && role == Role::Support {
+                assert!(
+                    !p.contains(&SummonerSpell::Flash),
+                    "Yuumi Support must never get Flash"
+                );
+            }
+            if let Some((alt, _)) = b.spell_plan.alternate {
+                assert_ne!(
+                    alt[0], alt[1],
+                    "Duplicate alt spell for {} ({role:?})",
+                    champ.en
+                );
+                assert!(
+                    !((alt[0] == p[0] && alt[1] == p[1]) || (alt[0] == p[1] && alt[1] == p[0])),
+                    "Alternate spells must differ from primary for {} ({role:?})",
+                    champ.en
+                );
+                if role == Role::Jungle {
+                    assert_eq!(
+                        alt[1],
+                        SummonerSpell::Smite,
+                        "Alt missing Smite for {} Jungle",
+                        champ.en
+                    );
+                } else {
+                    assert!(
+                        !alt.contains(&SummonerSpell::Smite),
+                        "Non-jungle alt {} ({role:?}) got Smite",
+                        champ.en
+                    );
+                }
+                if champ.key == 350 && role == Role::Support {
+                    assert!(
+                        !alt.contains(&SummonerSpell::Flash),
+                        "Yuumi Support alt must never get Flash"
+                    );
+                }
+            }
+        }
+    }
+
+    // 2. Mid assassins/mages do NOT take Cleanse solely because Top is Renekton or Support is Leona.
+    let mut off_lane_cc = Draft::default();
+    off_lane_cc.set_pick(Role::Top.slot(false), index(58)); // Renekton
+    off_lane_cc.set_pick(Role::Support.slot(false), index(89)); // Leona
+    off_lane_cc.set_pick(Role::Mid.slot(false), index(61)); // Orianna
+    let talon_mid = off_lane_cc.recommend_build(true, Role::Mid, index(91).unwrap(), None);
+    assert_eq!(
+        talon_mid.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Ignite]
+    );
+    let ori_mid = off_lane_cc.recommend_build(true, Role::Mid, index(134).unwrap(), None);
+    assert_eq!(
+        ori_mid.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Teleport]
+    );
+
+    // 3. Mid mage takes Cleanse vs TF + Elise, Exhaust vs Zed Mid, Teleport vs Orianna Mid.
+    let mut tf_elise = Draft::default();
+    tf_elise.set_pick(Role::Mid.slot(false), index(4)); // TF
+    tf_elise.set_pick(Role::Jungle.slot(false), index(60)); // Elise
+    assert_eq!(
+        tf_elise
+            .recommend_build(true, Role::Mid, index(61).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Cleanse]
+    );
+    let mut vs_zed = Draft::default();
+    vs_zed.set_pick(Role::Mid.slot(false), index(238)); // Zed
+    assert_eq!(
+        vs_zed
+            .recommend_build(true, Role::Mid, index(61).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Exhaust]
+    );
+
+    // 4. Bot ADC: Barrier vs knockups, Cleanse vs Leona+Ashe, Ghost on Zeri / low-dive tanky comp, TP on Ziggs.
+    let jinx = index(222).unwrap();
+    assert_eq!(
+        example
+            .recommend_build(true, Role::Bottom, jinx, None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Barrier]
+    );
+    let cc_bot = build_enemy_draft([516, 113, 127, 22, 89]);
+    assert_eq!(
+        cc_bot
+            .recommend_build(true, Role::Bottom, jinx, None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Cleanse]
+    );
+    let low_dive_tanks = build_enemy_draft([516, 36, 112, 81, 16]);
+    assert_eq!(
+        low_dive_tanks
+            .recommend_build(true, Role::Bottom, jinx, None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Ghost]
+    );
+    assert_eq!(
+        example
+            .recommend_build(true, Role::Bottom, index(221).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Ghost]
+    );
+    assert_eq!(
+        example
+            .recommend_build(true, Role::Bottom, index(115).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Teleport]
+    );
+
+    // 5. Top lane champion-specific & matchup-aware spells.
+    let mut vs_aatrox = Draft::default();
+    vs_aatrox.set_pick(Role::Top.slot(false), index(266)); // Aatrox
+    assert_eq!(
+        vs_aatrox
+            .recommend_build(true, Role::Top, index(164).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Teleport, SummonerSpell::Ignite]
+    );
+    assert_eq!(
+        vs_aatrox
+            .recommend_build(true, Role::Top, index(58).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Ignite]
+    );
+    let mut vs_teemo = Draft::default();
+    vs_teemo.set_pick(Role::Top.slot(false), index(17)); // Teemo
+    assert_eq!(
+        vs_teemo
+            .recommend_build(true, Role::Top, index(887).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Teleport, SummonerSpell::Ghost]
+    );
+    assert_eq!(
+        vs_teemo
+            .recommend_build(true, Role::Top, index(27).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Ghost, SummonerSpell::Teleport]
+    );
+    // Garen Top defaults to Flash + Ignite (with Ghost alt vs ranged comps, TP vs ranged poke).
+    let garen_ex = example.recommend_build(true, Role::Top, index(86).unwrap(), None);
+    assert_eq!(
+        garen_ex.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Ignite]
+    );
+    assert_eq!(garen_ex.spell_plan.reason, SpellReason::IgniteKillPressure);
+    assert_eq!(
+        garen_ex.spell_plan.alternate,
+        Some((
+            [SummonerSpell::Flash, SummonerSpell::Ghost],
+            SpellReason::GhostRunDown
+        ))
+    );
+    let garen_aatrox = vs_aatrox.recommend_build(true, Role::Top, index(86).unwrap(), None);
+    assert_eq!(
+        garen_aatrox.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Ignite]
+    );
+    assert!(matches!(
+        garen_aatrox.spell_plan.reason,
+        SpellReason::IgniteVsSustain(_)
+    ));
+    let garen_teemo = vs_teemo.recommend_build(true, Role::Top, index(86).unwrap(), None);
+    assert_eq!(
+        garen_teemo.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Teleport]
+    );
+    assert_eq!(
+        garen_teemo.spell_plan.alternate,
+        Some((
+            [SummonerSpell::Flash, SummonerSpell::Ghost],
+            SpellReason::GhostRunDown
+        ))
+    );
+
+    // Volibear Top takes Flash + Ignite vs sustain duelists (Yone), Flash + Teleport vs tank (Ornn).
+    let mut vs_yone = Draft::default();
+    vs_yone.set_pick(Role::Top.slot(false), index(777)); // Yone
+    let voli_yone = vs_yone.recommend_build(true, Role::Top, index(106).unwrap(), None);
+    assert_eq!(
+        voli_yone.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Ignite]
+    );
+    assert!(matches!(
+        voli_yone.spell_plan.reason,
+        SpellReason::IgniteVsSustain(_)
+    ));
+    assert_eq!(
+        voli_yone.spell_plan.alternate,
+        Some((
+            [SummonerSpell::Flash, SummonerSpell::Teleport],
+            SpellReason::TeleportMacro
+        ))
+    );
+    assert_eq!(
+        example
+            .recommend_build(true, Role::Top, index(106).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Teleport]
+    );
+
+    for key in [122, 2, 23, 75] {
+        assert_eq!(
+            vs_aatrox
+                .recommend_build(true, Role::Top, index(key).unwrap(), None)
+                .summoners,
+            [SummonerSpell::Flash, SummonerSpell::Ghost],
+            "Expected Flash+Ghost for key {key}"
+        );
+    }
+    assert_eq!(
+        vs_aatrox
+            .recommend_build(true, Role::Top, index(516).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Flash, SummonerSpell::Teleport]
+    );
+
+    // 6. Jungle spells: Shaco Ignite+Smite, Hecarim/Udyr/Olaf/Gwen Ghost+Smite, Karthus Exhaust+Smite vs Lee Sin.
+    assert_eq!(
+        example
+            .recommend_build(true, Role::Jungle, index(35).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Ignite, SummonerSpell::Smite]
+    );
+    for key in [120, 77, 2, 887] {
+        assert_eq!(
+            example
+                .recommend_build(true, Role::Jungle, index(key).unwrap(), None)
+                .summoners,
+            [SummonerSpell::Ghost, SummonerSpell::Smite],
+            "Expected Ghost+Smite for key {key}"
+        );
+    }
+    assert_eq!(
+        example
+            .recommend_build(true, Role::Jungle, index(30).unwrap(), None)
+            .summoners,
+        [SummonerSpell::Exhaust, SummonerSpell::Smite]
+    );
+
+    // 7. Support spells & Enchanter TankShred suppression.
+    let soraka_b = example.recommend_build(true, Role::Support, index(16).unwrap(), None);
+    assert_eq!(
+        soraka_b.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Barrier]
+    );
+    let xerath_b = example.recommend_build(true, Role::Support, index(101).unwrap(), None);
+    assert!(!xerath_b.summoners.contains(&SummonerSpell::Ignite));
+    let velkoz_b = example.recommend_build(true, Role::Support, index(161).unwrap(), None);
+    assert!(!velkoz_b.summoners.contains(&SummonerSpell::Ignite));
+    let lulu_b = example.recommend_build(true, Role::Support, index(117).unwrap(), None);
+    assert!(!lulu_b.summoners.contains(&SummonerSpell::Ignite));
+    assert!(
+        !lulu_b
+            .priorities
+            .iter()
+            .any(|p| matches!(p, BuildPriority::TankShred(_))),
+        "Enchanter Lulu must not emit TankShred priority: {:?}",
+        lulu_b.priorities
+    );
+    let braum_b = example.recommend_build(true, Role::Support, index(201).unwrap(), None);
+    assert_eq!(
+        braum_b.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Exhaust]
+    );
+    let passive_enemy = build_enemy_draft([516, 57, 61, 81, 16]);
+    let leona_b = passive_enemy.recommend_build(true, Role::Support, index(89).unwrap(), None);
+    assert_eq!(
+        leona_b.summoners,
+        [SummonerSpell::Flash, SummonerSpell::Ignite]
+    );
+    let yuumi_b = example.recommend_build(true, Role::Support, index(350).unwrap(), None);
+    assert_eq!(
+        yuumi_b.summoners,
+        [SummonerSpell::Exhaust, SummonerSpell::Heal]
+    );
+}
+
+#[test]
+fn build_and_runes_v4_pro_slot_curve_crit_cap_jaksho_and_adaptive_runes() {
+    use draft_core::{OffenseShard, item_stats, item_synergy_bonus};
+
+    let example = Draft::example(); // Ornn, Lee Sin, Orianna, Caitlyn, Rakan
+
+    // 1. No early stacking items leak into late situational slots across all 173 champions.
+    const STACKING_EARLY: [u32; 6] = [3032, 3003, 3004, 6657, 3084, 6697];
+    for (id, champ) in CHAMPIONS.iter().enumerate() {
+        for role in ROLES {
+            let b = example.recommend_build(true, role, id, None);
+            for slot in b.situational.iter().skip(1) {
+                assert!(
+                    !STACKING_EARLY.contains(&slot.id),
+                    "{} ({role:?}) leaked early stacking item {} into late slot",
+                    champ.en,
+                    slot.id
+                );
+            }
+        }
+    }
+
+    // Vayne Bot on Draft::example(): BoRK -> Guinsoo's -> Terminus -> defensive/on-hit capstone (NEVER 6th Kraken!)
+    let vayne_b = example.recommend_build(true, Role::Bottom, index(67).unwrap(), None);
+    assert_eq!(vayne_b.core[0].id, 3153, "Vayne 1st should be BoRK");
+    assert_eq!(vayne_b.core[1].id, 3124, "Vayne 2nd should be Guinsoo's");
+    assert_eq!(
+        vayne_b.situational[0].id, 3302,
+        "Vayne 3rd should be Terminus"
+    );
+    assert!(
+        !vayne_b.situational.iter().any(|i| i.id == 6672),
+        "Vayne must never receive late-slot Kraken Slayer: {:?}",
+        vayne_b.situational
+    );
+    assert!(
+        vayne_b
+            .situational
+            .iter()
+            .skip(1)
+            .any(|i| matches!(i.id, 6665 | 3091 | 3026 | 3143)),
+        "Expected Jak'Sho / Wit's End / GA / Randuin's late on Vayne, got {:?}",
+        vayne_b.situational
+    );
+
+    // 2. Terminus -> Jak'Sho LCK/Worlds pairing synergy.
+    assert_eq!(
+        item_synergy_bonus(6665, &[3153, 3124, 3302]),
+        (22, Some(3302))
+    );
+
+    // 3. Crit-cap discipline: penalize crit items once >= 100% crit, and Yasuo/Yone cap at 2 crit items.
+    let (overcap_score, _) = item_synergy_bonus(3094, &[3032, 3046, 3031, 3036]);
+    assert!(
+        overcap_score < 0,
+        "Expected over-crit penalty, got {overcap_score}"
+    );
+    for key in [157, 777] {
+        let b = example.recommend_build(true, Role::Mid, index(key).unwrap(), None);
+        let crit_items: usize = b
+            .core
+            .iter()
+            .chain(b.situational.iter())
+            .filter(|i| {
+                let st = item_stats(i.id);
+                st.crit > 0 || i.id == 3032
+            })
+            .count();
+        assert!(
+            crit_items <= 2,
+            "Wind-brother key {key} stacked {crit_items} crit items (expected <= 2)"
+        );
+    }
+
+    // 4. Pro ADC boots protection: Jinx/Vayne/Kai'Sa keep Berserker's into moderate CC (mixed dmg),
+    //    only pivoting to Mercs into extreme CC + heavy AP.
+    let mod_cc = build_enemy_draft([516, 64, 127, 22, 16]); // Ornn, Lee Sin, Lissandra, Ashe, Soraka
+    for key in [222, 67, 145] {
+        let b = mod_cc.recommend_build(true, Role::Bottom, index(key).unwrap(), None);
+        assert_eq!(
+            b.boots.id, 3006,
+            "Expected Berserker's Greaves on ADC key {key} into moderate CC, got {}",
+            b.boots.id
+        );
+    }
+
+    // 5. Pro Rune fixes.
+    // Vayne & Kai'Sa vs Caitlyn+Rakan skip Magical Footwear (8304) in favor of Cash Back (8321) + Biscuits (8345).
+    for key in [67, 145] {
+        let b = example.recommend_build(true, Role::Bottom, index(key).unwrap(), None);
+        assert!(
+            !b.rune_page.secondary.contains(&8304),
+            "ADC key {key} vs Caitlyn poke must skip Magical Footwear: {:?}",
+            b.rune_page.secondary
+        );
+        assert_eq!(b.rune_page.secondary, [8321, 8345]);
+    }
+
+    // Jhin: Legend: Bloodline (9103), Sorcery Celerity+Gathering Storm, AdaptiveForce shard.
+    let jhin_b = example.recommend_build(true, Role::Bottom, index(202).unwrap(), None);
+    assert!(jhin_b.rune_page.primary.contains(&9103));
+    assert_eq!(jhin_b.rune_page.secondary_tree, 8200);
+    assert_eq!(jhin_b.rune_page.secondary, [8234, 8236]);
+    assert_eq!(jhin_b.rune_page.shards.0, OffenseShard::AdaptiveForce);
+
+    // Darius & Garen: Legend: Alacrity (9104); Ezreal & Aatrox: Legend: Haste (9105).
+    for key in [122, 86] {
+        let b = example.recommend_build(true, Role::Top, index(key).unwrap(), None);
+        assert!(
+            b.rune_page.primary.contains(&9104),
+            "Expected Alacrity on key {key}, got {:?}",
+            b.rune_page.primary
+        );
+    }
+    let ez_b = example.recommend_build(true, Role::Bottom, index(81).unwrap(), None);
+    assert!(ez_b.rune_page.primary.contains(&9105));
+    let aatrox_b = example.recommend_build(true, Role::Top, index(266).unwrap(), None);
+    assert!(aatrox_b.rune_page.primary.contains(&9105));
+
+    // Kai'Sa into zero-tank squishy comp pivots to Press the Attack (8005).
+    let squishy = build_enemy_draft([17, 121, 101, 222, 117]); // Teemo, Kha'Zix, Xerath, Jinx, Lulu
+    let kaisa_sq = squishy.recommend_build(true, Role::Bottom, index(145).unwrap(), None);
+    assert_eq!(kaisa_sq.rune_page.primary[0], 8005);
+
+    // Viego Jungle uses Domination secondary (Sudden Impact + Treasure Hunter).
+    let viego_b = example.recommend_build(true, Role::Jungle, index(234).unwrap(), None);
+    assert_eq!(viego_b.rune_page.secondary_tree, 8100);
+    assert_eq!(viego_b.rune_page.secondary, [8143, 8135]);
+
+    // Orianna Mid uses Summon Aery (8214) vs low-dive mage lane, Phase Rush (8230) vs dive/assassin lane.
+    let mut mage_lane = Draft::default();
+    mage_lane.set_pick(Role::Mid.slot(false), index(112)); // Viktor
+    let ori_aery = mage_lane.recommend_build(true, Role::Mid, index(61).unwrap(), None);
+    assert_eq!(ori_aery.rune_page.primary[0], 8214);
+    let mut dive_lane = Draft::default();
+    dive_lane.set_pick(Role::Mid.slot(false), index(238)); // Zed
+    let ori_pr = dive_lane.recommend_build(true, Role::Mid, index(61).unwrap(), None);
+    assert_eq!(ori_pr.rune_page.primary[0], 8230);
+}
+
+#[test]
+fn pro_matchup_audit_v5_volibear_vs_yone_anti_heal_and_zero_waste_resists() {
+    use draft_core::{BuyTiming, champion_role_spec};
+
+    // 1. Volibear Top vs Yone Top — BOTH 1v1 and full 5v5.
+    let mut voli_1v1 = Draft::default();
+    voli_1v1.set_pick(Role::Top.slot(false), index(777)); // Yone
+    let voli_5v5 = build_enemy_draft([777, 64, 134, 51, 111]); // Yone, Lee Sin, Syndra, Caitlyn, Nautilus
+    let voli = index(106).unwrap();
+
+    for (label, d) in [("1v1", &voli_1v1), ("5v5", &voli_5v5)] {
+        let b = d.recommend_build(true, Role::Top, voli, None);
+        assert!(
+            b.early_alerts
+                .iter()
+                .any(|a| a.id == 3076 && a.timing == Some(BuyTiming::BeforeSlot1)),
+            "Volibear vs Yone ({label}) must alert Bramble Vest BeforeSlot1, got {:?}",
+            b.early_alerts
+        );
+        assert_eq!(
+            b.boots.id, 3047,
+            "Volibear vs Yone ({label}) must build Plated Steelcaps"
+        );
+        assert!(
+            !b.core.iter().any(|c| matches!(c.id, 4401 | 2504 | 3065)),
+            "Volibear vs Yone ({label}) must NOT hardcode pure MR in core: {:?}",
+            b.core
+        );
+        assert!(
+            b.situational.iter().any(|i| i.id == 3075),
+            "Volibear vs Yone ({label}) must include Thornmail (3075): {:?}",
+            b.situational
+        );
+        let all_ids: Vec<u32> = b
+            .core
+            .iter()
+            .chain(b.situational.iter())
+            .map(|i| i.id)
+            .collect();
+        assert!(
+            all_ids.iter().any(|id| matches!(id, 6662 | 3110 | 3143)),
+            "Volibear vs Yone ({label}) must include anti-crit/AS armor: {all_ids:?}"
+        );
+        assert_eq!(
+            b.rune_page.primary[0], 8008,
+            "Volibear Top vs Yone ({label}) should take Lethal Tempo"
+        );
+        assert_eq!(
+            b.rune_page.secondary_tree, 8400,
+            "Volibear Top vs Yone ({label}) should take Resolve secondary"
+        );
+        assert!(
+            b.rune_page.secondary.contains(&8453),
+            "Volibear Top vs Yone ({label}) should take Revitalize: {:?}",
+            b.rune_page.secondary
+        );
+    }
+
+    // 2. Bramble Vest vs Executioner's Calling distinction.
+    let mut vs_aatrox = Draft::default();
+    vs_aatrox.set_pick(Role::Top.slot(false), index(266)); // Aatrox (spell healer)
+    for key in [58, 92] {
+        // Renekton, Riven
+        let b = vs_aatrox.recommend_build(true, Role::Top, index(key).unwrap(), None);
+        assert!(
+            b.early_alerts
+                .iter()
+                .any(|a| a.id == 3123 && a.timing == Some(BuyTiming::BeforeSlot1)),
+            "Expected Executioner's BeforeSlot1 for key {key} vs Aatrox, got {:?}",
+            b.early_alerts
+        );
+    }
+    let mut vs_fiora = Draft::default();
+    vs_fiora.set_pick(Role::Top.slot(false), index(114)); // Fiora (auto healer)
+    let ornn_fiora = vs_fiora.recommend_build(true, Role::Top, index(516).unwrap(), None);
+    assert!(
+        ornn_fiora
+            .early_alerts
+            .iter()
+            .any(|a| a.id == 3076 && a.timing == Some(BuyTiming::BeforeSlot1)),
+        "Expected Ornn Bramble Vest BeforeSlot1 vs Fiora, got {:?}",
+        ornn_fiora.early_alerts
+    );
+
+    // 3. Zero-Waste Resist Audit across ALL 173 champions.
+    let full_ad = build_enemy_draft([122, 64, 238, 51, 555]); // Darius, Lee Sin, Zed, Caitlyn, Pyke
+    const PURE_MR: [u32; 7] = [4401, 2504, 3065, 6664, 3091, 3156, 3102];
+    for (id, champ) in CHAMPIONS.iter().enumerate() {
+        let b = full_ad.recommend_build(true, Role::Top, id, None);
+        for item in b.core.iter().chain(b.situational.iter()) {
+            assert!(
+                !PURE_MR.contains(&item.id),
+                "{} Top built pure MR item {} into 5-AD comp!",
+                champ.en,
+                item.id
+            );
+        }
+    }
+
+    let full_ap = build_enemy_draft([887, 876, 134, 115, 99]); // Gwen, Lillia, Syndra, Ziggs, Lux
+    const PURE_ARMOR: [u32; 5] = [3068, 3110, 3143, 3742, 2502];
+    for (id, champ) in CHAMPIONS.iter().enumerate() {
+        let arch = champion_role_spec(id, Role::Top).archetype;
+        if !(arch.is_tank()
+            || matches!(
+                arch,
+                draft_core::BuildArchetype::AdBruiser
+                    | draft_core::BuildArchetype::AdJuggernaut
+                    | draft_core::BuildArchetype::ApBruiser
+            ))
+        {
+            continue;
+        }
+        let b = full_ap.recommend_build(true, Role::Top, id, None);
+        for item in b.core.iter().chain(b.situational.iter()) {
+            assert!(
+                !PURE_ARMOR.contains(&item.id),
+                "{} Top built pure Armor item {} into 5-AP comp!",
+                champ.en,
+                item.id
+            );
+        }
+    }
+
+    // 4. Irelia Top reactive core (Sundered Sky vs AD, Wit's End vs AP).
+    let irelia = index(39).unwrap();
+    let irelia_ad = full_ad.recommend_build(true, Role::Top, irelia, None);
+    assert_eq!(irelia_ad.core[0].id, 3153);
+    assert_eq!(irelia_ad.core[1].id, 6610);
+    let irelia_ap = full_ap.recommend_build(true, Role::Top, irelia, None);
+    assert_eq!(irelia_ap.core[0].id, 3153);
+    assert_eq!(irelia_ap.core[1].id, 3091);
+
+    // 5. Yone & Yasuo runes: Resolve secondary in Top & Mid, never Magical Footwear.
+    for key in [777, 157] {
+        for role in [Role::Top, Role::Mid] {
+            let b = Draft::example().recommend_build(true, role, index(key).unwrap(), None);
+            assert_eq!(
+                b.rune_page.secondary_tree, 8400,
+                "Expected Resolve secondary for key {key} ({role:?}), got {}",
+                b.rune_page.secondary_tree
+            );
+            assert!(!b.rune_page.secondary.contains(&8304));
+        }
+    }
+}

@@ -627,7 +627,7 @@ fn blind_exposure_penalizes_uncovered_counters_and_reacts_to_bans() {
     let mut bans = NO_BANS;
     for key in [
         517, 82, 887, 68, 31, 420, 875, 106, 6, 126, 10, 266, 41, 164, 150, 92, 122, 114, 2, 74,
-        83, 17,
+        83, 17, 14, 36, 48, 75,
     ] {
         if let Some(id) = index(key) {
             bans[id] = true;
@@ -829,4 +829,150 @@ fn ban_advisor_respects_enemy_open_roles_and_outlook_computes_macro_edge() {
     assert_ne!(full_ol.jg_tempo, draft_core::LaneEdge::Unmatched);
     assert_ne!(full_ol.mid_prio, draft_core::LaneEdge::Unmatched);
     assert!(full_ol.open_threats.is_empty()); // All 5 enemy roles locked
+}
+
+#[test]
+fn draft_engine_v3_concave_viability_open_bot_ap_free_scaling_and_gank_risk() {
+    // 1. Open-Bot AD projection: Top AD + JG AD (Bot open) elevates AP Mid & flags AD Mid.
+    let mut open_bot = Draft::default();
+    open_bot.set_pick(Role::Top.slot(true), index(86)); // Garen (AD)
+    open_bot.set_pick(Role::Jungle.slot(true), index(64)); // Lee Sin (AD)
+    let ahri = index(103).unwrap();
+    let zed = index(238).unwrap();
+    let ahri_eval = open_bot
+        .evaluate_pick(true, Role::Mid, ahri, &NO_BANS, None)
+        .unwrap();
+    assert!(
+        ahri_eval.reasons.contains(&DraftReason::BalancesDamageAp),
+        "Expected BalancesDamageAp with open Bot projection, got {:?}",
+        ahri_eval.reasons
+    );
+    let zed_eval = open_bot
+        .evaluate_pick(true, Role::Mid, zed, &NO_BANS, None)
+        .unwrap();
+    assert!(
+        zed_eval
+            .risks
+            .contains(&draft_core::DraftRisk::StacksPhysicalDamage),
+        "Expected StacksPhysicalDamage on Zed with open Bot projection, got {:?}",
+        zed_eval.risks
+    );
+
+    // 2. Bot ADC is NEVER penalized with NoTeamFrontline even when allies are all squishy.
+    let mut squishy_allies = Draft::default();
+    squishy_allies.set_pick(Role::Top.slot(true), index(126)); // Jayce
+    squishy_allies.set_pick(Role::Jungle.slot(true), index(121)); // Kha'Zix
+    squishy_allies.set_pick(Role::Mid.slot(true), index(101)); // Xerath
+    squishy_allies.set_pick(Role::Support.slot(true), index(117)); // Lulu
+    let jinx_eval = squishy_allies
+        .evaluate_pick(true, Role::Bottom, index(222).unwrap(), &NO_BANS, None)
+        .unwrap();
+    assert!(
+        !jinx_eval
+            .risks
+            .contains(&draft_core::DraftRisk::NoTeamFrontline),
+        "Bot ADC must never receive NoTeamFrontline risk: {:?}",
+        jinx_eval.risks
+    );
+
+    // 3. FreeScalingLane triggers for hypercarries into low-dive passive comps.
+    let mut passive_enemy = Draft::default();
+    passive_enemy.set_pick(Role::Top.slot(false), index(516)); // Ornn (engage 3? use Mundo 36)
+    passive_enemy.set_pick(Role::Top.slot(false), index(36)); // Dr. Mundo
+    passive_enemy.set_pick(Role::Jungle.slot(false), index(427)); // Ivern
+    passive_enemy.set_pick(Role::Mid.slot(false), index(13)); // Ryze
+    passive_enemy.set_pick(Role::Bottom.slot(false), index(81)); // Ezreal
+    passive_enemy.set_pick(Role::Support.slot(false), index(16)); // Soraka
+    let kog_eval = passive_enemy
+        .evaluate_pick(true, Role::Bottom, index(96).unwrap(), &NO_BANS, None)
+        .unwrap();
+    assert!(
+        kog_eval.reasons.contains(&DraftReason::FreeScalingLane),
+        "Expected FreeScalingLane on Kog'Maw vs passive comp, got {:?}",
+        kog_eval.reasons
+    );
+
+    // 4. GankVulnerable triggers for immobile squishy mid into Elise + Lissandra.
+    let mut gank_setup = Draft::default();
+    let elise = index(60).unwrap();
+    gank_setup.set_pick(Role::Jungle.slot(false), Some(elise));
+    gank_setup.set_pick(Role::Mid.slot(false), index(127)); // Lissandra
+    let xerath_eval = gank_setup
+        .evaluate_pick(true, Role::Mid, index(101).unwrap(), &NO_BANS, None)
+        .unwrap();
+    assert!(
+        xerath_eval
+            .risks
+            .contains(&draft_core::DraftRisk::GankVulnerable(elise)),
+        "Expected GankVulnerable(Elise) on Xerath vs Elise+Lissandra, got {:?}",
+        xerath_eval.risks
+    );
+
+    // 5. StacksHealingWeakness triggers on a 3rd mega-healer ally.
+    let mut heal_stack = Draft::default();
+    heal_stack.set_pick(Role::Top.slot(true), index(266)); // Aatrox
+    heal_stack.set_pick(Role::Jungle.slot(true), index(19)); // Warwick
+    let soraka_eval = heal_stack
+        .evaluate_pick(true, Role::Support, index(16).unwrap(), &NO_BANS, None)
+        .unwrap();
+    assert!(
+        soraka_eval
+            .risks
+            .contains(&draft_core::DraftRisk::StacksHealingWeakness),
+        "Expected StacksHealingWeakness on 3rd mega-healer, got {:?}",
+        soraka_eval.risks
+    );
+
+    // 6. EnablesResetCarry triggers for hard engage + Viego.
+    let mut reset_d = Draft::default();
+    let viego = index(234).unwrap();
+    reset_d.set_pick(Role::Jungle.slot(true), Some(viego));
+    let naut_eval = reset_d
+        .evaluate_pick(true, Role::Support, index(111).unwrap(), &NO_BANS, None)
+        .unwrap();
+    assert!(
+        naut_eval
+            .reasons
+            .contains(&DraftReason::EnablesResetCarry(viego)),
+        "Expected EnablesResetCarry(Viego) on Nautilus, got {:?}",
+        naut_eval.reasons
+    );
+
+    // 7. Role-aware profiles: Support Ashe does NOT clear LowObjectiveDps, Karma Mid counts as carry AP.
+    let mut no_obj = Draft::default();
+    no_obj.set_pick(Role::Top.slot(true), index(516)); // Ornn
+    no_obj.set_pick(Role::Jungle.slot(true), index(113)); // Sejuani
+    no_obj.set_pick(Role::Mid.slot(true), index(127)); // Lissandra
+    no_obj.set_pick(Role::Bottom.slot(true), index(202)); // Jhin
+    no_obj.set_pick(Role::Support.slot(true), index(22)); // Ashe Support
+    assert!(
+        no_obj
+            .analyze_team(true)
+            .warnings
+            .contains(&CompWarning::LowObjectiveDps),
+        "Support Ashe must not clear LowObjectiveDps"
+    );
+
+    let mut karma_mid = Draft::default();
+    karma_mid.set_pick(Role::Top.slot(true), index(86)); // Garen AD
+    karma_mid.set_pick(Role::Mid.slot(true), index(43)); // Karma Mid AP (weight 4)
+    assert!(
+        karma_mid.analyze_team(true).ap_pct >= 45,
+        "Karma Mid should contribute full carry AP damage, got {}%",
+        karma_mid.analyze_team(true).ap_pct
+    );
+
+    // 8. Tiered hard counters (Rammus vs Master Yi, Malphite vs Jax, Galio vs Fizz).
+    assert_eq!(
+        draft_core::direct_counter(33, 11, true),
+        Some((26, draft_core::CounterKind::LaneCounter))
+    );
+    assert_eq!(
+        draft_core::direct_counter(54, 24, true),
+        Some((26, draft_core::CounterKind::LaneCounter))
+    );
+    assert_eq!(
+        draft_core::direct_counter(3, 105, true),
+        Some((26, draft_core::CounterKind::LaneCounter))
+    );
 }

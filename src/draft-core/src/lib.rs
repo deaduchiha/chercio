@@ -3,13 +3,17 @@ mod builds;
 mod engine;
 mod item_meta;
 mod matchups;
+mod meta;
 mod runes;
+mod spells;
 mod tactics;
 pub use builds::*;
 pub use engine::*;
 pub use item_meta::*;
 pub use matchups::*;
+pub use meta::*;
 pub use runes::*;
+pub use spells::*;
 pub use tactics::*;
 
 pub struct Champion {

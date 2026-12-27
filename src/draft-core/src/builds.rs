@@ -2,12 +2,13 @@ use crate::item_meta::{
     ARCH_AD_ASSASSIN, ARCH_AD_BRUISER, ARCH_AD_JUGG, ARCH_AP_ASSASSIN, ARCH_AP_BRUISER,
     ARCH_AP_BURN, ARCH_AP_BURST, ARCH_AP_SUP, ARCH_CASTER_ADC, ARCH_CRIT, ARCH_ENCHANTER,
     ARCH_ONHIT, ARCH_TANK, ARCH_TANK_SUP, IT_ANTI_AP, IT_ANTI_AS, IT_ANTI_CRIT, IT_ANTI_DIVE,
-    IT_ANTI_HEAL, IT_ANTI_SHIELD, IT_ARMOR, IT_ARMOR_PEN, IT_CAPSTONE, IT_DEFENSIVE, IT_HP_SHRED,
-    IT_HYBRID_AP, IT_MAGIC_PEN, IT_MANA, IT_MELEE_ONLY, IT_MR, IT_QSS, IT_RANGED_ONLY,
-    IT_SELF_HEAL_AMP, ITEM_META, archetype_stat_affinity, item_meta, item_stats,
-    item_synergy_bonus,
+    IT_ANTI_HEAL, IT_ANTI_SHIELD, IT_ARMOR, IT_ARMOR_PEN, IT_CAPSTONE, IT_CRIT, IT_DEFENSIVE,
+    IT_HP_SHRED, IT_HYBRID_AP, IT_MAGIC_PEN, IT_MANA, IT_MELEE_ONLY, IT_MR, IT_QSS, IT_RANGED_ONLY,
+    IT_RUSH_CORE, IT_SELF_HEAL_AMP, IT_STACKING_EARLY, ITEM_META, archetype_stat_affinity,
+    item_meta, item_stats, item_synergy_bonus,
 };
 use crate::runes::{RuneContext, RunePage, recommend_rune_page};
+use crate::spells::{SpellContext, SpellPlan, recommend_spell_plan};
 use crate::tactics::{
     CRIT_AUTO, ENCHANTER, HEAVY_SHIELDS, HYPERCARRY, KNOCKUP, POKE, SUPPRESSION, SUSTAIN_HEAL,
     champion_profile,
@@ -493,12 +494,12 @@ pub fn champion_core_spec(id: usize) -> ChampionCoreSpec {
             Some([6610, 3053]),
             GraspOfTheUndying,
         ), // Illaoi
-        75 => spec(AdJuggernaut, 3078, 3110, Some([6662, 3110]), FleetFootwork), // Nasus
+        75 => spec(AdJuggernaut, 3078, 3110, Some([3078, 3065]), FleetFootwork), // Nasus
         6 => spec(AdJuggernaut, 3071, 3181, Some([3071, 3161]), PressTheAttack), // Urgot
         48 => spec(AdJuggernaut, 3074, 3078, Some([3153, 3078]), LethalTempo), // Trundle
         2 => spec(AdJuggernaut, 6631, 6610, Some([3074, 3053]), Conqueror), // Olaf
         19 => spec(AdJuggernaut, 6631, 3153, Some([3078, 3748]), LethalTempo), // Warwick
-        106 => spec(AdBruiser, 6610, 4401, Some([3116, 3065]), PressTheAttack), // Volibear
+        106 => spec(AdBruiser, 6662, 6610, Some([6610, 3065]), LethalTempo), // Volibear
         83 => spec(
             AdJuggernaut,
             3078,
@@ -514,7 +515,7 @@ pub fn champion_core_spec(id: usize) -> ChampionCoreSpec {
         114 => spec(AdBruiser, 3074, 3078, Some([3074, 3161]), Conqueror), // Fiora
         164 => spec(AdBruiser, 3078, 3074, Some([3078, 6610]), GraspOfTheUndying), // Camille
         24 => spec(AdBruiser, 3078, 6610, Some([3078, 3153]), LethalTempo), // Jax
-        39 => spec(AdBruiser, 3153, 3091, Some([3153, 6610]), LethalTempo), // Irelia
+        39 => spec(AdBruiser, 3153, 6610, Some([3153, 3091]), LethalTempo), // Irelia
         150 => spec(AdBruiser, 3078, 3071, Some([3078, 3053]), FleetFootwork), // Gnar
         240 => spec(AdBruiser, 6698, 6692, Some([6692, 3071]), Conqueror), // Kled
         126 => spec(AdAssassin, 6692, 3004, Some([6692, 6694]), FirstStrike), // Jayce
@@ -583,8 +584,8 @@ pub fn champion_core_spec(id: usize) -> ChampionCoreSpec {
         // --- Tanks ---
         516 => spec(TankArmor, 3068, 2502, Some([6664, 2504]), GraspOfTheUndying), // Ornn
         113 => spec(TankArmor, 3068, 2502, Some([6664, 2504]), Aftershock),        // Sejuani
-        54 => spec(TankArmor, 3068, 3075, Some([6664, 2504]), ArcaneComet),        // Malphite
-        14 => spec(TankArmor, 3068, 2502, Some([3084, 2502]), GraspOfTheUndying),  // Sion
+        54 => spec(TankArmor, 3068, 3110, Some([6664, 2504]), ArcaneComet),        // Malphite
+        14 => spec(TankArmor, 3068, 2502, Some([6664, 2504]), GraspOfTheUndying),  // Sion
         897 => spec(TankArmor, 6662, 2504, Some([3068, 2502]), GraspOfTheUndying), // K'Sante
         32 => spec(TankArmor, 3068, 6653, Some([6664, 8020]), Conqueror),          // Amumu
         154 => spec(TankArmor, 3068, 3065, Some([6664, 3065]), Aftershock),        // Zac
@@ -849,6 +850,219 @@ pub fn champion_role_spec(id: usize, role: Role) -> ChampionCoreSpec {
         222 => {
             // Jinx — IE 3rd + LDR / Hexoptics
             s.preferred_pool = &[3031, 3036, 3033, 2523, 3094, 3072];
+        }
+        // --- Worlds / Season 16 On-Hit Carries ---
+        67 => {
+            // Vayne — BoRK -> Guinsoo's -> Terminus -> Jak'Sho / Wit's End / Randuin's / GA
+            s.preferred_third = Some(3302);
+            s.preferred_pool = &[3302, 6665, 3091, 3143, 3026, 2504];
+        }
+        96 => {
+            // Kog'Maw
+            s.preferred_third = Some(3302);
+            s.preferred_pool = &[3302, 3085, 6665, 3091, 3143, 3026];
+        }
+        429 => {
+            // Kalista
+            s.preferred_third = Some(3302);
+            s.preferred_pool = &[3302, 6665, 3091, 3026, 3072, 3085];
+        }
+        110 => {
+            // Varus
+            s.preferred_third = Some(3302);
+            s.preferred_pool = &[3302, 6665, 3091, 3157, 3026];
+        }
+        11 => {
+            // Master Yi
+            s.preferred_third = Some(3302);
+            s.preferred_starter = Some(1101);
+            s.preferred_pool = &[3302, 3091, 6333, 6665, 3026, 3053];
+        }
+        200 => {
+            // Bel'Veth
+            s.preferred_third = Some(3302);
+            s.preferred_starter = Some(1101);
+            s.preferred_pool = &[3302, 3091, 6333, 6665, 3026, 3153];
+        }
+        // --- Worlds / Season 16 Crit & Caster ADCs ---
+        202 => {
+            // Jhin
+            s.preferred_third = Some(3031);
+            s.preferred_boots = Some(3009);
+            s.preferred_pool = &[3031, 2523, 3036, 3033, 3072, 3026];
+        }
+        81 => {
+            // Ezreal
+            s.preferred_third = Some(3161);
+            s.preferred_boots = Some(3158);
+            s.preferred_pool = &[3161, 6694, 3072, 3156, 3026, 3110];
+        }
+        901 => {
+            // Smolder
+            s.preferred_third = Some(3094);
+            s.preferred_boots = Some(3158);
+            s.preferred_pool = &[3094, 3031, 3036, 3033, 3072, 6673];
+        }
+        236 => {
+            // Lucian
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 3094, 3072, 6673];
+        }
+        498 => {
+            // Xayah
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 2512, 3072, 6673];
+        }
+        22 => {
+            // Ashe
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 3046, 3072, 3026];
+        }
+        119 => {
+            // Draven
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 3094, 6673, 3026];
+        }
+        360 => {
+            // Samira
+            s.preferred_third = Some(6673);
+            s.preferred_pool = &[6673, 3036, 3033, 3072, 3026];
+        }
+        895 => {
+            // Nilah
+            s.preferred_third = Some(6673);
+            s.preferred_pool = &[6673, 3036, 3033, 3072, 3026];
+        }
+        15 => {
+            // Sivir
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 3046, 3072, 6673];
+        }
+        18 => {
+            // Tristana
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 2512, 3072, 6673];
+        }
+        523 => {
+            // Aphelios
+            s.preferred_third = Some(3036);
+            s.preferred_pool = &[3036, 3033, 3085, 3094, 3072, 6673];
+        }
+        221 => {
+            // Zeri
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 3072, 6673, 3026];
+        }
+        804 => {
+            // Yunara
+            s.preferred_third = Some(3085);
+            s.preferred_pool = &[3085, 3036, 3033, 3072, 2512, 3026];
+        }
+        21 => {
+            // Miss Fortune
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 3094, 6673, 3026];
+        }
+        42 => {
+            // Corki
+            s.preferred_third = Some(6694);
+            s.preferred_pool = &[6694, 3161, 3036, 3072, 3156, 3026];
+        }
+        166 => {
+            // Akshan
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 3094, 6673, 3026];
+        }
+        203 => {
+            // Kindred
+            s.preferred_third = Some(3036);
+            s.preferred_starter = Some(1101);
+            s.preferred_pool = &[3036, 3033, 3091, 3026, 3072, 3031];
+        }
+        157 | 777 => {
+            // Yasuo & Yone — 2 crit items cap, then defensive fighter capstones
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 6333, 3091, 6665, 3072, 3026];
+        }
+        23 => {
+            // Tryndamere
+            s.preferred_third = Some(3031);
+            s.preferred_pool = &[3031, 3036, 3033, 3074, 3072, 3026];
+        }
+        // --- Worlds / Season 16 Mages & AP Assassins ---
+        103 => {
+            s.preferred_pool = &[3089, 3137, 3157, 4645, 3102];
+        }
+        61 => {
+            s.preferred_pool = &[3089, 3137, 3157, 4645, 3102];
+        }
+        134 => {
+            s.preferred_pool = &[3089, 3135, 3157, 4628, 3102];
+        }
+        112 => {
+            s.preferred_pool = &[3089, 3135, 3157, 4645, 3102];
+        }
+        910 => {
+            s.preferred_pool = &[6653, 3137, 3157, 3089, 3102];
+        }
+        893 => {
+            s.preferred_pool = &[3089, 3137, 3157, 4645, 3102];
+        }
+        268 => {
+            s.preferred_pool = &[3089, 3137, 3157, 4645, 3102];
+        }
+        800 => {
+            s.preferred_pool = &[3137, 3089, 3157, 4628, 3102];
+        }
+        99 | 101 => {
+            s.preferred_pool = &[3089, 3135, 3137, 3157, 4628];
+        }
+        142 | 45 => {
+            s.preferred_pool = &[3089, 3135, 3157, 4645, 3102];
+        }
+        711 | 1 | 127 | 518 | 85 | 9 | 4 => {
+            s.preferred_pool = &[3157, 3089, 3137, 3135, 4645, 3102];
+        }
+        136 | 69 | 90 => {
+            s.preferred_pool = &[3116, 8010, 3157, 3089, 3137];
+        }
+        163 | 115 => {
+            s.preferred_pool = &[3137, 3089, 3157, 6653, 4628];
+        }
+        84 | 55 | 105 | 7 | 517 => {
+            s.preferred_pool = &[3157, 3089, 3135, 4645, 3102];
+        }
+        13 | 38 | 34 => {
+            // Mana-scaling mages love Actualizer (2522) after Seraph's / RoA
+            s.preferred_third = Some(2522);
+            s.preferred_pool = &[2522, 3089, 3157, 3135, 3137];
+        }
+        // --- Worlds / Season 16 Fighters, Juggernauts & Tanks ---
+        799 => {
+            s.preferred_pool = &[2517, 3071, 6333, 3053, 3156, 3026];
+        }
+        254 | 59 | 5 | 62 | 56 | 421 => {
+            s.preferred_pool = &[3053, 6333, 6610, 3071, 3156, 3026];
+        }
+        106 => {
+            // Volibear — matchup-driven Iceborn/Sundered Sky into Thornmail/FH/Randuin's/Visage/Jak'Sho
+            s.preferred_third = None;
+            s.preferred_pool = &[3075, 3110, 3143, 3065, 6665, 3053, 6609];
+        }
+        86 | 122 | 420 | 75 | 6 | 2 | 83 | 904 => {
+            s.preferred_pool = &[3053, 2501, 6333, 2517, 3742, 3065, 6665];
+        }
+        92 | 114 | 164 | 150 | 240 => {
+            s.preferred_pool = &[6333, 3053, 2517, 6610, 3071, 3156, 3026];
+        }
+        126 => {
+            s.preferred_pool = &[6694, 3814, 2520, 3156, 3026];
+        }
+        41 => {
+            s.preferred_pool = &[3031, 3036, 3033, 3053, 3026];
+        }
+        516 | 113 | 54 | 14 | 897 | 31 | 36 | 3 | 57 | 20 | 33 | 98 | 72 | 78 | 223 => {
+            s.preferred_pool = &[6665, 2525, 2502, 2504, 3075, 3143, 3110];
         }
         // --- Dedicated Supports (Season 16 boots, 3rd spikes & pools) ---
         432 => {
@@ -1768,6 +1982,7 @@ pub struct MatchBuild {
     pub priorities: Vec<BuildPriority>,
     pub threats: EnemyThreatSummary,
     pub summoners: [SummonerSpell; 2],
+    pub spell_plan: SpellPlan,
     pub rune_page: RunePage,
     pub knockup_note: Option<usize>,
     pub skill_order: SkillOrder,
@@ -1820,37 +2035,6 @@ fn is_legal_candidate(
         || ((kit_flags & KIT_HYBRID_AP) != 0 && (m.traits & IT_HYBRID_AP) != 0)
 }
 
-fn is_high_priority_cleanse_cc(key: u16) -> bool {
-    matches!(
-        key,
-        4 | 127
-            | 89
-            | 22
-            | 110
-            | 103
-            | 1
-            | 99
-            | 25
-            | 113
-            | 142
-            | 45
-            | 32
-            | 60
-            | 80
-            | 13
-            | 58
-            | 85
-            | 518
-            | 711
-            | 147
-            | 57
-            | 44
-            | 888
-            | 111
-            | 800
-    )
-}
-
 fn is_aoe_gw_carrier(key: u16) -> bool {
     matches!(
         key,
@@ -1858,8 +2042,163 @@ fn is_aoe_gw_carrier(key: u16) -> bool {
     )
 }
 
-fn is_mega_healer(key: u16) -> bool {
-    matches!(key, 266 | 36 | 233 | 16 | 350 | 50 | 8)
+fn is_mega_spell_healer(key: u16) -> bool {
+    matches!(key, 266 | 36 | 8 | 50 | 16 | 350 | 517 | 154 | 420)
+}
+
+fn is_mega_auto_healer(key: u16) -> bool {
+    matches!(key, 19 | 233 | 114 | 39 | 2 | 48 | 106)
+}
+
+fn is_lifesteal_or_sustain_healer(key: u16) -> bool {
+    matches!(
+        key,
+        777 | 157
+            | 23
+            | 75
+            | 122
+            | 58
+            | 887
+            | 82
+            | 164
+            | 92
+            | 234
+            | 200
+            | 11
+            | 141
+            | 119
+            | 360
+            | 429
+            | 523
+            | 57
+            | 223
+            | 267
+            | 37
+            | 902
+            | 147
+            | 235
+            | 69
+            | 895
+            | 904
+    )
+}
+
+fn is_auto_attack_healer(key: u16) -> bool {
+    is_mega_auto_healer(key)
+        || matches!(
+            key,
+            777 | 157
+                | 23
+                | 75
+                | 122
+                | 58
+                | 164
+                | 92
+                | 234
+                | 200
+                | 11
+                | 141
+                | 119
+                | 360
+                | 429
+                | 523
+                | 895
+                | 904
+        )
+}
+
+fn is_as_auto_duelist(key: u16) -> bool {
+    matches!(
+        key,
+        39 | 24 | 114 | 48 | 19 | 11 | 200 | 429 | 145 | 10 | 777 | 157 | 23 | 67
+    )
+}
+
+fn is_pure_mr_item(id: u32) -> bool {
+    let s = item_stats(id);
+    s.mr > 0 && s.armor == 0 && id != 3139 && id != 3222
+}
+
+fn is_pure_armor_item(id: u32) -> bool {
+    let s = item_stats(id);
+    s.armor > 0 && s.mr == 0 && id != 3157 && id != 3026
+}
+
+fn find_legal_replacement(
+    candidates: &[u32],
+    other_id: u32,
+    arch: BuildArchetype,
+    kit_flags: u16,
+) -> Option<u32> {
+    let other_groups = item_meta(other_id).map_or(0, |m| m.groups);
+    for &cid in candidates {
+        if cid == other_id || item_info(cid).is_none() {
+            continue;
+        }
+        let Some(m) = item_meta(cid) else { continue };
+        if (m.groups & other_groups) != 0 {
+            continue;
+        }
+        if (kit_flags & KIT_MANALESS) != 0 && (m.traits & IT_MANA) != 0 {
+            continue;
+        }
+        if (kit_flags & KIT_MELEE) != 0 && (m.traits & IT_RANGED_ONLY) != 0 {
+            continue;
+        }
+        if (kit_flags & KIT_MELEE) == 0 && (m.traits & IT_MELEE_ONLY) != 0 {
+            continue;
+        }
+        if (m.arch_mask & arch.arch_bit()) != 0 {
+            return Some(cid);
+        }
+    }
+    None
+}
+
+fn adapt_core_resists(
+    mut core: [u32; 2],
+    arch: BuildArchetype,
+    kit_flags: u16,
+    drop_mr: bool,
+    drop_armor: bool,
+) -> [u32; 2] {
+    if drop_mr {
+        for idx in 0..2 {
+            let id = core[idx];
+            if !is_pure_mr_item(id) {
+                continue;
+            }
+            let alts: &[u32] = match id {
+                6664 => &[3068, 2502, 3075],
+                2504 | 4401 | 3065 => &[2502, 3075, 3110, 3143, 6610, 3053],
+                3091 | 3156 => &[6610, 6333, 3071, 3053],
+                3102 => &[3157, 4629, 6653],
+                _ => &[2502, 3075, 3110, 3143, 6610, 3053, 3157],
+            };
+            if let Some(rep) = find_legal_replacement(alts, core[1 - idx], arch, kit_flags) {
+                core[idx] = rep;
+            }
+        }
+    }
+    if drop_armor {
+        for idx in 0..2 {
+            let id = core[idx];
+            if !is_pure_armor_item(id) {
+                continue;
+            }
+            let alts: &[u32] = match id {
+                3068 => &[6664, 2504, 3065],
+                6662 | 2502 | 3075 | 3110 | 3143 | 3742 => &[2504, 3065, 4401, 8020, 6665],
+                _ => &[],
+            };
+            if !alts.is_empty()
+                && let Some(rep) = find_legal_replacement(alts, core[1 - idx], arch, kit_flags)
+            {
+                core[idx] = rep;
+            }
+        }
+    }
+    core
 }
 
 fn recommend_support_quest(
@@ -2054,7 +2393,6 @@ impl Draft {
         let mut crit_raw = 0i32;
         let mut red_cc_raw = 0i32;
         let mut ku_cc_raw = 0i32;
-        let mut cleanse_threat = 0i32;
 
         let mut top_tank = None;
         let mut top_healer = None;
@@ -2067,8 +2405,12 @@ impl Draft {
         let mut enemy_reducible_cc = Vec::new();
         let mut enemy_knockups = Vec::new();
         let lane_is_ap = enemy_laner.is_some_and(|e| champion_profile(e).ap >= 65);
+        let lane_is_ad = enemy_laner.is_some_and(|e| champion_profile(e).ad >= 65);
         let lane_is_crit = enemy_laner.is_some_and(|e| champion_profile(e).tags.has(CRIT_AUTO));
-        let laner_is_mega_healer = enemy_laner.is_some_and(|e| is_mega_healer(CHAMPIONS[e].key));
+        let lane_is_as_duelist = enemy_laner.is_some_and(|e| is_as_auto_duelist(CHAMPIONS[e].key));
+        let mut lane_healer: Option<usize> = None;
+        let mut lane_healer_is_direct_opp = false;
+        let mut lane_healer_is_auto = false;
         let enemy_jg = self.picks()[Role::Jungle.slot(!blue)];
         let enemy_partner = match role {
             Role::Bottom => self.picks()[Role::Support.slot(!blue)],
@@ -2079,6 +2421,7 @@ impl Draft {
         for &eid in &enemies {
             let ep = champion_profile(eid);
             let ekey = CHAMPIONS[eid].key;
+            let in_my_lane = Some(eid) == enemy_laner || Some(eid) == enemy_partner;
             if ep.frontline >= 2 {
                 armor_raw += i32::from(ep.frontline) * 18;
                 hp_raw += i32::from(ep.frontline) * 16;
@@ -2088,9 +2431,29 @@ impl Draft {
             } else if ep.frontline == 1 {
                 hp_raw += 12;
             }
-            if ep.tags.has(SUSTAIN_HEAL) {
-                heal_raw += if is_mega_healer(ekey) { 46 } else { 24 };
-                if top_healer.is_none() {
+            let spell_heal = is_mega_spell_healer(ekey);
+            let auto_heal = is_mega_auto_healer(ekey);
+            let sustain_heal = is_lifesteal_or_sustain_healer(ekey) || ep.tags.has(SUSTAIN_HEAL);
+            if spell_heal || auto_heal || sustain_heal {
+                let amt = if spell_heal {
+                    48
+                } else if auto_heal {
+                    46
+                } else if in_my_lane {
+                    34
+                } else {
+                    24
+                };
+                heal_raw += amt;
+                if in_my_lane {
+                    heal_raw += 22; // Direct lane sustain amplification
+                    lane_healer = Some(eid);
+                    if Some(eid) == enemy_laner {
+                        lane_healer_is_direct_opp = true;
+                    }
+                    lane_healer_is_auto = is_auto_attack_healer(ekey);
+                    top_healer = Some(eid);
+                } else if top_healer.is_none() {
                     top_healer = Some(eid);
                 }
             }
@@ -2108,9 +2471,14 @@ impl Draft {
             } else if ep.dive == 2 {
                 dive_raw += 14;
             }
-            if ep.tags.has(CRIT_AUTO) {
-                crit_raw += 34;
-                if top_crit.is_none() {
+            if ep.tags.has(CRIT_AUTO) || is_as_auto_duelist(ekey) {
+                if ep.tags.has(CRIT_AUTO) {
+                    crit_raw += 34;
+                }
+                if Some(eid) == enemy_laner {
+                    crit_raw += 24;
+                }
+                if top_crit.is_none() || Some(eid) == enemy_laner {
                     top_crit = Some(eid);
                 }
             }
@@ -2122,14 +2490,6 @@ impl Draft {
             }
             if ep.tags.has(POKE) {
                 enemy_poke.push(eid);
-            }
-            let is_cleanse_pri = is_high_priority_cleanse_cc(ekey);
-            if is_cleanse_pri {
-                cleanse_threat += if Some(eid) == enemy_laner || Some(eid) == enemy_partner {
-                    50
-                } else {
-                    45
-                };
             }
             if ep.tags.has(KNOCKUP) {
                 ku_cc_raw += 30;
@@ -2216,15 +2576,17 @@ impl Draft {
             preferred_third = alt_spec.preferred_third;
             keystone = alt_spec.keystone;
             (alt_spec.core, BuildReason::CoreAdaptedAllyNeedsAp)
-        } else if base_spec.archetype.is_tank() && heavy_ap {
+        } else if (base_spec.archetype.is_tank() || matches!(champ_key, 39 | 106 | 75)) && heavy_ap
+        {
             (
                 base_spec.flex_core.unwrap_or(base_spec.core),
                 BuildReason::CoreAdaptedVsAp,
             )
-        } else if matches!(
+        } else if (matches!(
             base_spec.archetype,
             BuildArchetype::TankArmor | BuildArchetype::TankMr
-        ) && role != Role::Support
+        ) || matches!(champ_key, 39 | 106 | 75))
+            && role != Role::Support
             && lane_is_ap
             && threats.ap_share >= 35
             && let Some(opp) = enemy_laner
@@ -2254,6 +2616,28 @@ impl Draft {
         } else {
             (base_spec.core, BuildReason::ChampionCorePath)
         };
+
+        // Zero-Waste Resist Core Guard (never override live Match-V5 core samples)
+        let drop_mr = (enemy_profile.picked >= 3 && threats.ap_share < 24)
+            || (enemy_laner.is_some() && !lane_is_ap && threats.ap_share < 22);
+        let drop_armor = (enemy_profile.picked >= 3 && threats.ad_share < 26)
+            || (lane_is_ap && threats.ap_share >= 50 && base_spec.archetype.is_tank());
+        let core_ids = if observed_games == 0 {
+            adapt_core_resists(
+                core_ids,
+                base_spec.archetype,
+                base_spec.kit_flags,
+                drop_mr,
+                drop_armor,
+            )
+        } else {
+            core_ids
+        };
+        if let Some(p3) = preferred_third
+            && ((drop_mr && is_pure_mr_item(p3)) || (drop_armor && is_pure_armor_item(p3)))
+        {
+            preferred_third = None;
+        }
 
         let core = [
             RecommendedItem {
@@ -2292,14 +2676,29 @@ impl Draft {
             .or(base_spec.preferred_boots)
             .unwrap_or(arch_default_boot);
         let boots = if (threats.crit_auto >= 60
-            || (enemy_profile.picked >= 3 && threats.ad_share >= 62 && threats.top_crit.is_some()))
+            || (enemy_profile.picked >= 3 && threats.ad_share >= 62 && threats.top_crit.is_some())
+            || ((lane_is_crit || lane_is_as_duelist)
+                && !heavy_ap
+                && threats.reducible_cc < 60
+                && matches!(
+                    base_spec.archetype,
+                    BuildArchetype::TankArmor
+                        | BuildArchetype::TankMr
+                        | BuildArchetype::AdBruiser
+                        | BuildArchetype::AdJuggernaut
+                        | BuildArchetype::ApBruiser
+                )))
             && (base_spec.archetype.is_tank()
                 || matches!(
                     base_spec.archetype,
                     BuildArchetype::AdBruiser
                         | BuildArchetype::AdJuggernaut
                         | BuildArchetype::ApBruiser
-                )) {
+                )
+                || (matches!(champ_key, 360 | 895 | 157 | 777 | 104)
+                    && threats.ad_share >= 65
+                    && threats.crit_auto >= 55))
+        {
             RecommendedItem {
                 id: 3047,
                 kind: BuildSlotKind::Boots,
@@ -2311,6 +2710,11 @@ impl Draft {
             }
         } else if threats.reducible_cc >= 40
             && (enemy_reducible_cc.len() >= 2 || heavy_ap)
+            && !(matches!(
+                base_spec.archetype,
+                BuildArchetype::CritAdc | BuildArchetype::OnHitAdc
+            ) && !matches!(champ_key, 360 | 895 | 157 | 777 | 23 | 235)
+                && !(threats.reducible_cc >= 70 && heavy_ap))
             && !(matches!(
                 base_spec.archetype,
                 BuildArchetype::Enchanter | BuildArchetype::ApSupport
@@ -2356,7 +2760,7 @@ impl Draft {
         let mut early_alerts = Vec::new();
         let skip_early_gw_for_ally = ally_anti_heal_carrier.is_some()
             && threats.healing < 72
-            && !laner_is_mega_healer
+            && lane_healer.is_none()
             && matches!(
                 base_spec.archetype,
                 BuildArchetype::CritAdc
@@ -2366,16 +2770,24 @@ impl Draft {
                     | BuildArchetype::AdAssassin
                     | BuildArchetype::ApAssassin
             );
-        if threats.healing >= 44
+        if (threats.healing >= 44 || lane_healer.is_some())
             && !skip_early_gw_for_ally
-            && let Some(healer) = threats.top_healer
+            && let Some(healer) = lane_healer.or(threats.top_healer)
         {
+            let hkey = CHAMPIONS[healer].key;
+            let healer_is_auto = is_auto_attack_healer(hkey);
             let healer_is_ad = champion_profile(healer).ad >= 60;
-            let gw_id = if base_spec.archetype == BuildArchetype::ApBruiser
-                && (base_spec.kit_flags & KIT_MELEE) != 0
-                && healer_is_ad
+            let tanky_bramble_user = base_spec.archetype.is_tank()
+                || (base_spec.archetype == BuildArchetype::ApBruiser
+                    && (base_spec.kit_flags & KIT_MELEE) != 0)
+                || matches!(
+                    champ_key,
+                    106 | 122 | 875 | 86 | 82 | 75 | 6 | 420 | 48 | 2 | 19 | 233
+                );
+            let gw_id = if tanky_bramble_user
+                && (healer_is_auto || (base_spec.archetype.is_tank() && healer_is_ad))
             {
-                3076 // Bramble Vest (800g) — better on frontline melee AP bruisers vs AD healers
+                3076 // Bramble Vest (800g) — optimal vs auto-attack healers on frontline
             } else if base_spec.archetype.is_ap()
                 || base_spec.archetype == BuildArchetype::Enchanter
             {
@@ -2383,7 +2795,7 @@ impl Draft {
             } else if base_spec.archetype.is_tank() {
                 3076 // Bramble Vest (800g)
             } else {
-                3123 // Executioner's Calling (800g)
+                3123 // Executioner's Calling (800g) — proactive vs spell healers & on AD fighters
             };
             push_unique_alert(
                 &mut early_alerts,
@@ -2393,7 +2805,7 @@ impl Draft {
                     kind: BuildSlotKind::EarlyAlert,
                     reason: BuildReason::AntiHealComponent(healer),
                     fit_score: 90,
-                    timing: Some(if laner_is_mega_healer {
+                    timing: Some(if lane_healer_is_direct_opp {
                         BuyTiming::BeforeSlot1
                     } else {
                         BuyTiming::AfterSlot1
@@ -2537,7 +2949,30 @@ impl Draft {
                 reason = BuildReason::ItemSynergy(anchor);
             }
 
-            // Slot-timing curve discipline
+            // Slot-timing curve discipline & rush-item decay
+            if (m.traits & IT_RUSH_CORE) != 0 {
+                if slot_num >= 1 {
+                    score -= 30; // Never recommend early rush/waveclear cores as 5th/6th items
+                } else if preferred_third != Some(m.id) {
+                    score -= 16;
+                }
+            }
+            if matches!(champ_key, 157 | 777) && (m.traits & IT_CRIT) != 0 {
+                let built_crit: u16 = built_ids
+                    .iter()
+                    .map(|&bid| {
+                        let st = item_stats(bid);
+                        u16::from(if bid == 3032 && st.crit == 0 {
+                            25
+                        } else {
+                            st.crit
+                        })
+                    })
+                    .sum();
+                if built_crit >= 50 {
+                    score -= 65; // Yasuo/Yone hit 100% crit on 2 items; prefer fighter/defensive capstones
+                }
+            }
             if slot_num == 0 {
                 if !base_spec.archetype.is_tank()
                     && role != Role::Support
@@ -2560,6 +2995,60 @@ impl Draft {
                 || (slot_num >= 2 && def_cnt == 0 && (m.traits & IT_DEFENSIVE) != 0)
             {
                 score += 8;
+            }
+            // Late-slot % Pen baseline for carries (level-16 base resists)
+            if slot_num >= 1
+                && !ap_cov
+                && !mp_cov
+                && matches!(
+                    base_spec.archetype,
+                    BuildArchetype::CritAdc
+                        | BuildArchetype::OnHitAdc
+                        | BuildArchetype::CasterAdc
+                        | BuildArchetype::AdAssassin
+                        | BuildArchetype::ApBurst
+                        | BuildArchetype::ApBurn
+                        | BuildArchetype::ApAssassin
+                )
+                && (m.traits & (IT_ARMOR_PEN | IT_MAGIC_PEN)) != 0
+            {
+                score += 12;
+            }
+            // Magic Pen specialization (Cryptbloom vs Void Staff vs Bloodletter's)
+            if !mp_cov {
+                if (m.id == 3137
+                    && matches!(
+                        champ_key,
+                        61 | 103 | 910 | 147 | 163 | 800 | 893 | 127 | 518 | 34 | 268 | 25 | 99
+                    ))
+                    || (m.id == 3135
+                        && matches!(
+                            champ_key,
+                            134 | 7 | 28 | 84 | 55 | 101 | 142 | 112 | 45 | 105
+                        ))
+                {
+                    score += 10;
+                } else if m.id == 8010
+                    && matches!(
+                        champ_key,
+                        82 | 50 | 68 | 876 | 63 | 143 | 69 | 27 | 887 | 136 | 30 | 77 | 32
+                    )
+                {
+                    score += 12;
+                }
+            }
+            // On-Hit late-slot defensive intelligence (Wit's End / Terminus -> Jak'Sho)
+            if !is_kaisa && base_spec.archetype == BuildArchetype::OnHitAdc && slot_num >= 1 {
+                if m.id == 3091 && threats.ap_share >= 35 {
+                    score += 16;
+                    if 16 > best_weight {
+                        best_weight = 16;
+                        kind = BuildSlotKind::AntiAp;
+                        reason = BuildReason::AntiApDefense(threats.top_ap.unwrap_or(enemies[0]));
+                    }
+                } else if m.id == 6665 && built_ids.contains(&3302) {
+                    score += 10; // LCK/Worlds Terminus + Jak'Sho pairing
+                }
             }
 
             // Signature champion 3rd-item power spike (e.g. Kai'Sa Nashor's, Crit IE, Ahri Deathcap)
@@ -2642,11 +3131,28 @@ impl Draft {
                 }
             }
 
-            // Anti-Heal when team needs healing cut (reduced priority if ally already applies AoE GW)
-            if !ah_cov && threats.healing >= 44 && (m.traits & IT_ANTI_HEAL) != 0 {
-                let healer = threats.top_healer.unwrap_or(enemies[0]);
-                let mut bonus = 22 + i32::from(threats.healing / 6);
-                if ally_anti_heal_carrier.is_some()
+            // Anti-Heal when team needs healing cut (stronger vs direct lane healer)
+            if !ah_cov
+                && (threats.healing >= 44 || lane_healer.is_some())
+                && (m.traits & IT_ANTI_HEAL) != 0
+            {
+                let healer = lane_healer.or(threats.top_healer).unwrap_or(enemies[0]);
+                let mut bonus = 28 + i32::from(threats.healing / 5);
+                if lane_healer.is_some() {
+                    bonus += 14;
+                    if lane_healer_is_auto
+                        && m.id == 3075
+                        && (base_spec.archetype.is_tank()
+                            || matches!(
+                                base_spec.archetype,
+                                BuildArchetype::AdBruiser
+                                    | BuildArchetype::AdJuggernaut
+                                    | BuildArchetype::ApBruiser
+                            ))
+                    {
+                        bonus += 10; // Thornmail dominates vs auto-attack healers in lane
+                    }
+                } else if ally_anti_heal_carrier.is_some()
                     && threats.healing < 72
                     && m.id != 3033
                     && !base_spec.archetype.is_tank()
@@ -2718,10 +3224,21 @@ impl Draft {
                 }
             }
 
-            // Anti-Crit & Anti-AS for Tanks / Juggernauts / Melee AP Bruisers
+            // Zero-Waste Resist Guard: strongly penalize pure MR vs full-AD and pure Armor vs full-AP
+            if is_pure_mr_item(m.id) && threats.ap_share < 22 && !lane_is_ap {
+                score -= 90;
+            }
+            if is_pure_armor_item(m.id) && threats.ad_share < 22 && !lane_is_ad {
+                score -= 90;
+            }
+
+            // Anti-Crit & Anti-AS for Tanks / Bruisers / Juggernauts / Melee AP Bruisers
             if threats.crit_auto >= 55
                 && (base_spec.archetype.is_tank()
-                    || base_spec.archetype == BuildArchetype::AdJuggernaut
+                    || matches!(
+                        base_spec.archetype,
+                        BuildArchetype::AdBruiser | BuildArchetype::AdJuggernaut
+                    )
                     || (base_spec.archetype == BuildArchetype::ApBruiser
                         && (base_spec.kit_flags & KIT_MELEE) != 0))
             {
@@ -2735,7 +3252,7 @@ impl Draft {
                         reason = BuildReason::AntiCritDefense(crit_e);
                     }
                 } else if (m.traits & IT_ANTI_AS) != 0 {
-                    score += 18;
+                    score += if lane_is_as_duelist { 24 } else { 18 };
                 }
             }
 
@@ -2979,6 +3496,8 @@ impl Draft {
                     &used_ids,
                     used_groups,
                 ) || item_info(m.id).is_none()
+                    || ((m.traits & IT_STACKING_EARLY) != 0
+                        && !(slot_num == 0 && preferred_third == Some(m.id)))
                 {
                     continue;
                 }
@@ -3121,62 +3640,25 @@ impl Draft {
         let support_item = (role == Role::Support)
             .then(|| recommend_support_quest(champ_key, base_spec.archetype, &threats, ally_carry));
 
-        let laner_is_burst_melee = enemy_laner.is_some_and(|e| {
-            let p = champion_profile(e);
-            p.dive >= 3 && p.range <= 1
-        });
-        let summoners = if role == Role::Jungle {
-            let mobility = if matches!(champ_key, 120 | 77) {
-                SummonerSpell::Ghost
-            } else {
-                SummonerSpell::Flash
-            };
-            [mobility, SummonerSpell::Smite]
-        } else if role == Role::Support {
-            if champ_key == 350 {
-                // Yuumi never takes Flash.
-                if threats.burst_dive >= 40 {
-                    [SummonerSpell::Exhaust, SummonerSpell::Heal]
-                } else {
-                    [SummonerSpell::Ignite, SummonerSpell::Heal]
-                }
-            } else if base_spec.archetype == BuildArchetype::Enchanter {
-                if threats.burst_dive >= 45 {
-                    [SummonerSpell::Flash, SummonerSpell::Exhaust]
-                } else if threats.healing >= 44 {
-                    [SummonerSpell::Flash, SummonerSpell::Ignite]
-                } else {
-                    [SummonerSpell::Flash, SummonerSpell::Heal]
-                }
-            } else if threats.burst_dive >= 55 {
-                [SummonerSpell::Flash, SummonerSpell::Exhaust]
-            } else {
-                [SummonerSpell::Flash, SummonerSpell::Ignite]
-            }
-        } else if (cleanse_threat >= 45 || enemy_reducible_cc.len() >= 2)
-            && matches!(role, Role::Mid | Role::Bottom)
-        {
-            [SummonerSpell::Flash, SummonerSpell::Cleanse]
-        } else if role == Role::Bottom {
-            [SummonerSpell::Flash, SummonerSpell::Barrier]
-        } else if role == Role::Mid {
-            if matches!(
-                base_spec.archetype,
-                BuildArchetype::AdAssassin | BuildArchetype::ApAssassin
-            ) {
-                [SummonerSpell::Flash, SummonerSpell::Ignite]
-            } else if laner_is_burst_melee && base_spec.archetype.is_ap() {
-                [SummonerSpell::Flash, SummonerSpell::Exhaust]
-            } else if threats.burst_dive >= 48 {
-                [SummonerSpell::Flash, SummonerSpell::Barrier]
-            } else {
-                [SummonerSpell::Flash, SummonerSpell::Teleport]
-            }
-        } else if matches!(champ_key, 86 | 122 | 2) {
-            [SummonerSpell::Flash, SummonerSpell::Ghost]
-        } else {
-            [SummonerSpell::Flash, SummonerSpell::Teleport]
+        let ally_partner = match role {
+            Role::Bottom => self.picks()[Role::Support.slot(blue)],
+            Role::Support => self.picks()[Role::Bottom.slot(blue)],
+            _ => None,
         };
+        let spell_plan = recommend_spell_plan(SpellContext {
+            champ_id,
+            role,
+            archetype: base_spec.archetype,
+            kit_flags: base_spec.kit_flags,
+            enemy_laner,
+            enemy_partner,
+            enemy_jg,
+            ally_partner,
+            enemies: &enemies,
+            threats: &threats,
+            range_disadvantage: matchup.is_some_and(|m| m.range_disadvantage),
+        });
+        let summoners = spell_plan.primary;
 
         let rune_page = recommend_rune_page(
             champ_id,
@@ -3220,6 +3702,7 @@ impl Draft {
             priorities.push(BuildPriority::AntiHealNeeded(healer));
         }
         if threats.armor_stack >= 42
+            && base_spec.archetype != BuildArchetype::Enchanter
             && let Some(tank) = threats.top_tank
         {
             priorities.push(BuildPriority::TankShred(tank));
@@ -3274,6 +3757,7 @@ impl Draft {
             priorities,
             threats,
             summoners,
+            spell_plan,
             rune_page,
             knockup_note,
             skill_order,

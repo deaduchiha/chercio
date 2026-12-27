@@ -345,6 +345,7 @@ catalog! {
     VerdictTaken => "Taken",
     VerdictLocked => "Picked",
     SwapSpellsAria => "Swap D and F summoner spells",
+    ToggleAltSpellsAria => "Switch between primary and alternate summoner spells",
     UpdateDismissAria => "Dismiss update notification",
     BuildPrioritiesTitle => "Match priorities",
     BuyBeforeFirst => "Before 1st",

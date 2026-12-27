@@ -1,10 +1,14 @@
 use crate::matchups::{
     CounterKind, blocks_key_projectiles, bot_cross_lane_delta, countered_by_enemy, direct_counter,
     flex_role_count, has_channeled_ult, has_point_click_setup, has_reliable_interrupt,
-    has_sustained_objective_dps, is_anti_cc_or_suppression, is_armor_counter_into_ad,
-    is_early_invader, is_iconic_duo, is_mr_counter_into_ap, is_passive_farmer_jg,
-    is_projectile_reliant, is_shield_breaker, is_stealth_or_flank_threat, is_weakside_anchor,
-    reveals_or_locks_stealth, support_style, support_triangle_beats,
+    is_anti_cc_or_suppression, is_armor_counter_into_ad, is_early_invader, is_heavy_ganker_jg,
+    is_iconic_duo, is_mega_healer_champ, is_mr_counter_into_ap, is_passive_farmer_jg,
+    is_projectile_reliant, is_reset_carry, is_shield_breaker, is_stealth_or_flank_threat,
+    is_weakside_anchor, reveals_or_locks_stealth, support_style, support_triangle_beats,
+};
+use crate::meta::{
+    champion_role_profile, concave_role_viability, has_sustained_objective_dps_in_role,
+    role_damage_weight, role_meta_adjustment,
 };
 use crate::tactics::{
     ANTI_DIVE, ANTI_MOBILITY, AOE_WOMBO, BLIND_SAFE, CRIT_AUTO, DamageKind, ENCHANTER,
@@ -119,6 +123,8 @@ pub enum DraftReason {
     CountersBotLanePartner(usize),
     MeleeSynergySetup(usize),
     AddsObjectiveDps,
+    FreeScalingLane,
+    EnablesResetCarry(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,6 +143,8 @@ pub enum DraftRisk {
     HighBlindExposure(usize),
     BreaksTeamComp,
     CounteredByBotPartner(usize),
+    GankVulnerable(usize),
+    StacksHealingWeakness,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -384,9 +392,11 @@ impl Draft {
         let mut team_ids = Vec::with_capacity(5);
         let mut has_obj_dps = false;
 
-        for id in self.picks()[range].iter().copied().flatten() {
-            let prof = champion_profile(id);
-            let dw = prof.damage_weight();
+        for (i, pick) in self.picks()[range].iter().enumerate() {
+            let Some(id) = *pick else { continue };
+            let slot_role = ROLES[i];
+            let prof = champion_role_profile(id, slot_role);
+            let dw = role_damage_weight(id, slot_role);
             team_ids.push(id);
             picked += 1;
             ad_sum += u32::from(prof.ad) * dw;
@@ -399,7 +409,7 @@ impl Draft {
             early += u32::from(prof.early);
             mid += u32::from(prof.mid);
             late += u32::from(prof.late);
-            if has_sustained_objective_dps(id) {
+            if has_sustained_objective_dps_in_role(id, slot_role) {
                 has_obj_dps = true;
             }
         }
@@ -525,18 +535,19 @@ impl Draft {
             .map(|s| s.counts.iter().map(|r| r[role_idx]).max().unwrap_or(0))
             .unwrap_or(0);
 
-        let allies: Vec<usize> = self
+        let allies_with_roles: Vec<(Role, usize)> = self
             .picks()
             .iter()
             .enumerate()
             .filter_map(|(slot, pick)| {
                 if slot != target && (slot < 5) == blue {
-                    *pick
+                    pick.map(|id| (ROLES[slot % 5], id))
                 } else {
                     None
                 }
             })
             .collect();
+        let allies: Vec<usize> = allies_with_roles.iter().map(|&(_, id)| id).collect();
         let enemies: Vec<usize> = self
             .picks()
             .iter()
@@ -545,6 +556,7 @@ impl Draft {
             .collect();
         let enemy_laner = self.picks()[role.slot(!blue)];
         let enemy_profile = self.analyze_team(!blue);
+        let before_profile = self.analyze_team(blue);
         let ally_partner_slot = match role {
             Role::Mid => Some(Role::Jungle.slot(blue)),
             Role::Jungle => Some(Role::Mid.slot(blue)),
@@ -565,10 +577,11 @@ impl Draft {
         let mut ally_late = 0u32;
         let mut ally_has_carry = false;
         let mut ally_has_enchanter = false;
+        let mut ally_mega_healers = 0u32;
 
-        for &id in &allies {
-            let ap = champion_profile(id);
-            let dw = ap.damage_weight();
+        for &(arole, id) in &allies_with_roles {
+            let ap = champion_role_profile(id, arole);
+            let dw = role_damage_weight(id, arole);
             ally_ad += u32::from(ap.ad) * dw;
             ally_ap += u32::from(ap.ap) * dw;
             ally_front += u32::from(ap.frontline);
@@ -584,6 +597,9 @@ impl Draft {
             if ap.tags.has(ENCHANTER) {
                 ally_has_enchanter = true;
             }
+            if is_mega_healer_champ(CHAMPIONS[id].key) {
+                ally_mega_healers += 1;
+            }
         }
         let ally_dmg_total = ally_ad + ally_ap;
         let ally_ad_pct = (ally_ad * 100).checked_div(ally_dmg_total).unwrap_or(50);
@@ -591,6 +607,15 @@ impl Draft {
             100 - ally_ad_pct
         } else {
             50
+        };
+        let open_bot_projection =
+            role != Role::Bottom && self.picks()[Role::Bottom.slot(blue)].is_none();
+        let proj_ad_pct = if open_bot_projection {
+            let p_ad = ally_ad + 300;
+            let p_ap = ally_ap + 40;
+            (p_ad * 100) / (p_ad + p_ap).max(1)
+        } else {
+            ally_ad_pct
         };
         let ally_count = allies.len() as u32;
 
@@ -651,7 +676,10 @@ impl Draft {
         let enemy_bot_id = self.picks()[Role::Bottom.slot(!blue)];
         let enemy_supp_id = self.picks()[Role::Support.slot(!blue)];
         let ally_arch = classify_archetype(&allies);
-        let ally_has_obj_dps = allies.iter().any(|&id| has_sustained_objective_dps(id));
+        let ally_has_obj_dps = allies_with_roles
+            .iter()
+            .any(|&(arole, id)| has_sustained_objective_dps_in_role(id, arole));
+        let _ = max_share;
 
         let mut ranked = Vec::new();
         for (id, champ) in CHAMPIONS.iter().enumerate() {
@@ -669,18 +697,18 @@ impl Draft {
                 continue;
             }
 
-            let prof = champion_profile(id);
+            let prof = champion_role_profile(id, role);
             let mut reasons: Vec<(i32, DraftReason)> = Vec::new();
             let mut risks: Vec<(i32, DraftRisk)> = Vec::new();
 
-            // 1. Viability (0..=100) — honest smoothed lane presence + blind safety when blind.
-            let share_score = ((u64::from(share) * 100) / u64::from(max_share)) as i32;
+            // 1. Viability (0..=100) — concave role staple curve + Patch 16.24.1 reliability adjustment.
+            let share_score = concave_role_viability(share, role);
+            let meta_adj = role_meta_adjustment(champ.key, role);
             let raw_viability = if max_obs >= 10 {
                 let obs_score = ((u64::from(observed) * 100) / u64::from(max_obs)) as i32;
-                (share_score * 4 + obs_score * 6) / 10
+                (share_score * 4 + obs_score * 6) / 10 + meta_adj
             } else {
-                // Gentle square-root-like compression so niche viable picks aren't crushed to 0.
-                ((share_score * 70) / 100) + 30
+                share_score + meta_adj
             };
             let blind_bonus = if prof.tags.has(BLIND_SAFE) { 10 } else { 0 };
             let flex_bonus = if enemies.len() <= 1 && flex_role_count(id) >= 2 {
@@ -737,10 +765,12 @@ impl Draft {
             // 2. Comp Fit (0..=100)
             let mut comp_score = 50i32;
             if ally_count > 0 {
-                // Damage balance (don't penalize Support for damage stacking)
-                if ally_count >= 2 && ally_ad_pct >= 68 {
+                // Damage balance (includes anticipated open-Bot AD projection; Support never penalized)
+                if ally_count >= 2
+                    && (ally_ad_pct >= 68 || (open_bot_projection && proj_ad_pct >= 72))
+                {
                     if prof.ap >= 65 {
-                        comp_score += 24;
+                        comp_score += if ally_ad_pct >= 68 { 24 } else { 22 };
                         push_reason(&mut reasons, 36, DraftReason::BalancesDamageAp);
                     } else if prof.ap >= 30 {
                         comp_score += 14;
@@ -762,16 +792,25 @@ impl Draft {
                     }
                 }
 
-                // Frontline
+                // Frontline (never penalize Bot ADCs or control Mids for lacking frontline)
                 if ally_front < 3 {
                     if prof.frontline >= 2 {
                         let lift = 12 + i32::from(prof.frontline) * 4;
                         comp_score += lift;
                         push_reason(&mut reasons, 28, DraftReason::AddsFrontline);
-                    } else if ally_count >= 3 && prof.frontline == 0 {
+                    } else if ally_count >= 3
+                        && prof.frontline == 0
+                        && matches!(role, Role::Top | Role::Jungle | Role::Support)
+                    {
                         comp_score -= 10;
                         push_risk(&mut risks, 26, DraftRisk::NoTeamFrontline);
                     }
+                }
+
+                // Healing-stack anti-synergy (3+ mega-healers creates severe GW vulnerability)
+                if ally_mega_healers >= 2 && is_mega_healer_champ(champ.key) {
+                    comp_score -= 8;
+                    push_risk(&mut risks, 25, DraftRisk::StacksHealingWeakness);
                 }
 
                 // Engage
@@ -910,9 +949,36 @@ impl Draft {
                 }
 
                 // Sustained Baron/tower objective DPS insurance
-                if ally_count >= 3 && !ally_has_obj_dps && has_sustained_objective_dps(id) {
+                if ally_count >= 3
+                    && !ally_has_obj_dps
+                    && has_sustained_objective_dps_in_role(id, role)
+                {
                     comp_score += 14;
                     push_reason(&mut reasons, 29, DraftReason::AddsObjectiveDps);
+                }
+
+                // Marginal CompWarning delta (reward fixing team flaws, softly penalize adding them)
+                if ally_count >= 2 {
+                    let mut after_draft = self.clone();
+                    after_draft.0[target] = Some(id);
+                    let after_profile = after_draft.analyze_team(blue);
+                    let cleared = before_profile
+                        .warnings
+                        .iter()
+                        .filter(|w| !after_profile.warnings.contains(w))
+                        .count() as i32;
+                    let added = after_profile
+                        .warnings
+                        .iter()
+                        .filter(|w| {
+                            !before_profile.warnings.contains(w)
+                                && !(role == Role::Support
+                                    && matches!(w, CompWarning::HeavyAd | CompWarning::HeavyAp))
+                                && !(matches!(role, Role::Bottom | Role::Mid)
+                                    && matches!(w, CompWarning::NoFrontline))
+                        })
+                        .count() as i32;
+                    comp_score += (cleared * 7).min(14) - (added * 5).min(10);
                 }
             } else {
                 // Empty ally side: slightly favor versatile, blind-safe, well-rounded profiles.
@@ -1218,6 +1284,33 @@ impl Draft {
                         push_reason(&mut reasons, 28, DraftReason::CountersEnemyDive(laner));
                     }
                 }
+
+                // Free scaling lane: reward hyperscalers into low-dive, low-engage passive comps
+                if enemy_dive_total <= 4
+                    && enemy_profile.engage < 65
+                    && enemy_laner.is_none_or(|l| champion_profile(l).early <= 2)
+                    && prof.late == 3
+                    && (prof.tags.has(HYPERCARRY) || prof.early <= 2)
+                {
+                    counter_score += 12;
+                    push_reason(&mut reasons, 26, DraftReason::FreeScalingLane);
+                }
+
+                // Gank vulnerability: immobile squishy laners into heavy gank JG + CC lane setup
+                if matches!(role, Role::Top | Role::Mid | Role::Bottom)
+                    && let Some(ejg) = enemy_jg_id
+                    && is_heavy_ganker_jg(CHAMPIONS[ejg].key)
+                    && let Some(laner) = enemy_laner
+                    && (champion_profile(laner).cc >= 2
+                        || has_point_click_setup(CHAMPIONS[laner].key))
+                    && prof.frontline == 0
+                    && prof.dive == 0
+                    && !prof.tags.has(ANTI_DIVE)
+                    && !prof.tags.has(BLIND_SAFE)
+                {
+                    counter_score -= 10;
+                    push_risk(&mut risks, 29, DraftRisk::GankVulnerable(ejg));
+                }
             } else if prof.tags.has(BLIND_SAFE) {
                 counter_score += 10;
             }
@@ -1287,6 +1380,13 @@ impl Draft {
                     {
                         synergy_score += 10;
                         push_reason(&mut reasons, 26, DraftReason::BotLaneSynergy(ally));
+                    }
+                    // Reset-carry synergy with hard engage & pick CC
+                    if (is_reset_carry(akey) && prof.engage >= 2 && prof.cc >= 2)
+                        || (is_reset_carry(champ.key) && ap.engage >= 2 && ap.cc >= 2)
+                    {
+                        synergy_score += 10;
+                        push_reason(&mut reasons, 28, DraftReason::EnablesResetCarry(ally));
                     }
                 }
                 if ally_has_enchanter && prof.tags.has(HYPERCARRY) {
@@ -1358,15 +1458,17 @@ impl Draft {
 
             // Dynamic pick-order and role-aware scoring weights
             let (w_comp, w_counter, w_synergy, w_viab) = if enemies.is_empty() {
-                (30, 14, 20, 36)
+                (28, 18, 22, 32)
             } else if enemies.len() == 1 && enemy_laner.is_none() {
-                (32, 20, 20, 28)
+                (32, 22, 22, 24)
             } else if enemy_laner.is_none() {
-                (34, 24, 22, 20)
+                (36, 24, 24, 16)
             } else if matches!(role, Role::Top | Role::Mid) {
-                (28, 42, 16, 14)
+                (26, 46, 16, 12)
+            } else if role == Role::Jungle {
+                (32, 34, 22, 12)
             } else {
-                (32, 32, 24, 12)
+                (28, 32, 28, 12)
             };
             let base_fit = (i32::from(comp) * w_comp
                 + i32::from(counter) * w_counter
