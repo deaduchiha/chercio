@@ -2321,7 +2321,11 @@ impl Lab {
                 })
                 .when(
                     (is_next || is_my_filled || hover_champ.is_some()) && !compact,
-                    |d| d.border_l_2().border_color(rgb(p.accent)).shadow_sm(),
+                    |d| {
+                        d.border_l_2()
+                            .border_color(rgb(p.accent_border))
+                            .shadow_sm()
+                    },
                 );
             let edge = 38.;
             slot = slot.child(if let Some(id) = display_champ {
@@ -3192,7 +3196,7 @@ impl Lab {
                         FontWeight::MEDIUM
                     })
                     .bg(rgb(if active { p.accent_fill } else { p.bg }))
-                    .border_color(rgb(if active { p.accent_fill } else { p.bg }))
+                    .border_color(rgb(if active { p.accent_border } else { p.bg }))
                     .text_color(rgb(fg))
                     .child(lane_icon(role, 12., fg))
                     .when(!compact, |d| d.child(self.role(role))),
@@ -6450,7 +6454,7 @@ impl Lab {
                     .rounded_lg()
                     .bg(rgb(if active { p.accent_fill } else { p.surface }))
                     .border_1()
-                    .border_color(rgb(if active { p.accent_fill } else { p.surface }))
+                    .border_color(rgb(if active { p.accent_border } else { p.surface }))
                     .text_xs()
                     .font_weight(if active {
                         FontWeight::SEMIBOLD
@@ -6747,7 +6751,7 @@ impl Lab {
                     .rounded_md()
                     .border_1()
                     .border_color(rgb(if self.mains_only_role {
-                        p.accent_fill
+                        p.accent_border
                     } else {
                         p.bg
                     }))
@@ -6801,7 +6805,7 @@ impl Lab {
                     .rounded_md()
                     .border_1()
                     .border_color(rgb(if !self.mains_only_role {
-                        p.accent_fill
+                        p.accent_border
                     } else {
                         p.bg
                     }))
@@ -7543,7 +7547,11 @@ impl Lab {
                                     .rounded_lg()
                                     .bg(rgb(if is_sel { p.accent_soft } else { p.bg }))
                                     .border_1()
-                                    .border_color(rgb(if is_sel { p.accent } else { p.border }))
+                                    .border_color(rgb(if is_sel {
+                                        p.accent_border
+                                    } else {
+                                        p.border
+                                    }))
                                     .tooltip(this.champ_tooltip_builder(
                                         this.board.blue,
                                         active_role,
@@ -7736,7 +7744,7 @@ impl Lab {
                     .py(px(5.))
                     .rounded_full()
                     .text_xs()
-                    .border_color(rgb(if active { p.accent_fill } else { p.surface }))
+                    .border_color(rgb(if active { p.accent_border } else { p.surface }))
                     .bg(rgb(if active { p.accent_fill } else { p.surface }))
                     .text_color(rgb(if active { p.accent_text } else { p.muted }))
                     .when(active, |d| d.font_weight(FontWeight::MEDIUM))
@@ -8986,7 +8994,7 @@ impl Lab {
             .text_sm()
             .when(active, |d| {
                 d.bg(rgb(p.accent_fill))
-                    .border_color(rgb(p.accent_fill))
+                    .border_color(rgb(p.accent_border))
                     .text_color(rgb(p.accent_text))
                     .font_weight(FontWeight::MEDIUM)
             })
@@ -10629,6 +10637,8 @@ impl Render for Lab {
                 .when(!compact, |d| d.text_sm())
                 .font_weight(FontWeight::MEDIUM)
                 .bg(rgb(if active { p.accent_fill } else { pill_bg }))
+                .border_1()
+                .border_color(rgb(if active { p.accent_border } else { pill_bg }))
                 .text_color(rgb(fg))
                 .when(active, |d| d.shadow_xs())
                 .cursor_pointer()
